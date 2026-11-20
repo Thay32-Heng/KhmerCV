@@ -1,0 +1,52 @@
+node_modules/
+dist/
+build/
+.cache/
+.env*
+.vite/
+vite.config.*.timestamp-*
+*.tsbuildinfo
+*-debug.log*
+logs/
+*.log
+.claude-replay.*
+.tmp-*
+/.figma/design-context/
+
+# Platform-managed agentplat state, not project source. In the
+# client-initiated single-repo workspace layout (make's `Path: "."` spec) the
+# repo root IS the workspace root, so these land inside this repo rather than
+# beside it.
+/.plugins/
+/.opencode-skills/
+
+# Keep the local template visible
+!.env.example
+.vercel
+.neon
+
+# Python
+backend/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Local data: SQLite databases and uploaded files never belong in the repo
+*.sqlite3
+*.sqlite3-journal
+backend/data/
+!backend/data/.gitkeep
+
+# Canva app build output (regenerate with `npm run build` inside canva-app/)
+canva-app/node_modules/
+canva-app/dist/
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Agent/editor scaffolding, not part of the shipped project
+AGENTS.md
+CLAUDE.md
+.figma/

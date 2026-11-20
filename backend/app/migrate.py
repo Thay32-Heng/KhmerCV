@@ -1,0 +1,107 @@
+"""Idempotent schema additions for databases created before accounts existed.
+
+``Base.metadata.create_all`` creates missing tables but never alters existing
+ones, so the multi-user columns have to be added explicitly. Each change runs in
+its own transaction, which keeps a race between two cold starts from poisoning
+the whole migration.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from sqlalchemy import Engine, inspect, text
+
+logger = logging.getLogger("khmercv.migrate")
+
+_ADDITIONS = (
+    ("cvs", "owner_id", "VARCHAR(40)"),
+    ("cvs", "phone_telegram", "BOOLEAN DEFAULT FALSE NOT NULL"),
+    ("cvs", "profile_km", "TEXT DEFAULT '' NOT NULL"),
+    ("cvs", "profile_en", "TEXT DEFAULT '' NOT NULL"),
+    ("cvs", "profile_enabled", "BOOLEAN DEFAULT TRUE NOT NULL"),
+    ("cvs", "skills_note_en", "TEXT DEFAULT '' NOT NULL"),
+    ("cvs", "detail_level", "VARCHAR(8) DEFAULT 'low' NOT NULL"),
+    ("certificates", "original_file_id", "VARCHAR(40)"),
+    ("job_listings", "owner_id", "VARCHAR(40)"),
+    ("users", "token_version", "INTEGER DEFAULT 0 NOT NULL"),
+    ("file_assets", "data", "BYTEA"),
+    ("canva_auth", "is_shared", "BOOLEAN DEFAULT FALSE NOT NULL"),
+)
+
+
+def _columns(engine: Engine, table: str) -> set[str]:
+    inspector = inspect(engine)
+    if table not in inspector.get_table_names():
+        return set()
+    return {column["name"] for column in inspector.get_columns(table)}
+
+
+def _apply(engine: Engine, statement: str, table: str, column: str) -> None:
+    try:
+        with engine.begin() as connection:
+            connection.execute(text(statement))
+    except Exception:
+        # A second cold start may have won the race; anything else must fail
+        # loudly rather than boot with a missing column.
+        if column not in _columns(engine, table):
+            raise
+
+
+def _nullable(engine: Engine, table: str, column: str) -> bool | None:
+    inspector = inspect(engine)
+    if table not in inspector.get_table_names():
+        return None
+    for item in inspector.get_columns(table):
+        if item["name"] == column:
+            return bool(item.get("nullable", True))
+    return None
+
+
+def ensure_schema(engine: Engine) -> None:
+    is_sqlite = engine.dialect.name == "sqlite"
+    for table, column, column_type in _ADDITIONS:
+        if column in _columns(engine, table):
+            continue
+        resolved = "BLOB" if is_sqlite and column_type == "BYTEA" else column_type
+        if is_sqlite and column_type == "BYTEA":
+            # SQLite has no BYTEA; a BLOB column behaves the same for us.
+            resolved = "BLOB"
+        _apply(engine, f"ALTER TABLE {table} ADD COLUMN {column} {resolved}", table, column)
+
+    if not is_sqlite and "file_assets" in inspect(engine).get_table_names():
+        # Cloud storage keeps bytes on the row; the filename becomes optional.
+        # Best-effort: db mode writes a "db-<id>" sentinel name, so NULL is
+        # never required. A privilege error here must not block startup.
+        _apply(
+            engine,
+            "ALTER TABLE file_assets ALTER COLUMN stored_name DROP NOT NULL",
+            "file_assets",
+            "stored_name",
+        )
+        try:
+            if _nullable(engine, "file_assets", "stored_name") is False:
+                logger.warning(
+                    "file_assets.stored_name is still NOT NULL; uploads use sentinel names."
+                )
+        except Exception:  # noqa: BLE001 - inspection must never block boot
+            logger.warning("Could not verify file_assets.stored_name nullability.")
+
+    # Adopt pre-account records into the first administrator.
+    if "users" in inspect(engine).get_table_names():
+        with engine.begin() as connection:
+            admin_id = connection.execute(
+                text("SELECT id FROM users WHERE role = 'admin' ORDER BY created_at LIMIT 1")
+            ).scalar()
+            if admin_id:
+                connection.execute(
+                    text("UPDATE cvs SET owner_id = :owner WHERE owner_id IS NULL"),
+                    {"owner": admin_id},
+                )
+                connection.execute(
+                    text(
+                        "UPDATE job_listings SET owner_id = :owner "
+                        "WHERE owner_id IS NULL AND is_demo = :is_demo"
+                    ),
+                    {"owner": admin_id, "is_demo": False},
+                )

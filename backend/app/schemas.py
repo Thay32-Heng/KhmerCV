@@ -1,0 +1,272 @@
+"""Pydantic schemas for the local API."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+Status = Literal["Draft", "Completed"]
+Template = Literal["modern", "classic", "purple", "slate", "navy", "sheet", "ribbon", "muth"]
+ResultType = Literal["manual", "prototype", "ai", "unavailable"]
+DetailLevel = Literal["low", "medium", "high"]
+
+
+class TranslationBinding(BaseModel):
+    source_snapshot: str = ""
+    generated_sample: str = ""
+    state: str = "idle"
+    error: str = ""
+    is_demo_output: bool = False
+    result_type: ResultType = "manual"
+
+
+class Experience(BaseModel):
+    id: str
+    title_km: str = ""
+    title_en: str = ""
+    company: str = ""
+    location: str = ""
+    start: str = ""
+    end: str = ""
+    current: bool = False
+    description_km: str = ""
+    description_en: str = ""
+    approved: bool = False
+    source_snapshot: str = ""
+    result_type: ResultType = "manual"
+
+
+class Education(BaseModel):
+    id: str
+    institution: str = ""
+    level: str = ""
+    field: str = ""
+    start: str = ""
+    end: str = ""
+    description: str = ""
+
+
+class Certificate(BaseModel):
+    id: str
+    name: str = ""
+    organization: str = ""
+    date: str = ""
+    description: str = ""
+    confirmed: bool = False
+    file_id: str | None = None
+    original_file_id: str | None = None
+    file_name: str | None = None
+    file_type: str | None = None
+    file_size: int | None = None
+
+
+class Reference(BaseModel):
+    id: str
+    name: str = ""
+    relationship: str = ""
+    organization: str = ""
+    phone: str = ""
+    email: str = ""
+
+
+class Language(BaseModel):
+    id: str
+    name: str = ""
+    proficiency: str = ""
+
+
+class PhotoConsent(BaseModel):
+    given: bool = False
+    at: str | None = None
+
+
+class CVBase(BaseModel):
+    template: Template = "modern"
+    wizard_step: int = Field(default=0, ge=0, le=7)
+
+    name_km: str = ""
+    name_en: str = ""
+    position_km: str = ""
+    position_en: str = ""
+    phone: str = ""
+    phone_telegram: bool = False
+    email: str = ""
+    birth_date: str = ""
+    gender: str = ""
+    address_km: str = ""
+    address_en: str = ""
+    profile_km: str = ""
+    profile_en: str = ""
+    profile_enabled: bool = True
+    skills_note_en: str = ""
+    detail_level: DetailLevel = "low"
+
+    photo_position_y: float = Field(default=50, ge=0, le=100)
+    photo_position_x: float = Field(default=50, ge=0, le=100)
+    photo_zoom: float = Field(default=1.0, ge=0.5, le=3.0)
+    photo_crop_confirmed: bool = False
+    photo_consent: PhotoConsent = Field(default_factory=PhotoConsent)
+
+    experiences: list[Experience] = Field(default_factory=list)
+    education: list[Education] = Field(default_factory=list)
+    skills_km: list[str] = Field(default_factory=list)
+    skills_en: list[str] = Field(default_factory=list)
+    languages: list[Language] = Field(default_factory=list)
+    certificates: list[Certificate] = Field(default_factory=list)
+    references: list[Reference] = Field(default_factory=list)
+
+    translations: dict[str, TranslationBinding] = Field(default_factory=dict)
+    review_approvals: dict[str, bool] = Field(default_factory=dict)
+    suggested_job_ids: list[str] = Field(default_factory=list)
+
+    @field_validator("wizard_step", mode="before")
+    @classmethod
+    def _coerce_step(cls, value: object) -> int:
+        try:
+            number = float(value)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return 0
+        if number != number:  # NaN
+            return 0
+        return max(0, min(7, int(number)))
+
+
+class CVCreate(BaseModel):
+    template: Template = "modern"
+    is_demo: bool = False
+
+
+class CVUpdate(CVBase):
+    pass
+
+
+class CVOut(CVBase):
+    id: str
+    status: Status = "Draft"
+    is_demo: bool = False
+    version: int = 1
+    created_at: str
+    updated_at: str
+    completed_at: str | None = None
+    archived_at: str | None = None
+    photo_file_id: str | None = None
+    photo_url: str | None = None
+    # Only filled for administrators, so oversight lists show whose CV it is.
+    owner_email: str | None = None
+
+
+class ImportResult(BaseModel):
+    """The new draft, plus what the provider was not asked to read.
+
+    ``dropped_jobs`` is non-zero only when the pasted row was so long that older
+    job lines had to be left out of the prompt to stay inside the time budget.
+    The dialog says so, because a missing job is the volunteer's to add.
+    """
+
+    cv: CVOut
+    dropped_jobs: int = 0
+
+
+class BulkIds(BaseModel):
+    """A batch action on the library. One request, so it cannot half-apply."""
+
+    ids: list[str] = Field(min_length=1, max_length=500)
+
+
+class BulkResult(BaseModel):
+    updated: list[str] = Field(default_factory=list)
+    skipped: list[str] = Field(default_factory=list)
+
+
+class CompletionIssue(BaseModel):
+    step: int
+    section: str
+    field: str
+    message: str
+
+
+class SaveDraftResult(BaseModel):
+    cv: CVOut
+    saved_at: str
+    status: Status
+
+
+class JobRequirements(BaseModel):
+    skills: list[str] = Field(default_factory=list)
+    experience: list[str] = Field(default_factory=list)
+    education: list[str] = Field(default_factory=list)
+    languages: list[str] = Field(default_factory=list)
+
+
+class JobListingIn(BaseModel):
+    title: str
+    company: str
+    location: str = ""
+    work_type: str = ""
+    summary: str = ""
+    requirements: JobRequirements = Field(default_factory=JobRequirements)
+
+
+class JobListingOut(JobListingIn):
+    id: str
+    source: Literal["demo", "volunteer"] = "volunteer"
+    is_demo: bool = False
+    active: bool = True
+    created_at: str
+    updated_at: str
+    archived_at: str | None = None
+
+
+class CategoryScore(BaseModel):
+    key: str
+    label: str
+    weight: int
+    matched: int
+    total: int
+    matched_items: list[str]
+    missing_items: list[str]
+    score: float
+
+
+class MatchResult(BaseModel):
+    job: JobListingOut
+    percentage: int
+    matched: list[str]
+    missing: list[str]
+    category_scores: list[CategoryScore]
+    requires_volunteer_review: bool = True
+    scored_fields: list[str] = Field(
+        default_factory=lambda: ["skills", "work_experience", "languages", "education"]
+    )
+    excluded_fields: list[str] = Field(
+        default_factory=lambda: [
+            "name",
+            "phone",
+            "email",
+            "address",
+            "date_of_birth",
+            "gender",
+            "photo",
+        ]
+    )
+
+
+class TranslationWrite(BaseModel):
+    source_snapshot: str = ""
+    english_result: str = ""
+    result_type: ResultType = "manual"
+    is_demo_output: bool = False
+
+
+class TranslationOut(BaseModel):
+    field_key: str
+    source_snapshot: str
+    english_result: str
+    result_type: ResultType
+    state: str
+    is_demo_output: bool
+    approved: bool
+    approved_at: str | None = None
+    current_source: str
+    source_matches: bool
