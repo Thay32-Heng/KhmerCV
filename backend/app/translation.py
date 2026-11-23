@@ -208,7 +208,8 @@ AI_PROVIDER_MESSAGES = {
         "KHMERCV_AI_PROVIDER is not a supported provider. Nothing was generated."
     ),
     "provider_bad_base_url": (
-        "KHMERCV_AI_BASE_URL must start with http:// or https://. Nothing was generated."
+        "KHMERCV_AI_BASE_URL must be an HTTP(S) base URL without query parameters "
+        "or a fragment. Nothing was generated."
     ),
     "provider_unreachable": (
         "The AI provider could not be reached. Nothing was generated, and the Khmer "
@@ -268,10 +269,52 @@ def _message_for(code: str) -> str:
             f"The generated result dropped or changed the number(s) {numbers}, so it was "
             "rejected. Nothing was saved. Write the English yourself and check the dates."
         )
-    if code.startswith("provider_http_"):
-        status = code.rsplit("_", 1)[-1]
+    if code.startswith("provider_http_401"):
+        detail = ""
+        for sep in ("-", ":"):
+            if sep in code:
+                detail = code.split(sep, 1)[1].strip()
+                break
+        detail_msg = f" ({detail})" if detail else ""
         return (
-            f"The AI provider returned HTTP {status}. Nothing was generated. "
+            f"The AI provider returned HTTP 401{detail_msg}. Its API key was not accepted. "
+            "Check that the key belongs to the selected provider, then restart the backend."
+        )
+    if code.startswith("provider_http_403"):
+        detail = ""
+        for sep in ("-", ":"):
+            if sep in code:
+                detail = code.split(sep, 1)[1].strip()
+                break
+        detail_msg = f" ({detail})" if detail else ""
+        return (
+            f"The AI provider returned HTTP 403{detail_msg}. The provider denied access. "
+            "Check whether the key is active and whether your Groq organization allows "
+            "this model."
+        )
+    if code.startswith("provider_http_"):
+        raw = code.removeprefix("provider_http_")
+        status = raw
+        detail = ""
+        for sep in ("-", ":"):
+            if sep in raw:
+                status, detail = raw.split(sep, 1)
+                detail = detail.strip()
+                break
+        detail_msg = f" ({detail})" if detail else ""
+        if status == "400":
+            return (
+                f"The AI provider rejected the request (HTTP 400{detail_msg}). Check the "
+                "configured Gemini model and retry; nothing was generated."
+            )
+        if status == "503":
+            return (
+                f"The AI provider is temporarily unavailable (HTTP 503{detail_msg}). "
+                "The request was retried once; this is a provider capacity issue, "
+                "not a problem with the CV text. Try again shortly."
+            )
+        return (
+            f"The AI provider returned HTTP {status}{detail_msg}. Nothing was generated. "
             "Try again later, or write the English yourself."
         )
     return AI_PROVIDER_MESSAGES.get(code, AI_PROVIDER_MESSAGES["provider_unreachable"])

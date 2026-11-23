@@ -13,15 +13,20 @@ from __future__ import annotations
 
 import http.client
 import json
+import logging
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from ..config import Settings
 from .guards import MAX_SOURCE_CHARS
 from .prompts import MASTER_RULES, build_user_prompt
+
+logger = logging.getLogger("khmercv.ai")
 
 DEFAULT_TIMEOUT = 20.0
 
@@ -29,14 +34,19 @@ DEFAULT_TIMEOUT = 20.0
 # upgrade to a bigger, pricier model is impossible.
 DEFAULT_BASE_URLS = {
     "openai": "https://api.openai.com/v1",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
     "deepseek": "https://api.deepseek.com/v1",
     "groq": "https://api.groq.com/openai/v1",
     "openrouter": "https://openrouter.ai/api/v1",
     "together": "https://api.together.xyz/v1",
+    "opencode-go": "https://opencode.ai/inference/go/openai/v1",
 }
 
 SUPPORTED_PROVIDERS = tuple(DEFAULT_BASE_URLS)
 DISABLED_PROVIDERS = {"", "none", "off", "disabled"}
+# Go requires a stable session for routing and prompt-cache reuse. Keep one for
+# this backend process rather than generating a new route for every CV field.
+_OPENCODE_SESSION_ID = f"ses_{uuid4().hex}"
 
 
 class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
@@ -111,13 +121,15 @@ class OpenAICompatTranslator:
         model: str,
         timeout: float = DEFAULT_TIMEOUT,
         max_tokens: int = 4096,
+        extra_headers: dict[str, str] | None = None,
     ) -> None:
         self.name = name
         self.endpoint = base_url.rstrip("/") + "/chat/completions"
-        self.api_key = api_key
+        self.api_key = api_key.strip().strip('"').strip("'")
         self.model = model
         self.timeout = timeout
         self.max_tokens = max_tokens
+        self.extra_headers = extra_headers or {}
 
     def translate(self, field_key: str, source: str, mode: str) -> ProviderResult:
         if len(source) > MAX_SOURCE_CHARS:
@@ -144,7 +156,12 @@ class OpenAICompatTranslator:
         return ProviderResult(ok=True, text=english, provider=self.name)
 
     def complete_json(
-        self, system: str, user: str, *, max_tokens: int | None = None
+        self,
+        system: str,
+        user: str,
+        *,
+        max_tokens: int | None = None,
+        timeout: float | None = None,
     ) -> tuple[dict | None, str]:
         """One JSON-shaped completion, used by the importer and the CV writer.
 
@@ -161,7 +178,7 @@ class OpenAICompatTranslator:
             ],
             # A whole row is a much bigger request than one field: give it the
             # configured budget instead of the short per-field one.
-            timeout=self.timeout,
+            timeout=timeout or self.timeout,
             max_tokens=max_tokens or self.max_tokens,
         )
         if code:
@@ -189,45 +206,89 @@ class OpenAICompatTranslator:
         max_tokens: int | None = None,
     ) -> tuple[str, str]:
         """POST one chat completion. Returns ``(content, error_code)``."""
-        body = json.dumps(
-            {
-                "model": self.model,
-                "temperature": 0.1,
-                # An explicit ceiling: a reasoning model that is allowed to think
-                # without a budget outlives the 45s provider / 60s function limit.
-                "max_tokens": max_tokens or self.max_tokens,
-                "messages": messages,
-            }
-        ).encode("utf-8")
+        uses_gpt_oss = self.name == "groq" and self.model.startswith("openai/gpt-oss-")
+        request_messages = messages
+        if uses_gpt_oss:
+            # Groq recommends putting GPT-OSS instructions in the user message.
+            # This model also returns reasoning separately; suppress it so only
+            # the requested JSON/text reaches the existing response parser.
+            instructions = "\n\n".join(
+                message["content"] for message in messages if message["role"] == "system"
+            )
+            tasks = [message["content"] for message in messages if message["role"] != "system"]
+            request_messages = [
+                {"role": "user", "content": "\n\n".join([instructions, *tasks])}
+            ]
 
+        token_limit = max_tokens or self.max_tokens
+        body_data = {
+            "model": self.model,
+            "messages": request_messages,
+            **({} if self.name == "gemini" else {"temperature": 0.1}),
+        }
+        if self.name == "groq":
+            # Groq supports max_completion_tokens; max_tokens is deprecated.
+            body_data["max_completion_tokens"] = token_limit
+        else:
+            body_data["max_tokens"] = token_limit
+        if uses_gpt_oss:
+            body_data["reasoning_effort"] = "low"
+            body_data["include_reasoning"] = False
+        body = json.dumps(body_data).encode("utf-8")
+
+        budget = timeout or self.timeout
+        deadline = time.monotonic() + budget
         try:
             request = urllib.request.Request(
                 self.endpoint,
                 data=body,
                 method="POST",
                 headers={
-                    "Content-Type": "application/json",
                     "Authorization": f"Bearer {self.api_key}",
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    "User-Agent": "KhmerCV/1.0",
+                    **self.extra_headers,
                 },
             )
-            with _OPENER.open(request, timeout=timeout or self.timeout) as response:
-                raw = response.read().decode("utf-8", "replace")
-        except urllib.error.HTTPError as exc:  # status is safe to report; body is not
-            code = "auth_error" if exc.code in (401, 403) else f"provider_http_{exc.code}"
-            return "", code
-        except TimeoutError:
-            # A timeout is not an outage. Saying "unreachable" sent volunteers to
-            # check their connection while the model was simply still thinking.
-            return "", "provider_timeout"
-        except urllib.error.URLError as exc:
-            if isinstance(getattr(exc, "reason", None), TimeoutError):
-                return "", "provider_timeout"
-            return "", "provider_unreachable"
         except (OSError, ValueError):
-            # ValueError covers a schemeless or malformed base URL pasted into .env.
             return "", "provider_unreachable"
-        except http.client.IncompleteRead:
-            return "", "malformed_response"
+        raw = ""
+        for attempt in range(2):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return "", "provider_timeout"
+            try:
+                with _OPENER.open(request, timeout=remaining) as response:
+                    raw = response.read().decode("utf-8", "replace")
+                break
+            except urllib.error.HTTPError as exc:
+                # Gemini documents 503 as temporary service overload. Retry once
+                # with a short backoff, staying within the original call budget.
+                if exc.code == 503 and attempt == 0 and remaining > 1.25:
+                    time.sleep(1.0)
+                    continue
+                try:
+                    raw_body = exc.read().decode("utf-8", "replace")
+                except Exception:
+                    raw_body = ""
+                body_snippet = raw_body[:300].strip()
+                if self.api_key:
+                    body_snippet = body_snippet.replace(self.api_key, "[REDACTED]")
+                logger.error("Provider HTTP %d: %s", exc.code, body_snippet)
+                code = f"provider_http_{exc.code}" + (f"-{body_snippet}" if body_snippet else "")
+                return "", code
+            except TimeoutError:
+                return "", "provider_timeout"
+            except urllib.error.URLError as exc:
+                if isinstance(getattr(exc, "reason", None), TimeoutError):
+                    return "", "provider_timeout"
+                return "", "provider_unreachable"
+            except (OSError, ValueError):
+                # ValueError covers a schemeless or malformed base URL pasted into .env.
+                return "", "provider_unreachable"
+            except http.client.IncompleteRead:
+                return "", "malformed_response"
 
         try:
             envelope = json.loads(raw)
@@ -246,20 +307,36 @@ def build_translator(settings: Settings) -> Translator:
         return NoopTranslator()
     if provider not in SUPPORTED_PROVIDERS:
         return NoopTranslator(code="provider_unknown")
-    if not settings.ai_api_key.strip() or not settings.ai_model.strip():
+    api_key = settings.ai_api_key.strip().strip('"').strip("'")
+    model = settings.ai_model.strip().strip('"').strip("'")
+    if not api_key or not model:
         return NoopTranslator(code="provider_not_configured")
 
-    base_url = (settings.ai_base_url or DEFAULT_BASE_URLS[provider]).strip()
-    if urlsplit(base_url).scheme not in {"http", "https"}:
-        # A URL without http(s):// would raise inside urlopen; refuse it here and
-        # let the status endpoint say why, instead of failing on the first CV.
+    base_url = (settings.ai_base_url or DEFAULT_BASE_URLS[provider]).strip().strip('"').strip("'")
+    parsed_base_url = urlsplit(base_url)
+    if (
+        parsed_base_url.scheme not in {"http", "https"}
+        or not parsed_base_url.netloc
+        or parsed_base_url.query
+        or parsed_base_url.fragment
+    ):
+        # Refuse malformed API roots here instead of turning them into a provider
+        # authentication error on the first CV.
         return NoopTranslator(code="provider_bad_base_url")
+    extra_headers = (
+        {
+            "x-opencode-session": _OPENCODE_SESSION_ID,
+        }
+        if provider == "opencode-go"
+        else None
+    )
     return OpenAICompatTranslator(
         name=provider,
         base_url=base_url,
-        api_key=settings.ai_api_key,
-        model=settings.ai_model,
+        api_key=api_key,
+        model=model,
         timeout=settings.ai_timeout,
+        extra_headers=extra_headers,
     )
 
 

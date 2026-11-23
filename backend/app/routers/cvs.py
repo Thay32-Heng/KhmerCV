@@ -98,7 +98,18 @@ def import_cv_draft(
     """
     person, code = extract_person(payload.row)
     if person is None:
-        raise ApiError(422, code or "import_failed", message_for(code))
+        status = 422
+        provider_code = code.split("-", 1)[0].split(":", 1)[0]
+        if provider_code.startswith("provider_http_4"):
+            try:
+                status = int(provider_code.split("_")[2])
+            except (IndexError, ValueError):
+                status = 502
+        elif provider_code.startswith("provider_http_5"):
+            status = 503
+        elif provider_code in {"provider_timeout", "provider_unreachable"}:
+            status = 503
+        raise ApiError(status, provider_code or "import_failed", message_for(code))
 
     now = utcnow_iso()
     principal = current_principal() if settings.auth_enabled else None
