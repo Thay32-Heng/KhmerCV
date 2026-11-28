@@ -13,13 +13,15 @@ from __future__ import annotations
 
 import http.client
 import json
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, cast
 from urllib.parse import urlsplit
 
 from ..config import Settings
+from ..util import utcnow_iso
 from .guards import MAX_SOURCE_CHARS
 from .prompts import MASTER_RULES, build_user_prompt
 
@@ -38,6 +40,16 @@ DEFAULT_BASE_URLS = {
 SUPPORTED_PROVIDERS = tuple(DEFAULT_BASE_URLS)
 DISABLED_PROVIDERS = {"", "none", "off", "disabled"}
 
+# "Busy" is worth a second model; "refused" is not. A retired gateway or a bad key
+# fails identically on any model, so retrying it only wastes the timeout budget.
+RETRYABLE_CODES = {
+    "provider_http_429",
+    "provider_http_500",
+    "provider_http_502",
+    "provider_http_503",
+    "provider_http_504",
+}
+
 
 class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
     """Never follow a redirect: it would re-send the bearer key to a new host."""
@@ -47,6 +59,27 @@ class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
 
 
 _OPENER = urllib.request.build_opener(_RefuseRedirects)
+
+# Bodies say why far better than a status code: "gateway_retired" and "proxy key
+# required" are both 5xx/401, and only one of them is fixable in this codebase.
+_ERROR_HINTS = (
+    ("gateway_retired", "provider_retired"),
+    ("gateway was removed", "provider_retired"),
+    ("proxy key required", "provider_key_required"),
+)
+
+
+def _error_hint(exc: urllib.error.HTTPError) -> str:
+    """Map a provider's own JSON body to a code a human can act on."""
+    try:
+        raw = exc.read(4096).decode("utf-8", "replace").lower()
+    except Exception:  # noqa: BLE001 - a body is diagnostic, never essential
+        return ""
+    for needle, code in _ERROR_HINTS:
+        if needle in raw:
+            return code
+    return ""
+
 
 
 @dataclass(frozen=True)
@@ -111,6 +144,8 @@ class OpenAICompatTranslator:
         model: str,
         timeout: float = DEFAULT_TIMEOUT,
         max_tokens: int = 4096,
+        reasoning_effort: str = "",
+        fallback_model: str = "",
     ) -> None:
         self.name = name
         self.endpoint = base_url.rstrip("/") + "/chat/completions"
@@ -118,12 +153,18 @@ class OpenAICompatTranslator:
         self.model = model
         self.timeout = timeout
         self.max_tokens = max_tokens
+        # Gemini answers "return one JSON object" with a sentence of reasoning
+        # unless this is lowered, which the importer then rejects as malformed.
+        self.reasoning_effort = reasoning_effort
+        # A free tier answers 503 "high demand" at random. One named second model
+        # is the difference between "try again later" and a working import.
+        self.fallback_model = fallback_model
 
     def translate(self, field_key: str, source: str, mode: str) -> ProviderResult:
         if len(source) > MAX_SOURCE_CHARS:
             return ProviderResult(ok=False, code="source_too_long", provider=self.name)
 
-        content, code = self._post(
+        content, code = self._post_resilient(
             [
                 {"role": "system", "content": MASTER_RULES},
                 {"role": "user", "content": build_user_prompt(field_key, source, mode)},
@@ -154,7 +195,7 @@ class OpenAICompatTranslator:
         ``max_tokens`` lets a caller whose answer is known to be short (a paragraph,
         a skills note) refuse to pay for the full row budget.
         """
-        content, code = self._post(
+        content, code = self._post_resilient(
             [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
@@ -181,24 +222,54 @@ class OpenAICompatTranslator:
             return None, "malformed_response"
         return payload, ""
 
-    def _post(
+    def _post_resilient(
         self,
         messages: list[dict[str, str]],
         *,
         timeout: float | None = None,
         max_tokens: int | None = None,
     ) -> tuple[str, str]:
+        """One attempt, then one attempt on the fallback model when the provider
+        says "busy" rather than "wrong". Both attempts share one timeout budget."""
+        budget = timeout if timeout is not None else self.timeout
+        deadline = time.monotonic() + budget
+        content, code = self._post(
+            messages, timeout=budget, max_tokens=max_tokens
+        )
+        if not code or code not in RETRYABLE_CODES or not self.fallback_model:
+            return content, code
+        if self.fallback_model == self.model:
+            return content, code
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return "", "provider_timeout"
+        return self._post(
+            messages,
+            timeout=remaining,
+            max_tokens=max_tokens,
+            model=self.fallback_model,
+        )
+
+    def _post(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        timeout: float | None = None,
+        max_tokens: int | None = None,
+        model: str | None = None,
+    ) -> tuple[str, str]:
         """POST one chat completion. Returns ``(content, error_code)``."""
-        body = json.dumps(
-            {
-                "model": self.model,
-                "temperature": 0.1,
-                # An explicit ceiling: a reasoning model that is allowed to think
-                # without a budget outlives the 45s provider / 60s function limit.
-                "max_tokens": max_tokens or self.max_tokens,
-                "messages": messages,
-            }
-        ).encode("utf-8")
+        payload: dict[str, object] = {
+            "model": model or self.model,
+            "temperature": 0.1,
+            # An explicit ceiling: a reasoning model that is allowed to think
+            # without a budget outlives the 45s provider / 60s function limit.
+            "max_tokens": max_tokens or self.max_tokens,
+            "messages": messages,
+        }
+        if self.reasoning_effort:
+            payload["reasoning_effort"] = self.reasoning_effort
+        body = json.dumps(payload).encode("utf-8")
 
         try:
             request = urllib.request.Request(
@@ -213,8 +284,14 @@ class OpenAICompatTranslator:
             with _OPENER.open(request, timeout=timeout or self.timeout) as response:
                 raw = response.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as exc:  # status is safe to report; body is not
-            code = "auth_error" if exc.code in (401, 403) else f"provider_http_{exc.code}"
-            return "", code
+            # The body knows more than the status: a provider can answer 401 because
+            # it wants a different *kind* of key. Ask the body first, then the code.
+            hint = _error_hint(exc)
+            if hint:
+                return "", hint
+            if exc.code in (401, 403):
+                return "", "auth_error"
+            return "", f"provider_http_{exc.code}"
         except TimeoutError:
             # A timeout is not an outage. Saying "unreachable" sent volunteers to
             # check their connection while the model was simply still thinking.
@@ -260,6 +337,9 @@ def build_translator(settings: Settings) -> Translator:
         api_key=settings.ai_api_key,
         model=settings.ai_model,
         timeout=settings.ai_timeout,
+        max_tokens=settings.ai_max_tokens,
+        reasoning_effort=settings.ai_reasoning_effort,
+        fallback_model=settings.ai_fallback_model,
     )
 
 
@@ -272,5 +352,61 @@ def translator_status(settings: Settings) -> dict[str, object]:
         "configured": configured,
         "model": settings.ai_model if configured else "",
         "timeout_seconds": settings.ai_timeout,
+        "reasoning_effort": settings.ai_reasoning_effort,
         "detail": "" if configured else getattr(translator, "code", "provider_disabled"),
     }
+
+
+# One cached measurement per endpoint. A status probe is a real provider call, so
+# a busy status page must not become a busy supplier account.
+PROBE_TTL_SECONDS = 120.0
+_probe_cache: dict[tuple[str, str], tuple[float, dict[str, object]]] = {}
+
+
+def probe_provider(settings: Settings, *, force: bool = False) -> dict[str, object]:
+    """Configuration health plus one tiny live call.
+
+    Configuration alone is not evidence: a provider can be fully configured and
+    retired at the same time, which is exactly what happened on 2026-11-26.
+    """
+    status = translator_status(settings)
+    built = build_translator(settings)
+    if isinstance(built, NoopTranslator):
+        return {
+            **status,
+            "ok": False,
+            "code": status["detail"] or "provider_disabled",
+            "latency_ms": 0,
+            "checked_at": utcnow_iso(),
+            "cached": False,
+        }
+
+    # Only the live provider exposes an endpoint and a raw ``_post``; the inert one
+    # returned above, so this narrowing is safe and explicit for the type checker.
+    translator = cast(OpenAICompatTranslator, built)
+    cache_key = (translator.endpoint, translator.model)
+    now = time.monotonic()
+    cached = _probe_cache.get(cache_key)
+    if cached is not None and not force and now - cached[0] < PROBE_TTL_SECONDS:
+        return {**cached[1], "cached": True}
+
+    started = time.monotonic()
+    _, code = translator._post(
+        [{"role": "user", "content": "Reply with the single word: OK"}],
+        # A probe that outlives a page load is useless: fail fast and say so.
+        timeout=min(settings.ai_timeout, 12.0),
+        # Gemini's reasoning tokens count against max_tokens; 8 can be consumed
+        # before it emits content, making a healthy endpoint look malformed.
+        max_tokens=128,
+    )
+    result: dict[str, object] = {
+        **status,
+        "ok": not code,
+        "code": code,
+        "latency_ms": int((time.monotonic() - started) * 1000),
+        "checked_at": utcnow_iso(),
+        "endpoint_host": urlsplit(translator.endpoint).netloc,
+        "cached": False,
+    }
+    _probe_cache[cache_key] = (now, result)
+    return result

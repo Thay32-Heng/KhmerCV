@@ -42,10 +42,14 @@ def sniff_mime(data: bytes) -> str | None:
     return None
 
 
-def validate_upload(kind: str, filename: str, content_type: str | None, data: bytes) -> tuple[str, str]:
+def validate_upload(
+    kind: str, filename: str, content_type: str | None, data: bytes
+) -> tuple[str, str]:
     """Return (mime, extension) or raise UploadRejected with a clear reason."""
     if kind not in UPLOAD_LIMITS:
-        raise UploadRejected("unsupported_kind", "Only photo and certificate uploads are accepted.")
+        raise UploadRejected(
+            "unsupported_kind", "Only photo and certificate uploads are accepted."
+        )
     limit = UPLOAD_LIMITS[kind]
     if not data:
         raise UploadRejected("empty_file", "The selected file is empty.")
@@ -58,19 +62,28 @@ def validate_upload(kind: str, filename: str, content_type: str | None, data: by
     if not filename:
         raise UploadRejected("missing_name", "The upload is missing a file name.")
 
-    allowed = ALLOWED_CERTIFICATE_TYPES if kind == "certificate" else ALLOWED_IMAGE_TYPES
+    allowed = (
+        ALLOWED_CERTIFICATE_TYPES if kind == "certificate" else ALLOWED_IMAGE_TYPES
+    )
     detected = sniff_mime(data)
     if detected is None:
         raise UploadRejected(
             "unsupported_content",
-            "The file content is not a supported image" + (" or PDF." if kind == "certificate" else "."),
+            "The file content is not a supported image"
+            + (" or PDF." if kind == "certificate" else "."),
         )
     if detected not in allowed:
         raise UploadRejected(
             "unsupported_type",
-            "Certificates accept JPG, PNG, WebP, or PDF." if kind == "certificate" else "Photos accept JPG, PNG, or WebP.",
+            "Certificates accept JPG, PNG, WebP, or PDF."
+            if kind == "certificate"
+            else "Photos accept JPG, PNG, or WebP.",
         )
-    if content_type and content_type not in allowed and content_type != "application/octet-stream":
+    if (
+        content_type
+        and content_type not in allowed
+        and content_type != "application/octet-stream"
+    ):
         # Browsers sometimes mislabel; the sniffed bytes win, but an obviously
         # wrong declared type is still rejected rather than trusted.
         raise UploadRejected(
@@ -98,11 +111,16 @@ def store_bytes(kind: str, data: bytes, extension: str) -> tuple[str, str]:
 
 def resolve_stored_path(stored_name: str) -> Path:
     """Resolve a stored name inside the private upload root, rejecting traversal."""
-    if not stored_name or "/" in stored_name or "\\" in stored_name or stored_name.startswith("."):
+    if (
+        not stored_name
+        or "/" in stored_name
+        or "\\" in stored_name
+        or stored_name.startswith(".")
+    ):
         raise UploadRejected("invalid_path", "The requested file is not available.")
 
     root = settings.upload_dir.resolve()
-    for folder in ("photo", "certificate"):
+    for folder in ("photo", "certificate", "cv_source"):
         candidate = root / folder / stored_name
         if candidate.is_file():
             resolved = candidate.resolve()
@@ -123,7 +141,9 @@ def delete_stored_file(stored_name: str) -> None:
 
 
 def safe_download_name(original_name: str, stored_name: str) -> str:
-    cleaned = "".join(ch for ch in original_name if ch.isprintable() and ch not in '"\\/')
+    cleaned = "".join(
+        ch for ch in original_name if ch.isprintable() and ch not in '"\\/'
+    )
     cleaned = cleaned.replace("\r", "").replace("\n", "").strip()
     return cleaned or stored_name
 
@@ -159,7 +179,9 @@ def read_asset_bytes(asset) -> bytes:
     try:
         return resolve_stored_path(asset.stored_name).read_bytes()
     except OSError as exc:
-        raise UploadRejected("not_found", "The requested file is not available.") from exc
+        raise UploadRejected(
+            "not_found", "The requested file is not available."
+        ) from exc
 
 
 def discard_asset(asset) -> None:

@@ -65,6 +65,13 @@ export const TEMPLATES: TemplateMeta[] = [
       "Slate rail with an arched portrait, underlined headings and a timeline down the jobs.",
     tag: "New",
   },
+  {
+    id: "mono",
+    name: "Mono Serif",
+    description:
+      "Monochrome serif page with a wide portrait rail, a hairline divider and quiet ruled headings.",
+    tag: "Monochrome",
+  },
 ];
 
 export const TEMPLATE_NAMES = Object.fromEntries(
@@ -75,10 +82,14 @@ export const TEMPLATE_NAMES = Object.fromEntries(
 export const ASIDE_PHOTO_TEMPLATES: ReadonlySet<TemplateId> = new Set<TemplateId>([
   "modern",
   "navy",
+  "mono",
 ]);
 
 /** Templates that draw a circular photo badge. */
-export const CIRCULAR_PHOTO_TEMPLATES: ReadonlySet<TemplateId> = new Set<TemplateId>(["navy"]);
+export const CIRCULAR_PHOTO_TEMPLATES: ReadonlySet<TemplateId> = new Set<TemplateId>([
+  "navy",
+  "mono",
+]);
 
 /** Templates that print a "Position applied for:" label above the role.
  *  Empty on purpose: every template prints the role alone (2026-11-19). */

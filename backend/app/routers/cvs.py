@@ -3,39 +3,88 @@
 from __future__ import annotations
 
 import base64
+from datetime import datetime, timedelta, timezone
+from pathlib import PurePosixPath
 from typing import cast
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Request, Response
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from ..auth import current_principal
-from ..config import settings
+from ..config import ALLOWED_IMAGE_TYPES, UPLOAD_LIMITS, settings
+from ..cv_file_import import (
+    CVFileRejected,
+    CV_UPLOAD_CHUNK_BYTES,
+    CV_UPLOAD_TTL_SECONDS,
+    MAX_OPEN_CV_UPLOADS_PER_ACCOUNT,
+    MAX_CV_DIRECT_FILE_BYTES,
+    MAX_CV_FILE_BYTES,
+    SUPPORTED_SUFFIXES,
+    read_cv_upload,
+)
+from ..cv_file_import import extract_cv_document as extract_cv_file_document
 from ..db import get_session
 from ..errors import ApiError
+from ..import_cv import (
+    ImportRequest,
+    build_update,
+    extract_cv_document,
+    extract_person,
+    message_for,
+)
 from ..models import (
-    Certificate as CertificateRow,
     CV,
-    Education as EducationRow,
-    Experience as ExperienceRow,
+    CVImportChunk,
+    CVImportUpload,
     FileAsset,
-    Language as LanguageRow,
     ReferenceRow,
     Skill,
     TranslationReview,
 )
-from ..print_view import render_cv_html
+from ..models import (
+    Certificate as CertificateRow,
+)
+from ..models import (
+    Education as EducationRow,
+)
+from ..models import (
+    Experience as ExperienceRow,
+)
+from ..models import (
+    Language as LanguageRow,
+)
 from ..pptx_view import build_cv_pptx, pptx_filename
-from ..import_cv import ImportRequest, build_update, extract_person, message_for
-from ..schemas import CVCreate, CVOut, CVUpdate, ImportResult, SaveDraftResult, Template
-from ..schemas import BulkIds, BulkResult
+from ..print_view import render_cv_html
+from ..schemas import (
+    BulkIds,
+    BulkResult,
+    CVCreate,
+    CVOut,
+    CVUpdate,
+    CVImportUploadCreated,
+    CVImportUploadStart,
+    ImportResult,
+    SaveDraftResult,
+    Template,
+)
 from ..service import (
     apply_update,
     certificate_assets,
     content_signature,
     finalize_asset_deletes,
 )
-from ..storage import UploadRejected, discard_asset, keeps_bytes, read_asset_bytes, store_asset
+from ..storage import (
+    UploadRejected,
+    discard_asset,
+    keeps_bytes,
+    read_asset_bytes,
+    safe_download_name,
+    sniff_mime,
+    store_asset,
+)
 from ..util import new_id, utcnow_iso
 from ..validation import get_completion_issues
 from .common import CV_LOAD_OPTIONS, check_version, cv_out, get_cv_or_404
@@ -49,15 +98,14 @@ def list_cvs(
     session: Session = Depends(get_session),
 ) -> list[CVOut]:
     principal = current_principal() if settings.auth_enabled else None
-    statement = (
-        select(CV).options(*CV_LOAD_OPTIONS).order_by(CV.updated_at.desc())
-    )
+    statement = select(CV).options(*CV_LOAD_OPTIONS).order_by(CV.updated_at.desc())
     if not include_archived:
         statement = statement.where(CV.archived_at.is_(None))
     if principal is not None and not principal.is_admin:
         # Shared demo rows stay visible; everyone else sees only their own CVs.
         statement = statement.where(
-            (CV.owner_id == principal.id) | (CV.owner_id.is_(None) & CV.is_demo.is_(True))
+            (CV.owner_id == principal.id)
+            | (CV.owner_id.is_(None) & CV.is_demo.is_(True))
         )
     return [cv_out(cv) for cv in session.scalars(statement)]
 
@@ -134,9 +182,410 @@ def import_cv_draft(
     return ImportResult(cv=cv_out(cv), dropped_jobs=person.truncated_jobs)
 
 
+def _upload_owner_id() -> str | None:
+    principal = current_principal() if settings.auth_enabled else None
+    if settings.auth_enabled and principal is None:
+        raise ApiError(401, "not_signed_in", "Sign in to continue.")
+    return principal.id if principal else None
+
+
+def _get_owned_import_upload(
+    session: Session, upload_id: str, owner_id: str | None
+) -> CVImportUpload:
+    upload = session.get(CVImportUpload, upload_id)
+    if upload is None or upload.owner_id != owner_id:
+        raise ApiError(404, "upload_not_found", "That CV upload is no longer available.")
+    try:
+        created_at = datetime.fromisoformat(upload.created_at.replace("Z", "+00:00"))
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        expired = created_at < datetime.now(timezone.utc) - timedelta(
+            seconds=CV_UPLOAD_TTL_SECONDS
+        )
+    except ValueError:
+        # Invalid persisted timestamps must fail closed rather than keep chunks
+        # indefinitely or allow a stale session to be imported.
+        expired = True
+    if expired:
+        _delete_import_upload(session, upload)
+        raise ApiError(410, "upload_expired", "That CV upload expired. Start again.")
+    return upload
+
+
+def _delete_import_upload(session: Session, upload: CVImportUpload) -> None:
+    session.execute(
+        delete(CVImportChunk).where(CVImportChunk.upload_id == upload.id)
+    )
+    session.delete(upload)
+    session.commit()
+
+
+def _purge_expired_import_uploads(session: Session) -> None:
+    cutoff = (
+        datetime.now(timezone.utc) - timedelta(seconds=CV_UPLOAD_TTL_SECONDS)
+    ).isoformat()
+    expired = session.scalars(
+        select(CVImportUpload).where(CVImportUpload.created_at < cutoff).limit(100)
+    ).all()
+    if not expired:
+        return
+    ids = [upload.id for upload in expired]
+    session.execute(delete(CVImportChunk).where(CVImportChunk.upload_id.in_(ids)))
+    for upload in expired:
+        session.delete(upload)
+    session.commit()
+
+
+@router.post(
+    "/import-file/uploads",
+    response_model=CVImportUploadCreated,
+    status_code=201,
+)
+def start_cv_import_upload(
+    payload: CVImportUploadStart,
+    session: Session = Depends(get_session),
+) -> CVImportUploadCreated:
+    """Create a short-lived upload session before sending bounded file chunks."""
+    if not payload.permission_confirmed:
+        raise ApiError(
+            400,
+            "permission_required",
+            "Confirm that you have permission to upload and process this CV.",
+        )
+    suffix = PurePosixPath(payload.filename).suffix.lower()
+    if suffix not in SUPPORTED_SUFFIXES:
+        raise ApiError(
+            422, "invalid_cv_file", "Upload a PDF, Word (.docx), or PowerPoint (.pptx) CV."
+        )
+
+    owner_id = _upload_owner_id()
+    _purge_expired_import_uploads(session)
+    cutoff = (
+        datetime.now(timezone.utc) - timedelta(seconds=CV_UPLOAD_TTL_SECONDS)
+    ).isoformat()
+    owner_filter = (
+        CVImportUpload.owner_id.is_(None)
+        if owner_id is None
+        else CVImportUpload.owner_id == owner_id
+    )
+    active_count = session.scalar(
+        select(func.count())
+        .select_from(CVImportUpload)
+        .where(owner_filter, CVImportUpload.created_at >= cutoff)
+    )
+    if (active_count or 0) >= MAX_OPEN_CV_UPLOADS_PER_ACCOUNT:
+        raise ApiError(
+            429,
+            "too_many_uploads",
+            "Finish or retry one of your current CV uploads before starting another.",
+        )
+
+    upload = CVImportUpload(
+        id=new_id(),
+        owner_id=owner_id,
+        original_name=payload.filename,
+        size_bytes=payload.size_bytes,
+        template=payload.template_name,
+        created_at=utcnow_iso(),
+    )
+    session.add(upload)
+    session.commit()
+    return CVImportUploadCreated(upload_id=upload.id, chunk_size=CV_UPLOAD_CHUNK_BYTES)
+
+
+@router.put("/import-file/uploads/{upload_id}/chunks/{chunk_index}")
+async def store_cv_import_chunk(
+    upload_id: str,
+    chunk_index: int,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> dict[str, int]:
+    """Persist a single raw chunk; each request stays below Vercel's body limit."""
+    upload = _get_owned_import_upload(session, upload_id, _upload_owner_id())
+    chunk_count = (upload.size_bytes + CV_UPLOAD_CHUNK_BYTES - 1) // CV_UPLOAD_CHUNK_BYTES
+    if chunk_index < 0 or chunk_index >= chunk_count:
+        raise ApiError(400, "invalid_upload_chunk", "That CV upload chunk number is invalid.")
+    expected_size = min(
+        CV_UPLOAD_CHUNK_BYTES,
+        upload.size_bytes - chunk_index * CV_UPLOAD_CHUNK_BYTES,
+    )
+    data = await request.body()
+    if len(data) != expected_size:
+        raise ApiError(
+            400,
+            "invalid_upload_chunk",
+            "The uploaded chunk was incomplete. Retry the CV upload.",
+        )
+
+    existing = session.get(CVImportChunk, (upload.id, chunk_index))
+    if existing is not None:
+        if existing.data != data:
+            raise ApiError(
+                409,
+                "upload_chunk_conflict",
+                "That upload chunk already exists with different data.",
+            )
+        return {"chunk_index": chunk_index, "bytes_received": len(data)}
+
+    session.add(CVImportChunk(upload_id=upload.id, chunk_index=chunk_index, data=data))
+    session.commit()
+    return {"chunk_index": chunk_index, "bytes_received": len(data)}
+
+
+async def _create_imported_cv(
+    session: Session,
+    filename: str,
+    data: bytes,
+    template_name: str,
+    upload_session: CVImportUpload | None = None,
+) -> ImportResult:
+    document = await run_in_threadpool(extract_cv_file_document, filename, data)
+    person, code = await run_in_threadpool(
+        extract_cv_document, document.text, None, filename
+    )
+    if person is None:
+        raise ApiError(422, code or "import_failed", message_for(code))
+
+    now = utcnow_iso()
+    principal = current_principal() if settings.auth_enabled else None
+    template: Template = cast(
+        Template,
+        template_name
+        if template_name
+        in {
+            "modern",
+            "classic",
+            "purple",
+            "slate",
+            "navy",
+            "sheet",
+            "ribbon",
+            "muth",
+            "mono",
+        }
+        else "modern",
+    )
+    cv = CV(
+        id=new_id(),
+        owner_id=principal.id if principal else None,
+        status="Draft",
+        template=template,
+        is_demo=False,
+        wizard_step=0,
+        version=1,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(cv)
+    session.flush()
+    apply_update(
+        cv,
+        build_update(
+            person,
+            default_reference={},
+            use_fallback_skills=False,
+            use_default_khmer=False,
+            use_default_reference=False,
+        ),
+        now,
+    )
+    cv.template = template
+    suffix = PurePosixPath(filename).suffix.lower()
+    source_types = {
+        ".pdf": "application/pdf",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    }
+    mime_type = source_types[suffix]
+    scanned_assets: list[FileAsset] = []
+    scanned_count = 0
+    source_asset: FileAsset | None = None
+    try:
+        stored_name, digest = store_asset("cv_source", data, suffix)
+        source_asset = FileAsset(
+            id=new_id(),
+            cv_id=cv.id,
+            kind="cv_source",
+            original_name=filename,
+            stored_name=stored_name,
+            data=data if keeps_bytes() else None,
+            mime_type=mime_type,
+            size_bytes=len(data),
+            sha256=digest,
+            created_at=now,
+        )
+        cv.files.append(source_asset)
+
+        # Image-only pages (usually photographed certificates) have no selectable
+        # text, so preserve manageable scans for the volunteer to name.
+        for scan in document.scanned_pages:
+            image = scan.data
+            mime = sniff_mime(image)
+            if (
+                mime not in ALLOWED_IMAGE_TYPES
+                or len(image) > UPLOAD_LIMITS["certificate"]
+            ):
+                continue
+            extension = ALLOWED_IMAGE_TYPES[mime]
+            stored_name, digest = store_asset("certificate", image, extension)
+            asset = FileAsset(
+                id=new_id(),
+                cv_id=cv.id,
+                kind="certificate",
+                original_name=f"scanned-page-{scan.page_number}{extension}",
+                stored_name=stored_name,
+                data=image if keeps_bytes() else None,
+                mime_type=mime,
+                size_bytes=len(image),
+                sha256=digest,
+                created_at=now,
+            )
+            session.add(asset)
+            session.flush()
+            scanned_assets.append(asset)
+            cv.certificates.append(
+                CertificateRow(
+                    id=new_id(),
+                    cv_id=cv.id,
+                    position=len(cv.certificates),
+                    name="",
+                    organization="",
+                    date="",
+                    description="",
+                    confirmed=False,
+                    file_id=asset.id,
+                )
+            )
+            scanned_count += 1
+
+        if upload_session is not None:
+            session.execute(
+                delete(CVImportChunk).where(
+                    CVImportChunk.upload_id == upload_session.id
+                )
+            )
+            session.delete(upload_session)
+        session.commit()
+        session.refresh(cv)
+    except Exception:
+        session.rollback()
+        discard_asset(source_asset)
+        for asset in scanned_assets:
+            discard_asset(asset)
+        raise
+    return ImportResult(cv=cv_out(cv), scanned_certificates=scanned_count)
+
+
+@router.post("/import-file", response_model=ImportResult, status_code=201)
+async def import_cv_file(
+    file: UploadFile = File(...),
+    permission_confirmed: bool = Form(False),
+    template_name: str = Form("modern"),
+    session: Session = Depends(get_session),
+) -> ImportResult:
+    """Compatibility route for direct uploads up to the safe 4 MB limit."""
+    if not permission_confirmed:
+        raise ApiError(
+            400,
+            "permission_required",
+            "Confirm that you have permission to upload and process this CV.",
+        )
+    try:
+        filename, data = await read_cv_upload(file, MAX_CV_DIRECT_FILE_BYTES)
+    except CVFileRejected as error:
+        raise ApiError(422, "invalid_cv_file", str(error)) from error
+    return await _create_imported_cv(session, filename, data, template_name)
+
+
+@router.post(
+    "/import-file/uploads/{upload_id}/complete",
+    response_model=ImportResult,
+    status_code=201,
+)
+async def complete_cv_import_upload(
+    upload_id: str,
+    session: Session = Depends(get_session),
+) -> ImportResult:
+    """Validate and import the fully assembled, account-owned source document."""
+    upload = _get_owned_import_upload(session, upload_id, _upload_owner_id())
+    chunks = session.scalars(
+        select(CVImportChunk)
+        .where(CVImportChunk.upload_id == upload.id)
+        .order_by(CVImportChunk.chunk_index)
+    ).all()
+    expected_count = (
+        upload.size_bytes + CV_UPLOAD_CHUNK_BYTES - 1
+    ) // CV_UPLOAD_CHUNK_BYTES
+    if len(chunks) != expected_count or [
+        chunk.chunk_index for chunk in chunks
+    ] != list(range(expected_count)):
+        raise ApiError(
+            409,
+            "upload_incomplete",
+            "The CV upload is incomplete. Retry the upload before importing it.",
+        )
+    data = b"".join(chunk.data for chunk in chunks)
+    if len(data) != upload.size_bytes or len(data) > MAX_CV_FILE_BYTES:
+        _delete_import_upload(session, upload)
+        raise ApiError(413, "cv_file_too_large", "CV files must be 10 MB or smaller.")
+
+    try:
+        return await _create_imported_cv(
+            session, upload.original_name, data, upload.template, upload
+        )
+    except Exception:
+        session.rollback()
+        leftover = session.get(CVImportUpload, upload_id)
+        if leftover is not None:
+            _delete_import_upload(session, leftover)
+        raise
+
+
+@router.delete("/import-file/uploads/{upload_id}", status_code=204)
+def cancel_cv_import_upload(
+    upload_id: str, session: Session = Depends(get_session)
+) -> Response:
+    upload = _get_owned_import_upload(session, upload_id, _upload_owner_id())
+    _delete_import_upload(session, upload)
+    return Response(status_code=204)
+
+
 @router.get("/{cv_id}", response_model=CVOut)
 def read_cv(cv_id: str, session: Session = Depends(get_session)) -> CVOut:
     return cv_out(get_cv_or_404(session, cv_id))
+
+
+@router.get("/{cv_id}/source", response_class=Response)
+def read_cv_source(cv_id: str, session: Session = Depends(get_session)) -> Response:
+    """Serve the retained original only after the CV ownership check."""
+    cv = get_cv_or_404(session, cv_id)
+    source = next(
+        (asset for asset in cv.files if asset.kind == "cv_source"),
+        None,
+    )
+    if source is None:
+        raise ApiError(
+            404, "cv_source_not_found", "The original CV file is unavailable."
+        )
+    try:
+        data = read_asset_bytes(source)
+    except (OSError, ValueError, UploadRejected) as error:
+        raise ApiError(
+            404, "cv_source_not_found", "The original CV file is unavailable."
+        ) from error
+    filename = safe_download_name(
+        source.original_name, source.stored_name or "cv-source"
+    )
+    encoded_name = quote(filename, safe="")
+    return Response(
+        content=data,
+        media_type=source.mime_type,
+        headers={
+            "Content-Disposition": f"inline; filename*=UTF-8''{encoded_name}",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 @router.put("/{cv_id}", response_model=CVOut)
@@ -211,7 +660,9 @@ def _bulk_targets(
 
 
 @router.post("/bulk/archive", response_model=BulkResult)
-def bulk_archive(payload: BulkIds, session: Session = Depends(get_session)) -> BulkResult:
+def bulk_archive(
+    payload: BulkIds, session: Session = Depends(get_session)
+) -> BulkResult:
     """Move a selection of CVs out of the library in one transaction."""
     found, skipped = _bulk_targets(session, payload.ids, want_archived=False)
     now = utcnow_iso()
@@ -224,7 +675,9 @@ def bulk_archive(payload: BulkIds, session: Session = Depends(get_session)) -> B
 
 
 @router.post("/bulk/restore", response_model=BulkResult)
-def bulk_restore(payload: BulkIds, session: Session = Depends(get_session)) -> BulkResult:
+def bulk_restore(
+    payload: BulkIds, session: Session = Depends(get_session)
+) -> BulkResult:
     found, skipped = _bulk_targets(session, payload.ids, want_archived=True)
     now = utcnow_iso()
     for cv in found:
@@ -236,7 +689,9 @@ def bulk_restore(payload: BulkIds, session: Session = Depends(get_session)) -> B
 
 
 @router.delete("/bulk/delete", response_model=BulkResult)
-def bulk_delete(payload: BulkIds, session: Session = Depends(get_session)) -> BulkResult:
+def bulk_delete(
+    payload: BulkIds, session: Session = Depends(get_session)
+) -> BulkResult:
     """Permanently delete archived CVs. Live CVs are skipped, never touched."""
     found, skipped = _bulk_targets(session, payload.ids, want_archived=True)
     assets = [asset for cv in found for asset in cv.files]
@@ -258,7 +713,9 @@ def save_draft(
 ) -> SaveDraftResult:
     cv = get_cv_or_404(session, cv_id, write=True)
     if cv.archived_at:
-        raise ApiError(409, "cv_archived", "This CV is archived. Restore it before saving.")
+        raise ApiError(
+            409, "cv_archived", "This CV is archived. Restore it before saving."
+        )
     check_version(request, cv)
 
     now = utcnow_iso()
@@ -286,7 +743,9 @@ def finish_cv(
 ) -> CVOut:
     cv = get_cv_or_404(session, cv_id, write=True)
     if cv.archived_at:
-        raise ApiError(409, "cv_archived", "This CV is archived. Restore it before finishing.")
+        raise ApiError(
+            409, "cv_archived", "This CV is archived. Restore it before finishing."
+        )
     check_version(request, cv)
 
     now = utcnow_iso()
@@ -422,7 +881,13 @@ def duplicate_cv(cv_id: str, session: Session = Depends(get_session)) -> CVOut:
         )
     for item in source.skills:
         copy.skills.append(
-            Skill(id=new_id(), cv_id=copy.id, position=item.position, lang=item.lang, name=item.name)
+            Skill(
+                id=new_id(),
+                cv_id=copy.id,
+                position=item.position,
+                lang=item.lang,
+                name=item.name,
+            )
         )
     for item in source.languages:
         copy.languages.append(
@@ -510,7 +975,9 @@ def duplicate_cv(cv_id: str, session: Session = Depends(get_session)) -> CVOut:
         copied = _copy_asset(session, source, certificate.file_id, copy.id)
         if copied:
             target = next(
-                item for item in copy.certificates if item.position == certificate.position
+                item
+                for item in copy.certificates
+                if item.position == certificate.position
             )
             target.file_id = copied.id
 
@@ -519,7 +986,9 @@ def duplicate_cv(cv_id: str, session: Session = Depends(get_session)) -> CVOut:
     return cv_out(copy)
 
 
-def _copy_asset(session: Session, source_cv: CV, file_id: str, new_cv_id: str) -> FileAsset | None:
+def _copy_asset(
+    session: Session, source_cv: CV, file_id: str, new_cv_id: str
+) -> FileAsset | None:
     asset = session.get(FileAsset, file_id)
     if asset is None or asset.cv_id != source_cv.id:
         return None
@@ -529,7 +998,9 @@ def _copy_asset(session: Session, source_cv: CV, file_id: str, new_cv_id: str) -
         return None
     from ..config import ALLOWED_CERTIFICATE_TYPES, ALLOWED_IMAGE_TYPES
 
-    extension = (ALLOWED_CERTIFICATE_TYPES | ALLOWED_IMAGE_TYPES).get(asset.mime_type, "")
+    extension = (ALLOWED_CERTIFICATE_TYPES | ALLOWED_IMAGE_TYPES).get(
+        asset.mime_type, ""
+    )
     if not extension:
         return None
     stored_name, digest = store_asset(asset.kind, data, extension)
@@ -559,7 +1030,9 @@ def print_cv(cv_id: str, session: Session = Depends(get_session)) -> Response:
         if asset and asset.cv_id == cv.id:
             try:
                 raw = read_asset_bytes(asset)
-                photo_uri = f"data:{asset.mime_type};base64,{base64.b64encode(raw).decode()}"
+                photo_uri = (
+                    f"data:{asset.mime_type};base64,{base64.b64encode(raw).decode()}"
+                )
             except (OSError, ValueError, UploadRejected):
                 photo_uri = None
 

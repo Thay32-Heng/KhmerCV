@@ -11,6 +11,7 @@ import {
   FileCheck2,
   FilePlus2,
   FileText,
+  FileUp,
   Grid2X2,
   Info,
   LayoutList,
@@ -42,6 +43,7 @@ import {
   candidateFromApi,
   clearSession,
   jobFromApi,
+  MAX_CV_IMPORT_BYTES,
   readSession,
   setAuthExpiredHandler,
   setAuthToken,
@@ -235,6 +237,29 @@ function storageSignature(record: Candidate) {
   return JSON.stringify(rest);
 }
 
+function mergeGeneratedEnrichment(current: Candidate, enriched: Candidate): Candidate {
+  const addProfile = !current.profileEn.trim() && Boolean(enriched.profileEn.trim());
+  const profileBinding = enriched.translations?.["contact-profile"];
+  return {
+    ...current,
+    profileEn: addProfile ? enriched.profileEn : current.profileEn,
+    skillsNoteEn: current.skillsNoteEn?.trim() ? current.skillsNoteEn : enriched.skillsNoteEn,
+    ...(addProfile && profileBinding
+      ? {
+          translations: {
+            ...current.translations,
+            "contact-profile": profileBinding,
+          },
+          reviewApprovals: {
+            ...current.reviewApprovals,
+            "contact-profile": false,
+          },
+        }
+      : {}),
+    version: Math.max(current.version ?? 0, enriched.version ?? 0),
+  };
+}
+
 export default function App() {
   const [page, setPage] = useState<Page>("dashboard");
   const [settings, setSettings] = useState<Settings>(readSettings);
@@ -251,6 +276,7 @@ export default function App() {
     settings.storageMode === "server" ? [] : readRecords(),
   );
   const [editing, setEditing] = useState<Candidate | null>(null);
+  const [sourcePreview, setSourcePreview] = useState<Candidate | null>(null);
   const [toast, setToast] = useState("");
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [bulkAction, setBulkAction] = useState<{
@@ -392,6 +418,7 @@ export default function App() {
   const navigate = (next: Page) => {
     openToken.current += 1;
     setPage(next);
+    if (next !== "create") setSourcePreview(null);
     if (next !== "create") setEditing(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -476,7 +503,6 @@ export default function App() {
       // another action took the screen while the model was thinking.
       setRecords((current) => upsertRecord(current, record));
       if (openToken.current !== token) {
-        setToast(`Imported draft · ${record.nameEn || record.nameKm}`);
         return null;
       }
       setEditing(record);
@@ -496,16 +522,24 @@ export default function App() {
           .enrichCv(cv.id, detail)
           .then((result) => {
             if (!result.available || !result.cv) {
-              setToast(result.message);
+              if (openToken.current === token) setToast(result.message);
               return;
             }
             const enriched = candidateFromApi(result.cv);
-            setRecords((current) => upsertRecord(current, enriched));
-            setEditing((current) => (current && current.id === enriched.id ? enriched : current));
-            setToast("AI wrote About me from the CV facts");
+            setRecords((current) =>
+              current.map((item) =>
+                item.id === enriched.id ? mergeGeneratedEnrichment(item, enriched) : item,
+              ),
+            );
+            setEditing((current) =>
+              current?.id === enriched.id ? mergeGeneratedEnrichment(current, enriched) : current,
+            );
+            if (openToken.current === token) setToast("AI wrote About me from the CV facts");
           })
           .catch(() => {
-            setToast("Imported. About me can be generated from the wizard.");
+            if (openToken.current === token) {
+              setToast("Imported. About me can be generated from the wizard.");
+            }
           });
       }
       return null;
@@ -513,6 +547,75 @@ export default function App() {
       return error instanceof ApiError
         ? error.message
         : "The row could not be imported. Nothing was created.";
+    }
+  };
+
+  const importDocument = async (file: File, detailLevel: DetailLevel): Promise<string | null> => {
+    const token = ++openToken.current;
+    try {
+      const { cv, scanned_certificates } = await api.importCvFile(file, settings.template);
+      const record = candidateFromApi(cv);
+      setRecords((current) => upsertRecord(current, record));
+      const nameMissing = !record.nameEn.trim() && !record.nameKm.trim();
+      const scannedNote =
+        scanned_certificates > 0
+          ? ` ${scanned_certificates} scanned certificate page${scanned_certificates === 1 ? "" : "s"} attached — open Certificates and type each name.`
+          : "";
+      const successMessage = nameMissing
+        ? `CV imported as a draft, but AI could not identify the name. Enter it in the editor and review every extracted field.${scannedNote}`
+        : `CV imported as a draft · ${record.experiences.length} jobs, ${record.education.length} schools, ${record.certificates.length} courses. Review every AI-extracted field.${scannedNote}`;
+      if (openToken.current !== token) {
+        return null;
+      }
+      setEditing(null);
+      setSourcePreview(record);
+      setPage("create");
+      setToast(
+        detailLevel === "low"
+          ? successMessage
+          : `${successMessage} AI is drafting About me from these facts for review…`,
+      );
+      if (detailLevel !== "low") {
+        void api
+          .enrichCv(record.id, detailLevel)
+          .then((result) => {
+            if (!result.available || !result.cv) {
+              if (openToken.current === token) {
+                setToast(`${successMessage} About me was not generated: ${result.message}`);
+              }
+              return;
+            }
+            const enriched = candidateFromApi(result.cv);
+            setRecords((current) =>
+              current.map((item) =>
+                item.id === enriched.id ? mergeGeneratedEnrichment(item, enriched) : item,
+              ),
+            );
+            setSourcePreview((current) =>
+              current?.id === enriched.id ? mergeGeneratedEnrichment(current, enriched) : current,
+            );
+            setEditing((current) =>
+              current?.id === enriched.id ? mergeGeneratedEnrichment(current, enriched) : current,
+            );
+            if (openToken.current === token) {
+              setToast(`${successMessage} About me is ready to review.`);
+            }
+          })
+          .catch((error: unknown) => {
+            if (openToken.current === token) {
+              setToast(
+                `${successMessage} About me could not be generated${
+                  error instanceof ApiError ? `: ${error.message}` : "."
+                }`,
+              );
+            }
+          });
+      }
+      return null;
+    } catch (error) {
+      return error instanceof ApiError
+        ? error.message
+        : "The CV could not be imported. Nothing was saved.";
     }
   };
 
@@ -537,6 +640,7 @@ export default function App() {
   const startNew = async () => {
     const token = ++openToken.current;
     if (!serverMode) {
+      setSourcePreview(null);
       setEditing({ ...blankCandidate(), template: settings.template });
       setPage("create");
       return;
@@ -546,6 +650,7 @@ export default function App() {
       if (openToken.current !== token) return;
       const created = candidateFromApi(cv);
       setRecords((current) => [created, ...current]);
+      setSourcePreview(null);
       setEditing(created);
       setPage("create");
     } catch (error) {
@@ -555,6 +660,7 @@ export default function App() {
   const openRecord = async (record: Candidate) => {
     const token = ++openToken.current;
     if (!serverMode) {
+      setSourcePreview(null);
       setEditing(structuredClone(record));
       setPage("create");
       return;
@@ -581,7 +687,13 @@ export default function App() {
     setRecords((current) =>
       current.map((item) => (item.id === record.id ? { ...source, photo } : item)),
     );
-    setEditing({ ...structuredClone(source), photo });
+    if (source.sourceFileName) {
+      setEditing(null);
+      setSourcePreview({ ...structuredClone(source), photo });
+    } else {
+      setSourcePreview(null);
+      setEditing({ ...structuredClone(source), photo });
+    }
     setPage("create");
   };
   /** The only path that persists a draft: status is forced back to Draft. */
@@ -1132,6 +1244,7 @@ export default function App() {
       return null;
     }
   };
+
   const removePhotoFromServer = async (): Promise<boolean> => {
     if (!editing) return false;
     try {
@@ -1238,7 +1351,17 @@ export default function App() {
         navigate={navigate}
       />
     ) : page === "create" ? (
-      editing ? (
+      sourcePreview ? (
+        <SourceCVPreview
+          candidate={sourcePreview}
+          onBack={() => setSourcePreview(null)}
+          onEdit={() => {
+            // Opened from the editor: keep the unsaved work, just go back.
+            setEditing((current) => current ?? structuredClone(sourcePreview));
+            setSourcePreview(null);
+          }}
+        />
+      ) : editing ? (
         <Wizard
           key={`wizard-${editing.id}`}
           candidate={editing}
@@ -1249,6 +1372,13 @@ export default function App() {
           onComplete={completeCandidate}
           onDone={() => navigate("dashboard")}
           onExport={openExport}
+          onViewSource={
+            editing.sourceFileName
+              ? () => {
+                  setSourcePreview(structuredClone(editing));
+                }
+              : undefined
+          }
           uploadPhoto={serverMode ? uploadPhotoToServer : undefined}
           uploadCertificate={serverMode ? uploadCertificateToServer : undefined}
           onRemovePhoto={serverMode ? removePhotoFromServer : undefined}
@@ -1263,6 +1393,7 @@ export default function App() {
           startNew={startNew}
           serverMode={serverMode}
           importRow={importRow}
+          importDocument={importDocument}
           hasDemo={
             !serverMode ||
             records.some((record) => record.isDemo) ||
@@ -1378,7 +1509,7 @@ export default function App() {
       onNavigate={navigate}
       onLanguage={(language) => updateSettings({ language })}
       server={{ mode: serverMode, status: serverStatus }}
-      admin={session?.user.role === "admin"}
+      admin={serverMode && session?.user.role === "admin"}
       account={session?.user ?? null}
       notifications={topbarNotices}
       onSignOut={handleSignOut}
@@ -1789,12 +1920,148 @@ function RecentTable({
   );
 }
 
+function SourceCVPreview({
+  candidate,
+  onBack,
+  onEdit,
+}: {
+  candidate: Candidate;
+  onBack: () => void;
+  onEdit: () => void;
+}) {
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [sourceError, setSourceError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const isPdf = candidate.sourceFileName?.toLowerCase().endsWith(".pdf") ?? false;
+  const nameMissing = !candidate.nameEn.trim() && !candidate.nameKm.trim();
+  const unnamedScans = candidate.certificates.filter(
+    (item) => item.fileId && !item.name.trim(),
+  ).length;
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = "";
+    setLoading(true);
+    setSourceError("");
+    setSourceUrl("");
+    void api
+      .getCvSourceFile(candidate.id)
+      .then((blob) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(blob);
+        setSourceUrl(objectUrl);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setSourceError(
+            error instanceof ApiError ? error.message : "The original CV could not be loaded.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [candidate.id]);
+
+  return (
+    <section className="source-cv-preview">
+      <div className="source-cv-heading">
+        <div>
+          <Badge tone={nameMissing ? "warning" : "success"}>
+            {nameMissing
+              ? "AI SCAN COMPLETE · CHECK THE NAME"
+              : "AI SCAN COMPLETE · ORIGINAL PRESERVED"}
+          </Badge>
+          <h2>{candidate.nameEn || candidate.nameKm || "Uploaded CV"}</h2>
+          <p>
+            This is the original file you uploaded. The website’s CV design has not replaced it.
+            Choose Edit only when you want to work with the extracted details.
+          </p>
+          {nameMissing && (
+            <p className="source-cv-note">
+              AI could not read the name from this file. Add it in Edit; nothing was invented.
+            </p>
+          )}
+          {unnamedScans > 0 && (
+            <p className="source-cv-note">
+              {unnamedScans} scanned certificate page{unnamedScans === 1 ? " is" : "s are"} attached
+              to this CV. Open Certificates and type each name so it also prints as text.
+            </p>
+          )}
+        </div>
+        <div className="source-cv-actions">
+          <Button variant="secondary" onClick={onBack}>
+            Back
+          </Button>
+          <Button icon={<Pencil size={17} />} onClick={onEdit}>
+            Edit extracted details
+          </Button>
+        </div>
+      </div>
+      <Card className="source-cv-file-card">
+        <div className="source-cv-file-meta">
+          <FileText size={18} />
+          <b>{candidate.sourceFileName || "Original CV"}</b>
+          {sourceUrl && (
+            <a
+              className="btn btn-secondary source-cv-download"
+              href={sourceUrl}
+              download={candidate.sourceFileName}
+            >
+              <ArrowDownToLine size={16} />
+              <span>Download original</span>
+            </a>
+          )}
+        </div>
+        {loading ? (
+          <div className="source-cv-placeholder" role="status">
+            <LoaderCircle className="spin" size={24} />
+            <span>Loading your original CV…</span>
+          </div>
+        ) : sourceError ? (
+          <div className="source-cv-placeholder is-error" role="alert">
+            {sourceError}
+          </div>
+        ) : isPdf && sourceUrl ? (
+          <iframe
+            className="source-cv-frame"
+            src={sourceUrl}
+            title={`Original CV: ${candidate.sourceFileName || "uploaded PDF"}`}
+          />
+        ) : (
+          <div className="source-cv-placeholder">
+            <FileCheck2 size={28} />
+            <span>
+              The original file is saved exactly as uploaded. Use Download original to view this
+              {candidate.sourceFileName?.toLowerCase().endsWith(".docx")
+                ? " Word"
+                : " PowerPoint"}{" "}
+              document.
+            </span>
+          </div>
+        )}
+      </Card>
+      <div className="source-cv-facts">
+        <span>{candidate.experiences.length} work entries</span>
+        <span>{candidate.education.length} education entries</span>
+        <span>{candidate.skillsKm.length + candidate.skillsEn.length} skills</span>
+        <span>{candidate.certificates.length} certificates</span>
+      </div>
+    </section>
+  );
+}
+
 function CreateLanding({
   startNew,
   loadDemo,
   hasDemo,
   serverMode,
   importRow,
+  importDocument,
 }: {
   startNew: () => void;
   loadDemo: () => void;
@@ -1802,11 +2069,44 @@ function CreateLanding({
   serverMode: boolean;
   /** Returns an error message, or null on success. */
   importRow: (row: string, detail: DetailLevel) => Promise<string | null>;
+  /** Uploads an existing CV and creates an editable draft in the account library. */
+  importDocument: (file: File, detail: DetailLevel) => Promise<string | null>;
 }) {
   const [row, setRow] = useState("");
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
   const [detail, setDetail] = useState<DetailLevel>("low");
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [documentConsent, setDocumentConsent] = useState(false);
+  const [documentError, setDocumentError] = useState("");
+  const [documentBusy, setDocumentBusy] = useState(false);
+  const [documentDetail, setDocumentDetail] = useState<DetailLevel>("medium");
+
+  const chooseDocument = (file?: File) => {
+    if (!file) return;
+    setDocumentConsent(false);
+    setDocumentFile(null);
+    setDocumentError("");
+    const extension = file.name.split(".").pop()?.toLowerCase();
+    if (!["pdf", "docx", "pptx"].includes(extension ?? "")) {
+      setDocumentError("Choose a PDF, Word (.docx), or PowerPoint (.pptx) CV.");
+      return;
+    }
+    if (file.size > MAX_CV_IMPORT_BYTES) {
+      setDocumentError("CV files must be 10 MB or smaller.");
+      return;
+    }
+    setDocumentFile(file);
+  };
+
+  const uploadDocument = async () => {
+    if (!documentFile || !documentConsent || documentBusy || !serverMode) return;
+    setDocumentBusy(true);
+    setDocumentError("");
+    const message = await importDocument(documentFile, documentDetail);
+    setDocumentBusy(false);
+    if (message) setDocumentError(message);
+  };
 
   const scan = async () => {
     if (!row.trim() || importing) return;
@@ -1915,6 +2215,91 @@ function CreateLanding({
           {error && (
             <small className="export-download-note is-error" role="alert">
               {error}
+            </small>
+          )}
+        </Card>
+
+        <Card className="import-card document-import-card">
+          <div className="landing-icon">
+            <FileUp />
+          </div>
+          <Badge tone="blue">IMPORT EXISTING CV</Badge>
+          <h2>Upload a CV to edit</h2>
+          <p>
+            AI scans the document, then shows the original upload first. Choose Edit when you want
+            to open the extracted details in the CV editor.
+          </p>
+          <label className="document-import-picker">
+            <span>{documentFile ? documentFile.name : "Choose a PDF, DOCX, or PPTX CV"}</span>
+            <input
+              type="file"
+              accept=".pdf,.docx,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+              disabled={!serverMode || documentBusy}
+              onChange={(event) => chooseDocument(event.currentTarget.files?.[0])}
+            />
+          </label>
+          {documentFile && (
+            <small className="import-hint">
+              {(documentFile.size / 1024 / 1024).toFixed(2)} MB · max 10 MB
+            </small>
+          )}
+          <div className="detail-level document-detail-level">
+            <b>About me for the website CV</b>
+            <div className="segmented">
+              {(["low", "medium", "high"] as const).map((level) => (
+                <button
+                  type="button"
+                  key={level}
+                  className={documentDetail === level ? "active" : ""}
+                  disabled={documentBusy}
+                  onClick={() => setDocumentDetail(level)}
+                  title={
+                    level === "low"
+                      ? "Do not generate an About me paragraph"
+                      : level === "medium"
+                        ? "Draft a short About me using extracted facts"
+                        : "Draft a fuller About me using extracted facts"
+                  }
+                >
+                  {level === "low" ? "Off" : level === "medium" ? "Short" : "Detailed"}
+                </button>
+              ))}
+            </div>
+            <small>
+              {documentDetail === "low"
+                ? "No profile text is generated."
+                : "AI writes from extracted CV facts only. It remains unapproved until the volunteer reviews it."}
+            </small>
+          </div>
+          <label className="document-import-consent">
+            <input
+              type="checkbox"
+              checked={documentConsent}
+              disabled={documentBusy}
+              onChange={(event) => setDocumentConsent(event.currentTarget.checked)}
+            />
+            <span>
+              I have permission to upload and process this CV. Its text will be sent to the
+              configured AI provider, including the optional About me draft if selected. The
+              extracted draft and original file will be saved privately in my account.
+            </span>
+          </label>
+          <Button
+            icon={<FileUp size={18} />}
+            loading={documentBusy}
+            disabled={!serverMode || !documentFile || !documentConsent || documentBusy}
+            onClick={() => void uploadDocument()}
+          >
+            {documentBusy ? "Scanning CV…" : "Upload, scan, and preview"}
+          </Button>
+          {!serverMode && (
+            <small className="import-hint">
+              File import requires server storage and the configured AI provider.
+            </small>
+          )}
+          {documentError && (
+            <small className="export-download-note is-error" role="alert">
+              {documentError}
             </small>
           )}
         </Card>

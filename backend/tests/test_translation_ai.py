@@ -7,8 +7,10 @@ a CV: every failure path must return ``unavailable`` with a reason.
 from __future__ import annotations
 
 import http.server
+import io
 import json
 import threading
+import urllib.error
 from dataclasses import replace
 
 import pytest
@@ -22,7 +24,7 @@ from app.ai.provider import (
     translator_status,
 )
 from app.config import Settings, settings
-from app.translation import generate_translation
+from app.translation import generate_translation, message_for
 
 HOTEL_KHMER = "ធ្វើសន្តិសុខនៅសណ្ឋាគារ ២ឆ្នាំ មើលឡាន និងការពារភ្ញៀវ"
 UNMATCHED_KHMER = "គ្រូបង្រៀនភាសាអង់គ្លេសនៅសាលាឯកជន"
@@ -399,3 +401,251 @@ def test_the_row_budget_is_sent_as_max_tokens(monkeypatch) -> None:
 
     assert seen[0]["max_tokens"] == 2048
     assert seen[1]["max_tokens"] == 900
+
+
+# --------------------------------------------------------------------------
+# 2026-11-26: the supplier retired the gateway and every failure read "HTTP 503".
+# Configuration was correct the whole time, so these tests pin the difference
+# between "not configured", "configured but the endpoint is gone", and "alive".
+# --------------------------------------------------------------------------
+
+
+def _http_error(status: int, body: bytes) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(
+        "https://provider.test/v1/chat/completions", status, "error", {}, io.BytesIO(body)
+    )
+
+
+def _translator() -> OpenAICompatTranslator:
+    return OpenAICompatTranslator(
+        name="openai",
+        base_url="https://provider.test/v1",
+        api_key="sk-live-test",
+        model="deep-reasoning",
+        timeout=5,
+    )
+
+
+def test_a_retired_gateway_is_named_not_reported_as_a_bare_503(monkeypatch) -> None:
+    def retired(*_args, **_kwargs):
+        raise _http_error(
+            503,
+            b'{"error":"gateway_retired","message":"This AI gateway was removed."}',
+        )
+
+    monkeypatch.setattr(provider_module._OPENER, "open", retired)
+
+    result = _translator().translate("contact-position", "អត្ថបទ", "Professional")
+
+    assert result.ok is False
+    assert result.code == "provider_retired"
+    assert "retired" in message_for("provider_retired").lower()
+
+
+def test_a_proxy_key_wall_is_not_reported_as_a_wrong_api_key(monkeypatch) -> None:
+    """The endpoint answers 401 for a key it never issued — that is not our key being
+    mistyped, and telling an admin to re-paste it wastes an afternoon."""
+
+    def key_wall(*_args, **_kwargs):
+        raise _http_error(401, b'{"success":false,"message":"proxy key required"}')
+
+    monkeypatch.setattr(provider_module._OPENER, "open", key_wall)
+
+    result = _translator().translate("contact-position", "អត្ថបទ", "Professional")
+
+    assert result.code == "provider_key_required"
+
+
+def test_a_plain_401_is_still_an_auth_error(monkeypatch) -> None:
+    def rejected(*_args, **_kwargs):
+        raise _http_error(401, b'{"error":"invalid_api_key"}')
+
+    monkeypatch.setattr(provider_module._OPENER, "open", rejected)
+
+    assert _translator().translate("contact-position", "អត្ថបទ", "Professional").code == "auth_error"
+
+
+def _probe_settings(**overrides):
+    return replace(
+        settings,
+        ai_provider="openai",
+        ai_api_key="sk-live-test",
+        ai_base_url="https://provider.test/v1",
+        ai_model="deep-reasoning",
+        **overrides,
+    )
+
+
+def test_the_probe_reports_a_live_failure_and_then_caches_it(monkeypatch) -> None:
+    provider_module._probe_cache.clear()
+    calls: list[int] = []
+
+    def failing(_self, _messages, *, timeout=None, max_tokens=None):
+        calls.append(1)
+        assert max_tokens == 128
+        return "", "provider_retired"
+
+    monkeypatch.setattr(OpenAICompatTranslator, "_post", failing)
+
+    first = provider_module.probe_provider(_probe_settings())
+    second = provider_module.probe_provider(_probe_settings())
+
+    assert first["ok"] is False
+    assert first["code"] == "provider_retired"
+    assert first["endpoint_host"] == "provider.test"
+    assert first["cached"] is False
+    # A status page must not turn into a loop of paid provider calls.
+    assert second["cached"] is True
+    assert len(calls) == 1
+
+
+def test_the_probe_says_ok_when_the_provider_answers(monkeypatch) -> None:
+    provider_module._probe_cache.clear()
+    monkeypatch.setattr(
+        OpenAICompatTranslator,
+        "_post",
+        lambda _self, _messages, *, timeout=None, max_tokens=None: (
+            ("OK", "") if max_tokens == 128 else ("", "malformed_response")
+        ),
+    )
+
+    result = provider_module.probe_provider(_probe_settings(), force=True)
+
+    assert result["ok"] is True
+    assert result["code"] == ""
+
+
+def test_an_unconfigured_deployment_is_never_probed(monkeypatch) -> None:
+    provider_module._probe_cache.clear()
+
+    def must_not_call(*_args, **_kwargs):  # pragma: no cover - the assertion is the test
+        raise AssertionError("no provider call may happen without configuration")
+
+    monkeypatch.setattr(provider_module._OPENER, "open", must_not_call)
+
+    result = provider_module.probe_provider(replace(settings, ai_provider="none"))
+
+    assert result["configured"] is False
+    assert result["ok"] is False
+    assert result["code"] == "provider_disabled"
+
+
+def test_a_busy_provider_falls_back_to_the_second_model(monkeypatch) -> None:
+    """Free tiers answer 503 at random; the import must survive one busy model."""
+    seen: list[str] = []
+
+    def busy_then_ok(_self, _messages, *, timeout=None, max_tokens=None, model=None):
+        seen.append(model or "primary")
+        if (model or "primary") == "primary":
+            return "", "provider_http_503"
+        return '{"english": "Warehouse manager"}', ""
+
+    monkeypatch.setattr(OpenAICompatTranslator, "_post", busy_then_ok)
+
+    translator = OpenAICompatTranslator(
+        name="openai",
+        base_url="https://provider.test/v1",
+        api_key="sk-live-test",
+        model="primary",
+        timeout=5,
+        fallback_model="secondary",
+    )
+
+    result = translator.translate("contact-position", "អត្ថបទ", "Professional")
+
+    assert result.ok is True
+    assert result.text == "Warehouse manager"
+    assert seen == ["primary", "secondary"]
+
+
+def test_a_rejected_key_is_never_retried_on_the_fallback(monkeypatch) -> None:
+    """A bad key fails identically anywhere; retrying only burns the timeout."""
+    calls: list[str] = []
+
+    def rejected(_self, _messages, *, timeout=None, max_tokens=None, model=None):
+        calls.append(model or "primary")
+        return "", "auth_error"
+
+    monkeypatch.setattr(OpenAICompatTranslator, "_post", rejected)
+
+    translator = OpenAICompatTranslator(
+        name="openai",
+        base_url="https://provider.test/v1",
+        api_key="sk-live-test",
+        model="primary",
+        timeout=5,
+        fallback_model="secondary",
+    )
+
+    assert translator.translate("contact-position", "អត្ថបទ", "Professional").code == "auth_error"
+    assert calls == ["primary"]
+
+
+def test_primary_and_fallback_share_one_timeout_budget(monkeypatch) -> None:
+    """A slow primary must leave less time for fallback under Vercel's 60s cap."""
+    clock = iter((100.0, 140.0))
+    monkeypatch.setattr(provider_module.time, "monotonic", lambda: next(clock))
+    timeouts: list[float | None] = []
+    models: list[str] = []
+
+    def slow_then_ok(_self, _messages, *, timeout=None, max_tokens=None, model=None):
+        timeouts.append(timeout)
+        models.append(model or "primary")
+        if len(models) == 1:
+            return "", "provider_http_503"
+        return '{"english": "Warehouse manager"}', ""
+
+    monkeypatch.setattr(OpenAICompatTranslator, "_post", slow_then_ok)
+    translator = OpenAICompatTranslator(
+        name="openai",
+        base_url="https://provider.test/v1",
+        api_key="sk-live-test",
+        model="primary",
+        timeout=45,
+        fallback_model="secondary",
+    )
+
+    payload, code = translator.complete_json("system", "user")
+
+    assert code == ""
+    assert payload == {"english": "Warehouse manager"}
+    assert models == ["primary", "secondary"]
+    assert timeouts == [45, 5.0]
+
+
+def test_reasoning_effort_is_only_sent_when_configured(monkeypatch) -> None:
+    """Gemini needs reasoning_effort=low; a strict provider may reject unknown keys."""
+    bodies: list[dict] = []
+
+    class _Response:
+        def __init__(self, body: bytes) -> None:
+            self._body = body
+
+        def read(self) -> bytes:
+            return self._body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc) -> None:
+            return None
+
+    def capture(request, **_kwargs):
+        bodies.append(json.loads(request.data.decode()))
+        return _Response(b'{"choices":[{"message":{"content":"OK"}}]}')
+
+    monkeypatch.setattr(provider_module._OPENER, "open", capture)
+
+    for effort in ("", "low"):
+        translator = OpenAICompatTranslator(
+            name="openai",
+            base_url="https://provider.test/v1",
+            api_key="sk-live-test",
+            model="m",
+            timeout=5,
+            reasoning_effort=effort,
+        )
+        translator.complete_json("system", "user")
+
+    assert "reasoning_effort" not in bodies[0]
+    assert bodies[1]["reasoning_effort"] == "low"

@@ -265,6 +265,33 @@ class FileAsset(Base):
     cv: Mapped[CV] = relationship(back_populates="files", foreign_keys=[cv_id])
 
 
+class CVImportUpload(Base):
+    """Short-lived, account-owned metadata for a chunked CV import."""
+
+    __tablename__ = "cv_import_uploads"
+
+    id: Mapped[str] = _id_column()
+    owner_id: Mapped[Optional[str]] = mapped_column(String(40), nullable=True, index=True)
+    original_name: Mapped[str] = mapped_column(Text, nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    template: Mapped[str] = mapped_column(String(16), default="modern", nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+
+
+class CVImportChunk(Base):
+    """One bounded upload part; deleting its upload cascades to all parts."""
+
+    __tablename__ = "cv_import_chunks"
+
+    upload_id: Mapped[str] = mapped_column(
+        String(40),
+        ForeignKey("cv_import_uploads.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    chunk_index: Mapped[int] = mapped_column(Integer, primary_key=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+
 class TranslationReview(Base):
     """One English result bound to one exact field and Khmer source snapshot."""
 
@@ -298,6 +325,7 @@ class JobListing(Base):
     is_demo: Mapped[bool] = mapped_column(default=False, nullable=False)
     company: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
+    headcount: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     location: Mapped[str] = mapped_column(Text, default="", nullable=False)
     work_type: Mapped[str] = mapped_column(Text, default="", nullable=False)
     summary: Mapped[str] = mapped_column(Text, default="", nullable=False)

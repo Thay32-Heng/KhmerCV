@@ -24,6 +24,7 @@ _ADDITIONS = (
     ("cvs", "detail_level", "VARCHAR(8) DEFAULT 'low' NOT NULL"),
     ("certificates", "original_file_id", "VARCHAR(40)"),
     ("job_listings", "owner_id", "VARCHAR(40)"),
+    ("job_listings", "headcount", "INTEGER"),
     ("users", "token_version", "INTEGER DEFAULT 0 NOT NULL"),
     ("file_assets", "data", "BYTEA"),
     ("canva_auth", "is_shared", "BOOLEAN DEFAULT FALSE NOT NULL"),

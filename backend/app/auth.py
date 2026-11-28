@@ -384,6 +384,14 @@ PUBLIC_PATHS = {
 }
 
 
+def _is_public_request(request) -> bool:
+    """Config-only AI health is public; a live provider call requires a session."""
+    normalised = request.url.path.rstrip("/") or "/"
+    if normalised in PUBLIC_PATHS:
+        return True
+    return normalised == "/api/ai/status" and request.query_params.get("probe") != "1"
+
+
 class AuthMiddleware:
     """Resolve the caller once per request and reject unauthenticated API calls.
 
@@ -414,7 +422,7 @@ class AuthMiddleware:
             protected = (
                 settings.auth_enabled
                 and path.startswith("/api")
-                and normalised not in PUBLIC_PATHS
+                and not _is_public_request(request)
             )
             if protected and principal is None:
                 response = JSONResponse(

@@ -210,6 +210,7 @@ export function Wizard({
   onComplete,
   onDone,
   onExport,
+  onViewSource,
   uploadPhoto,
   uploadCertificate,
   onRemovePhoto,
@@ -227,6 +228,8 @@ export function Wizard({
   onComplete: (candidate: Candidate) => void | Promise<void>;
   onDone: () => void;
   onExport: () => void;
+  /** Imported CVs: reopen the original upload without leaving the editor. */
+  onViewSource?: () => void;
   /** Present only in server mode: stores the file in the local backend. */
   uploadPhoto?: (file: File) => Promise<{ dataUrl: string } | null>;
   uploadCertificate?: (
@@ -684,6 +687,16 @@ export function Wizard({
             {saveChip.tone === "success" ? <Check size={14} /> : <AlertCircle size={14} />}
             {saveChip.text}
           </span>
+          {onViewSource && (
+            <Button
+              variant="secondary"
+              icon={<FileText size={17} />}
+              onClick={onViewSource}
+              title="Open the file you uploaded; it is kept exactly as uploaded"
+            >
+              View original
+            </Button>
+          )}
           <Button
             variant="secondary"
             icon={<Save size={17} />}
@@ -923,6 +936,7 @@ export function Wizard({
               setIncludeReferences={setIncludeReferences}
               includeTraining={includeTraining}
               setIncludeTraining={setIncludeTraining}
+              onEditProfile={() => goToStep(0)}
               onEditPhoto={() => setCropOpen(true)}
               onExport={onExport}
             />
@@ -3075,7 +3089,7 @@ function CertificateCard({
       <div className="repeat-head">
         <div>
           <span>CERTIFICATE {index + 1}</span>
-          <h3>{certificate.fileName || "New certificate"}</h3>
+          <h3>{certificate.name || certificate.fileName || "New certificate"}</h3>
         </div>
         <button className="icon-btn danger" onClick={onRemove}>
           <Trash2 size={17} />
@@ -3800,6 +3814,7 @@ function EditorStep({
   setIncludeReferences,
   includeTraining,
   setIncludeTraining,
+  onEditProfile,
   onEditPhoto,
   onExport,
 }: any) {
@@ -3812,6 +3827,20 @@ function EditorStep({
           <h3>Choose a CV template</h3>
           <p>Candidate content stays consistent when switching.</p>
         </div>
+        {!candidate.profileEn?.trim() &&
+          !candidate.profileKm?.trim() &&
+          candidate.profileEnabled !== false && (
+            <div className="editor-profile-missing" role="status">
+              <b>About me is empty</b>
+              <span>
+                No profile can appear in the preview until one is written. Add it from Personal
+                details, or choose AI to draft one from these CV facts.
+              </span>
+              <Button variant="secondary" onClick={onEditProfile}>
+                Add About me
+              </Button>
+            </div>
+          )}
         <div className="mini-templates">
           {(Object.keys(templateNames) as TemplateId[]).map((id) => (
             <button

@@ -60,11 +60,49 @@ The API also rewrites `postgres://` / `postgresql://` to
 | `KHMERCV_AI_MODEL` | e.g. `deepseek-chat` — always explicit, never defaulted |
 | `KHMERCV_AI_BASE_URL` | optional override, must start with `http://` or `https://` |
 | `KHMERCV_AI_TIMEOUT` | optional, 1–120 seconds, default `20` |
+| `KHMERCV_AI_MAX_TOKENS` | optional output ceiling per call, default `4096` |
+| `KHMERCV_AI_REASONING_EFFORT` | optional `low`/`medium`/`high`; empty sends nothing |
+| `KHMERCV_AI_FALLBACK_MODEL` | optional second model used when the first answers 429/5xx |
 
 Leave `KHMERCV_AI_PROVIDER=none` until you have a key: with `none` the API makes no
 network call and serves only the documented prototype samples. After setting a
 provider, `GET /api/health` shows `ai.configured = true` and the exact model, so a
 wrong key is visible without spending a token on a real translation.
+
+`GET /api/ai/status?probe=1` goes one step further and makes **one tiny real call**,
+cached for two minutes per running API process. Configuration is not evidence: a
+provider can be configured correctly and retired at the same time. The config-only
+status is public; the live probe requires sign-in because it spends provider quota.
+It answers with an actionable code — `provider_retired`, `provider_key_required`,
+`auth_error`, `provider_timeout`, `provider_http_<status>` — plus a sentence saying
+what to fix.
+
+### Current provider: Google AI Studio (Gemini)
+
+The earlier OpenAI-compatible gateway was retired without notice, so the deployment
+now uses Gemini's OpenAI-compatible endpoint:
+
+```
+KHMERCV_AI_PROVIDER=openai
+KHMERCV_AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+KHMERCV_AI_MODEL=gemini-3.5-flash-lite
+KHMERCV_AI_FALLBACK_MODEL=gemini-3.1-flash-lite
+KHMERCV_AI_REASONING_EFFORT=low
+KHMERCV_AI_MAX_TOKENS=3000
+KHMERCV_AI_TIMEOUT=45
+```
+
+Three settings are not optional on Gemini:
+
+- **`KHMERCV_AI_REASONING_EFFORT=low`.** Without it, "return one JSON object"
+  produces a page of reasoning prose, which the importer rejects as malformed.
+- **`KHMERCV_AI_MAX_TOKENS` around 3000.** A 4096 ceiling let the model think past
+  the 45-second provider limit, and the import failed as a timeout.
+- **`KHMERCV_AI_FALLBACK_MODEL`.** Free-tier Gemini answers `503 high demand` at
+  random, on any model. One named second model turns a dead request into a slower
+  one, but both attempts share the same 45-second total timeout budget. A bad key
+  or a retired gateway is never retried on the fallback.
+
 
 `KHMERCV_AUTH_MODE=supabase` exists in the API but is **not wired into the
 client yet** — keep `local`.

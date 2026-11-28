@@ -10,21 +10,28 @@ The important behaviours live here so every entry point obeys the same rules:
 
 from __future__ import annotations
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
 from .models import (
-    Certificate as CertificateRow,
     CV,
-    Education as EducationRow,
-    Experience as ExperienceRow,
     FileAsset,
     JobListing,
     JobRequirement,
-    Language as LanguageRow,
     ReferenceRow,
     Skill,
     TranslationReview,
+)
+from .models import (
+    Certificate as CertificateRow,
+)
+from .models import (
+    Education as EducationRow,
+)
+from .models import (
+    Experience as ExperienceRow,
+)
+from .models import (
+    Language as LanguageRow,
 )
 from .schemas import (
     Certificate,
@@ -40,8 +47,7 @@ from .schemas import (
     TranslationBinding,
 )
 from .storage import UploadRejected, discard_asset, read_asset_bytes
-from .translation import resolve_source
-from .util import clean, new_id, stable_json, utcnow_iso
+from .util import clean, new_id, stable_json
 from .validation import CONTACT_FIELDS
 
 # Education columns that hold whatever the volunteer typed, Khmer or English, and
@@ -110,6 +116,10 @@ def cv_to_out(cv: CV, *, photo_url: str | None = None) -> CVOut:
         updated_at=cv.updated_at,
         completed_at=cv.completed_at,
         archived_at=cv.archived_at,
+        source_file_name=next(
+            (asset.original_name for asset in cv.files if asset.kind == "cv_source"),
+            None,
+        ),
         name_km=cv.name_km,
         name_en=cv.name_en,
         position_km=cv.position_km,
@@ -149,8 +159,16 @@ def cv_to_out(cv: CV, *, photo_url: str | None = None) -> CVOut:
             )
             for row in sorted(cv.education, key=lambda item: item.position)
         ],
-        skills_km=[row.name for row in sorted(cv.skills, key=lambda item: item.position) if row.lang == "km"],
-        skills_en=[row.name for row in sorted(cv.skills, key=lambda item: item.position) if row.lang == "en"],
+        skills_km=[
+            row.name
+            for row in sorted(cv.skills, key=lambda item: item.position)
+            if row.lang == "km"
+        ],
+        skills_en=[
+            row.name
+            for row in sorted(cv.skills, key=lambda item: item.position)
+            if row.lang == "en"
+        ],
         languages=[
             Language(id=row.id, name=row.name, proficiency=row.proficiency)
             for row in sorted(cv.languages, key=lambda item: item.position)
@@ -220,7 +238,11 @@ def certificate_assets(session: Session, cv: CV) -> list[tuple[bytes, str]]:
         if not certificate.file_id:
             continue
         asset = session.get(FileAsset, certificate.file_id)
-        if asset is None or asset.cv_id != cv.id or not asset.mime_type.startswith("image/"):
+        if (
+            asset is None
+            or asset.cv_id != cv.id
+            or not asset.mime_type.startswith("image/")
+        ):
             continue
         try:
             assets.append((read_asset_bytes(asset), asset.mime_type))
@@ -482,7 +504,8 @@ def apply_update(
     # Contact pairs (name / position / address)
     for key, english_field, source_field in CONTACT_FIELDS:
         if provided is not None and not (
-            {key, english_field, source_field, "translations", "review_approvals"} & provided
+            {key, english_field, source_field, "translations", "review_approvals"}
+            & provided
         ):
             continue
         _sync_field(
@@ -511,7 +534,10 @@ def apply_update(
                     cv.translations.remove(review)
 
         for index, item in enumerate(payload.experiences):
-            row = next((candidate for candidate in cv.experiences if candidate.id == item.id), None)
+            row = next(
+                (candidate for candidate in cv.experiences if candidate.id == item.id),
+                None,
+            )
             if row is None:
                 row = ExperienceRow(
                     id=_safe_child_id(session, ExperienceRow, item.id), cv_id=cv.id
@@ -535,7 +561,9 @@ def apply_update(
             if incoming is None and (item.source_snapshot or item.description_en):
                 incoming = TranslationBinding(
                     source_snapshot=item.source_snapshot,
-                    generated_sample=item.description_en if item.result_type == "prototype" else "",
+                    generated_sample=item.description_en
+                    if item.result_type == "prototype"
+                    else "",
                     state="success" if item.description_en else "idle",
                     is_demo_output=item.result_type == "prototype",
                     result_type=item.result_type,
@@ -549,8 +577,8 @@ def apply_update(
                 new_english=item.description_en,
                 incoming=incoming,
                 approval=(
-                item.approved if "approved" in item.model_fields_set else None
-            ),
+                    item.approved if "approved" in item.model_fields_set else None
+                ),
                 now=now,
             )
 
@@ -580,7 +608,11 @@ def apply_update(
                 key = f"education:{row_id}:{kind}"
                 incoming = payload.translations.get(f"education:{item.id}:{kind}")
                 english = getattr(item, kind).strip()
-                if incoming is None or not incoming.source_snapshot.strip() or not english:
+                if (
+                    incoming is None
+                    or not incoming.source_snapshot.strip()
+                    or not english
+                ):
                     continue
                 kept_keys.add(key)
                 _set_review(
@@ -595,7 +627,10 @@ def apply_update(
                     state="success",
                 )
         for review in list(cv.translations):
-            if review.field_key.startswith("education:") and review.field_key not in kept_keys:
+            if (
+                review.field_key.startswith("education:")
+                and review.field_key not in kept_keys
+            ):
                 cv.translations.remove(review)
 
     if wants("skills_en") or wants("skills_km"):
@@ -655,9 +690,14 @@ def apply_update(
                         session.delete(asset)
                 cv.certificates.remove(row)
         for index, item in enumerate(payload.certificates):
-            row = next((candidate for candidate in cv.certificates if candidate.id == item.id), None)
+            row = next(
+                (candidate for candidate in cv.certificates if candidate.id == item.id),
+                None,
+            )
             if row is None:
-                row = CertificateRow(id=_safe_child_id(session, CertificateRow, item.id), cv_id=cv.id)
+                row = CertificateRow(
+                    id=_safe_child_id(session, CertificateRow, item.id), cv_id=cv.id
+                )
                 cv.certificates.append(row)
             row.position = index
             row.name = item.name
@@ -702,6 +742,7 @@ def job_to_out(listing: JobListing) -> JobListingOut:
         is_demo=listing.is_demo,
         company=listing.company,
         title=listing.title,
+        headcount=listing.headcount,
         location=listing.location,
         work_type=listing.work_type,
         summary=listing.summary,
@@ -730,6 +771,7 @@ def replace_requirements(listing: JobListing, requirements: JobRequirements) -> 
                 )
             )
             position += 1
+
 
 def finalize_asset_deletes(session) -> None:
     """Delete files queued by apply_update once the change is committed."""

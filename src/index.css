@@ -2394,6 +2394,24 @@ input[type="checkbox"] {
   font-size: 9px;
   line-height: 1.5;
 }
+.editor-profile-missing {
+  display: grid;
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid #f0d49b;
+  border-radius: 9px;
+  color: #72500b;
+  background: #fff8e8;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.editor-profile-missing b {
+  color: #684900;
+  font-size: 11px;
+}
+.editor-profile-missing .btn {
+  justify-self: start;
+}
 .mini-templates {
   display: grid;
   gap: 8px;
@@ -3055,7 +3073,6 @@ input[type="range"] {
   border-radius: 3px;
 }
 
-
 /* ==========================================================================
    Navy Circle — full-height navy rail, circular photo, timeline experience.
    The rail is painted on the sheet itself so it runs behind the header; the
@@ -3147,7 +3164,7 @@ input[type="range"] {
   padding: 4px 30px 18px 26px;
 }
 .cv-navy .cv-contact p {
-  color: #dbeaF7;
+  color: #dbeaf7;
   font-size: calc(9px * var(--font-scale));
 }
 .cv-navy .cv-contact svg {
@@ -3372,9 +3389,7 @@ input[type="range"] {
   right: 0;
   width: 9px;
   height: calc(100% - 24px);
-  background:
-    linear-gradient(180deg, #1e4fa8 0 78px, transparent 78px 100%),
-    #dbe6f6;
+  background: linear-gradient(180deg, #1e4fa8 0 78px, transparent 78px 100%), #dbe6f6;
 }
 .cv-ribbon.cv-continuation-page::after,
 .cv-ribbon.cv-certificate-page::after,
@@ -4025,6 +4040,297 @@ input[type="range"] {
   background: #bcc6d6;
 }
 
+/* ---------- Mono Serif: monochrome serif sheet, portrait rail, hairline ---------- */
+/* Rebuilt from the volunteer's Canva-style sheet: everything is black on white,
+   the portrait rail is pulled up beside the name, and one hairline divides the
+   two columns from top to bottom. No fills, no colour, no badges. */
+.cv-mono {
+  color: #111;
+  background: #fff;
+  font-family: Cambria, Georgia, "Times New Roman", serif;
+}
+.cv-mono .cv-head {
+  height: 154px;
+  align-items: flex-start;
+  padding: 34px 34px 0 300px;
+  border-bottom: 0;
+}
+/* Without a rail there is nothing to clear, so the name returns to the margin. */
+.cv-mono:has(.cv-no-sidebar) .cv-head {
+  padding-left: 34px;
+}
+.cv-mono .cv-head h1 {
+  color: #000;
+  font-family: inherit;
+  /* Sized so a two-line name still fits the 154px head block. */
+  font-size: calc(34px * var(--font-scale));
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.6px;
+}
+.cv-mono .cv-head p {
+  margin-top: 8px;
+  color: #2b2b2b;
+  font-size: calc(13px * var(--font-scale));
+  font-weight: 400;
+  letter-spacing: 0.2px;
+}
+.cv-mono .cv-head p b {
+  font-weight: 400;
+}
+/* Short heavy rule under the role line. */
+.cv-mono .cv-head > div::after {
+  content: "";
+  display: block;
+  width: 62px;
+  height: 7px;
+  margin-top: 15px;
+  background: #000;
+}
+/* Fallback portrait, used only when there is no rail to put it in. */
+.cv-mono .cv-head .cv-photo {
+  width: 96px;
+  height: 96px;
+  border: 1px solid #cfcfcf;
+  border-radius: 50%;
+  background: #f4f4f4;
+}
+.cv-mono .cv-columns {
+  grid-template-columns: 268px minmax(0, 1fr);
+  height: 945px;
+}
+.cv-mono .cv-columns.cv-no-sidebar {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Pulled up by the head's top padding so the portrait starts on the name's line;
+   the right border is the divider the whole sheet hangs from. */
+.cv-mono .cv-columns > aside {
+  position: relative;
+  margin-top: -120px;
+  padding: 0 26px 20px;
+  border-right: 1px solid #111;
+  background: transparent;
+}
+.cv-mono .cv-photo-aside {
+  width: 152px;
+  height: 152px;
+  margin: 0 auto 26px;
+  padding: 3px;
+  border: 1px solid #cbcbcb;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 0 4px #ececec;
+}
+.cv-mono .cv-photo-circle {
+  border-radius: 50%;
+}
+.cv-mono .cv-columns > aside .cv-section {
+  margin-bottom: calc(18px * var(--section-space));
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.cv-mono .cv-columns > aside .cv-section h3 {
+  justify-content: flex-start;
+  margin-bottom: 8px;
+  padding: 0 0 4px;
+  border-bottom: 1px solid #111;
+  background: none;
+  color: #000;
+  font-size: calc(14.5px * var(--font-scale));
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  text-transform: none;
+}
+.cv-mono .cv-contact p {
+  align-items: flex-start;
+  gap: 10px;
+  margin: 9px 0;
+  font-size: calc(9.5px * var(--font-scale));
+  line-height: 1.45;
+}
+.cv-mono .cv-contact svg {
+  width: 22px;
+  height: 22px;
+  padding: 5px;
+  border-radius: 50%;
+  color: #fff;
+  background: #111;
+}
+.cv-mono .cv-contact em {
+  color: #5f5f5f;
+}
+.cv-mono .language-list p {
+  padding: 4px 0;
+  border-bottom: 0;
+  font-size: calc(9.5px * var(--font-scale));
+}
+.cv-mono .language-list p b {
+  color: #111;
+  font-weight: 700;
+}
+.cv-mono .language-list p span {
+  color: #6a6a6a;
+}
+/* Numbered references: "1. Name | Organisation" then the contact lines
+   indented under the name, the way the source sheet sets them. */
+.cv-mono .cv-reference-list {
+  counter-reset: mono-ref;
+}
+.cv-mono .cv-ref {
+  display: block;
+  margin: 9px 0;
+  font-size: calc(9px * var(--font-scale));
+  line-height: 1.5;
+}
+.cv-mono .cv-ref b {
+  display: inline;
+  counter-increment: mono-ref;
+  color: #111;
+  font-weight: 700;
+}
+.cv-mono .cv-ref b::before {
+  content: counter(mono-ref) ". ";
+  font-weight: 400;
+}
+.cv-mono .cv-ref span {
+  color: #5a5a5a;
+}
+.cv-mono .cv-ref span:first-of-type {
+  display: inline;
+}
+.cv-mono .cv-ref span:first-of-type::before {
+  content: " | ";
+  color: #111;
+}
+.cv-mono .cv-ref span:not(:first-of-type) {
+  display: block;
+  padding-left: 14px;
+}
+.cv-mono .cv-columns > main {
+  padding: 40px 34px 20px 30px;
+}
+.cv-mono .cv-section {
+  margin-bottom: calc(22px * var(--section-space));
+}
+.cv-mono main .cv-section h3 {
+  justify-content: flex-start;
+  gap: 8px;
+  margin-bottom: 9px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #000;
+  font-size: calc(18px * var(--font-scale));
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.cv-mono .cv-section h3 .cv-cont {
+  color: #8a8a8a;
+  font-size: calc(8px * var(--font-scale));
+  font-weight: 400;
+  letter-spacing: 0.3px;
+}
+.cv-mono .cv-item {
+  margin-bottom: calc(11px * var(--section-space));
+}
+.cv-mono .cv-item h4 {
+  color: #111;
+  font-size: calc(11px * var(--font-scale));
+  font-weight: 700;
+  line-height: 1.4;
+}
+.cv-mono .cv-item h4 .cv-date {
+  color: #111;
+  font-weight: 700;
+}
+.cv-mono .cv-item p,
+.cv-mono .cv-item li {
+  font-size: calc(10px * var(--font-scale));
+  line-height: 1.55;
+}
+.cv-mono .cv-item li::marker {
+  color: #111;
+}
+.cv-mono .cv-item ul {
+  padding-left: 15px;
+}
+/* The school list keeps the sheet's dotted rhythm. */
+.cv-mono .cv-section-education .cv-item {
+  position: relative;
+  padding-left: 16px;
+}
+.cv-mono .cv-section-education .cv-item::before {
+  content: "";
+  position: absolute;
+  top: 0.62em;
+  left: 4px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #111;
+}
+.cv-mono .cv-course-name {
+  color: #111;
+  font-size: calc(10px * var(--font-scale));
+}
+.cv-mono .cv-course-year {
+  color: #5f5f5f;
+  font-size: calc(9px * var(--font-scale));
+}
+.cv-mono .cv-main-language h4 {
+  color: #111;
+  font-weight: 700;
+}
+.cv-mono .skill-copy {
+  font-size: calc(10px * var(--font-scale));
+  line-height: 1.55;
+}
+.cv-mono footer {
+  color: #8a8a8a;
+}
+/* Page two and later: the same sheet, without the rail. */
+.cv-mono .cv-continuation-head {
+  height: 96px;
+  padding: 24px 34px 16px;
+  border-bottom: 1px solid #111;
+}
+.cv-mono .cv-continuation-head h2 {
+  color: #000;
+  font-family: inherit;
+  font-size: calc(24px * var(--font-scale));
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+.cv-mono .cv-continuation-head p {
+  color: #3a3a3a;
+  font-size: calc(11px * var(--font-scale));
+}
+.cv-mono .cv-continuation-head > span {
+  color: #6a6a6a;
+  font-weight: 400;
+  letter-spacing: 0.4px;
+}
+.cv-mono .cv-continuation-content {
+  height: 1003px;
+  padding: 28px 34px 20px 30px;
+}
+/* Certificate pages keep the monochrome heading, not the navy band. */
+.cv-mono.cv-certificate-page .cv-section h3 {
+  padding: 0 0 6px;
+  border-bottom: 1px solid #111;
+  background: none;
+  color: #000;
+  font-size: calc(16px * var(--font-scale));
+  letter-spacing: 0;
+  text-transform: none;
+}
+.mini-mono i:first-child {
+  background: #111;
+}
+
 .content-page,
 .settings-page {
   width: 100%;
@@ -4187,14 +4493,50 @@ input[type="range"] {
   background: #fff;
   touch-action: none;
 }
-.crop-handle.nw { left: -6px; top: -6px; cursor: nwse-resize; }
-.crop-handle.ne { right: -6px; top: -6px; cursor: nesw-resize; }
-.crop-handle.sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
-.crop-handle.se { right: -6px; bottom: -6px; cursor: nwse-resize; }
-.crop-handle.n { left: 50%; top: -6px; margin-left: -6px; cursor: ns-resize; }
-.crop-handle.s { left: 50%; bottom: -6px; margin-left: -6px; cursor: ns-resize; }
-.crop-handle.w { left: -6px; top: 50%; margin-top: -6px; cursor: ew-resize; }
-.crop-handle.e { right: -6px; top: 50%; margin-top: -6px; cursor: ew-resize; }
+.crop-handle.nw {
+  left: -6px;
+  top: -6px;
+  cursor: nwse-resize;
+}
+.crop-handle.ne {
+  right: -6px;
+  top: -6px;
+  cursor: nesw-resize;
+}
+.crop-handle.sw {
+  left: -6px;
+  bottom: -6px;
+  cursor: nesw-resize;
+}
+.crop-handle.se {
+  right: -6px;
+  bottom: -6px;
+  cursor: nwse-resize;
+}
+.crop-handle.n {
+  left: 50%;
+  top: -6px;
+  margin-left: -6px;
+  cursor: ns-resize;
+}
+.crop-handle.s {
+  left: 50%;
+  bottom: -6px;
+  margin-left: -6px;
+  cursor: ns-resize;
+}
+.crop-handle.w {
+  left: -6px;
+  top: 50%;
+  margin-top: -6px;
+  cursor: ew-resize;
+}
+.crop-handle.e {
+  right: -6px;
+  top: 50%;
+  margin-top: -6px;
+  cursor: ew-resize;
+}
 .crop-hint {
   margin: 0;
   font-size: 10px;
@@ -4421,6 +4763,171 @@ input[type="range"] {
   color: #6b7a8c;
   font-size: 9.5px;
   line-height: 1.5;
+}
+.document-import-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.document-import-picker {
+  width: 100%;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 14px;
+  border: 1px dashed #9aacc2;
+  border-radius: 11px;
+  color: var(--navy);
+  background: #f7f9fc;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+}
+.document-import-picker:hover {
+  border-color: var(--blue);
+  background: #f0f5ff;
+}
+.document-import-picker input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.document-import-picker:focus-within {
+  outline: 3px solid rgb(47 111 237 / 25%);
+  outline-offset: 2px;
+}
+.document-import-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 16px 0;
+  color: var(--muted);
+  text-align: left;
+  font-size: 10px;
+  line-height: 1.55;
+}
+.document-import-consent input {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  accent-color: var(--blue);
+}
+.source-cv-preview {
+  width: min(1120px, 100%);
+  margin: 0 auto;
+}
+.source-cv-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 18px;
+}
+.source-cv-heading h2 {
+  margin: 11px 0 7px;
+  color: var(--navy);
+  font-size: 25px;
+}
+.source-cv-heading p {
+  max-width: 650px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.source-cv-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 9px;
+}
+.source-cv-file-card {
+  overflow: hidden;
+  padding: 0;
+}
+.source-cv-file-meta {
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 15px;
+  color: var(--navy);
+  border-bottom: 1px solid var(--border);
+}
+.source-cv-file-meta > b {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-cv-download {
+  margin-left: auto;
+  text-decoration: none;
+}
+.source-cv-frame {
+  display: block;
+  width: 100%;
+  height: min(78vh, 1100px);
+  border: 0;
+  background: #e9eef5;
+}
+.source-cv-placeholder {
+  min-height: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 28px;
+  color: var(--muted);
+  background: #f5f7fa;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+}
+.source-cv-placeholder.is-error {
+  color: #a12424;
+}
+.source-cv-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.source-cv-facts span {
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  background: #fff;
+  font-size: 10px;
+}
+.source-cv-heading .source-cv-note {
+  margin-top: 6px;
+  padding: 8px 11px;
+  border-left: 3px solid var(--warning);
+  border-radius: 6px;
+  color: #a35c08;
+  background: #fff3d7;
+  font-size: 11px;
+  line-height: 1.6;
+}
+@media (max-width: 720px) {
+  .source-cv-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .source-cv-actions {
+    flex-wrap: wrap;
+  }
+  .source-cv-actions > .btn {
+    flex: 1;
+  }
+  .source-cv-frame {
+    height: 72vh;
+  }
 }
 .landing-icon {
   width: 70px;
@@ -5080,6 +5587,42 @@ input[type="range"] {
   margin-top: 3px;
   font-size: 9px;
   line-height: 1.55;
+}
+/* Explain availability of the separate, on-demand requirement-suggestion tool. */
+.matching-ai {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed #bfd3f5;
+  font-weight: 600;
+}
+.matching-ai-success {
+  color: #1c6b3f;
+}
+.matching-ai-warning {
+  color: #8a5a00;
+}
+.matching-ai-danger {
+  color: #a3271f;
+}
+.matching-ai-neutral {
+  color: #5a6b80;
+}
+.requirement-suggestion {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 11px;
+  border: 1px solid #cbdcf6;
+  border-radius: 9px;
+  background: #f5f8ff;
+}
+.requirement-suggestion small {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.requirement-suggestion small.is-error {
+  color: #a3271f;
 }
 .matching-candidate-panel {
   display: grid;
@@ -6136,9 +6679,50 @@ input[type="range"] {
   color: var(--navy);
   font-size: 12px;
 }
-.listing-rows {
+.listing-manager-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.listing-company-groups {
   display: grid;
   gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.listing-company-groups > li {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #f7f9fc;
+}
+.listing-company-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--navy);
+}
+.listing-company-heading b {
+  overflow: hidden;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.listing-company-heading small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 9px;
+  white-space: nowrap;
+}
+.listing-rows {
+  display: grid;
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -6194,6 +6778,123 @@ input[type="range"] {
   color: var(--muted);
   font-size: 9px;
   line-height: 1.45;
+}
+.sheet-import {
+  min-width: 0;
+}
+.sheet-import-subtitle {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.45;
+}
+.sheet-import-notice {
+  padding: 10px 12px;
+  border: 1px solid #bfd3f5;
+  border-radius: 8px;
+  color: #31547d;
+  background: #f1f6ff;
+}
+.sheet-import-notice b {
+  color: var(--navy);
+  font-size: 10px;
+}
+.sheet-import-notice p {
+  margin-top: 4px;
+  font-size: 9px;
+  line-height: 1.55;
+}
+.sheet-import-actions,
+.sheet-import-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sheet-import-actions small,
+.sheet-import-footer small {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.45;
+}
+.sheet-import-error,
+.sheet-import-warning {
+  padding: 8px 10px;
+  border: 1px solid #f1d38f;
+  border-radius: 7px;
+  color: #74500b;
+  background: #fff8e7;
+  font-size: 9px;
+  line-height: 1.5;
+}
+.sheet-import-error {
+  border-color: #efc2bf;
+  color: #8b2b25;
+  background: #fff3f1;
+}
+.sheet-import-summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--navy);
+  font-size: 10px;
+}
+.sheet-import-summary span {
+  color: var(--muted);
+  font-size: 9px;
+}
+.sheet-import-preview-list {
+  display: grid;
+  gap: 9px;
+  max-height: min(48vh, 520px);
+  overflow: auto;
+  padding-right: 3px;
+}
+.sheet-import-card {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  padding: 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+.sheet-import-card.is-saved {
+  border-color: #a8d7ba;
+  background: #f7fcf8;
+}
+.sheet-import-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sheet-import-card-head > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.sheet-import-card-head b {
+  color: var(--navy);
+  font-size: 10px;
+}
+.sheet-import-card-head small {
+  color: var(--muted);
+  font-size: 9px;
+}
+.sheet-import-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.sheet-import-fields > * {
+  min-width: 0;
+}
+.sheet-import-footer {
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
 }
 
 @keyframes fade {
@@ -6986,6 +7687,9 @@ input[type="range"] {
   .listing-form {
     grid-template-columns: minmax(0, 1fr);
   }
+  .sheet-import-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .listing-editor-actions {
     flex-direction: column;
     align-items: flex-start;
@@ -7562,5 +8266,104 @@ input[type="range"] {
   }
   .selection-actions .btn {
     flex: 1;
+  }
+}
+
+/* ---------- Temporary CV matching ---------- */
+.temporary-match-card {
+  display: grid;
+  gap: 13px;
+  margin-bottom: 14px;
+  padding: 15px;
+}
+.temporary-match-heading {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+}
+.temporary-match-heading > div:nth-child(2) {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.temporary-match-heading b {
+  color: var(--navy);
+  font-size: 12px;
+}
+.temporary-match-heading span {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.temporary-match-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.temporary-match-consent-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.temporary-match-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.temporary-match-consent input {
+  flex: 0 0 auto;
+  margin: 2px 0 0;
+  accent-color: var(--blue);
+}
+.temporary-match-file-name,
+.temporary-match-notice,
+.temporary-match-error {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.temporary-match-error {
+  color: #a3271f;
+}
+.temporary-match-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  color: #17613a;
+  font-size: 11px;
+}
+.temporary-match-only-label {
+  align-self: center;
+  color: var(--muted);
+  font-size: 10px;
+  text-align: center;
+}
+@media (max-width: 700px) {
+  .temporary-match-heading {
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+  .temporary-match-heading > .btn {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .temporary-match-consent-row {
+    grid-template-columns: 1fr;
+  }
+  .temporary-match-result {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }

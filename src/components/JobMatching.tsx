@@ -5,6 +5,8 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  FileSpreadsheet,
+  FileUp,
   GraduationCap,
   Languages,
   LoaderCircle,
@@ -16,16 +18,26 @@ import {
   Sparkles,
   Target,
   Trash2,
+  X,
   UsersRound,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { uid } from "../data";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { api } from "../api";
+import { blankCandidate, uid } from "../data";
 import { emptyListing } from "../jobs";
-import type { Candidate, JobListing } from "../types";
+import { parseEmployerSheet } from "../jobImport";
+import type { Candidate, JobListing, TemporaryMatchProfile } from "../types";
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, Select, Textarea } from "./ui";
 import { LOCAL_API } from "../env";
 
 type RequirementKey = "skills" | "experience" | "education" | "languages";
+
+/** What the AI provider actually did when this page was opened. */
+type AiHealth = {
+  badge: string;
+  tone: "neutral" | "success" | "warning" | "danger" | "blue";
+  text: string;
+};
 
 type CategoryScore = {
   key: RequirementKey;
@@ -62,6 +74,53 @@ const CATEGORY_ORDER: { key: RequirementKey; label: string; weight: number }[] =
   { key: "languages", label: "Languages", weight: 20 },
   { key: "education", label: "Education", weight: 10 },
 ];
+
+function makeTemporaryCandidate(profile: TemporaryMatchProfile): Candidate {
+  const blank = blankCandidate();
+  return {
+    ...blank,
+    id: `temporary-${uid()}`,
+    isTemporary: true,
+    isDemo: false,
+    nameKm: "",
+    nameEn: "Temporary CV",
+    positionKm: "",
+    positionEn: "",
+    experiences: profile.experiences.map((item) => ({
+      id: uid(),
+      titleKm: item.titleKm,
+      titleEn: item.titleEn,
+      company: "",
+      location: "",
+      start: "",
+      end: "",
+      current: false,
+      descriptionKm: item.descriptionKm,
+      descriptionEn: item.descriptionEn,
+      approved: false,
+      resultType: "unavailable",
+    })),
+    education: profile.education.map((item) => ({
+      id: uid(),
+      institution: "",
+      level: item.level,
+      field: item.field,
+      start: "",
+      end: "",
+      description: item.description,
+    })),
+    skillsKm: [],
+    skillsEn: profile.skills,
+    languages: profile.languages.map((item) => ({
+      id: uid(),
+      name: item.name,
+      proficiency: item.proficiency,
+    })),
+    certificates: [],
+    references: [],
+    suggestedJobIds: [],
+  };
+}
 
 export function calculateJobMatch(candidate: Candidate, job: JobListing): MatchResult {
   // Deliberately limited to job-relevant fields. Age, gender, photo, address,
@@ -152,13 +211,29 @@ export function JobMatching({
   const [manageOpen, setManageOpen] = useState(false);
   const [editingListing, setEditingListing] = useState<JobListing | null>(null);
   const [calculating, setCalculating] = useState(true);
+  const [temporaryCandidate, setTemporaryCandidate] = useState<Candidate | null>(null);
+  const [temporaryFile, setTemporaryFile] = useState<File | null>(null);
+  const [temporaryConsent, setTemporaryConsent] = useState(false);
+  const [temporaryBusy, setTemporaryBusy] = useState(false);
+  const [temporaryError, setTemporaryError] = useState("");
+  const [temporaryStatus, setTemporaryStatus] = useState("");
+  const temporaryFileRef = useRef<HTMLInputElement>(null);
   // By-position view: one opening, every CV ranked against it.
   const [positionJobId, setPositionJobId] = useState(listings[0]?.id ?? "");
   const [positionQuery, setPositionQuery] = useState("");
   const [minScore, setMinScore] = useState(0);
   const [everySkill, setEverySkill] = useState(false);
   const [reviewCandidateId, setReviewCandidateId] = useState<string | null>(null);
-  const candidate = candidates.find((item) => item.id === candidateId) ?? candidates[0];
+  // Configuration check only: entering this page must not spend AI quota.
+  const [ai, setAi] = useState<AiHealth>({
+    badge: "CHECKING AI SETTINGS",
+    tone: "blue",
+    text: "Checking whether AI requirement suggestions are configured.",
+  });
+  const candidate =
+    (temporaryCandidate?.id === candidateId ? temporaryCandidate : undefined) ??
+    candidates.find((item) => item.id === candidateId) ??
+    candidates[0];
   const suggested = candidate?.suggestedJobIds ?? [];
   const volunteerCount = listings.filter((job) => job.source === "volunteer").length;
   const positionJob = listings.find((job) => job.id === positionJobId) ?? listings[0];
@@ -180,6 +255,47 @@ export function JobMatching({
     const timeout = window.setTimeout(() => setCalculating(false), 220);
     return () => window.clearTimeout(timeout);
   }, [view, candidateId, query, suggestedOnly, listings]);
+
+  useEffect(() => {
+    if (!serverMode) {
+      setAi({
+        badge: "AI SUGGESTIONS UNAVAILABLE",
+        tone: "neutral",
+        text: "This browser copy has no API. Matching uses its local rule-based comparison only.",
+      });
+      return;
+    }
+    let alive = true;
+    api
+      .aiStatus()
+      .then((status) => {
+        if (!alive) return;
+        if (!status.configured) {
+          setAi({
+            badge: "AI SUGGESTIONS NOT CONFIGURED",
+            tone: "warning",
+            text: "There is no configured AI provider for requirement suggestions. Matching remains rule-based; enter and review requirements manually.",
+          });
+          return;
+        }
+        setAi({
+          badge: "AI REQUIREMENT SUGGESTIONS AVAILABLE",
+          tone: "blue",
+          text: `A provider is configured for on-demand requirement suggestions. Match scores themselves are rule-based and use only the reviewed requirements.`,
+        });
+      })
+      .catch(() => {
+        if (!alive) return;
+        setAi({
+          badge: "AI SETTINGS UNKNOWN",
+          tone: "neutral",
+          text: "Could not check whether AI requirement suggestions are configured.",
+        });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [serverMode]);
 
   const matches = useMemo(() => {
     if (!candidate) return [];
@@ -248,6 +364,67 @@ export function JobMatching({
     setManageOpen(true);
   };
 
+  const chooseTemporaryFile = (file: File | undefined) => {
+    if (!file) return;
+    setTemporaryConsent(false);
+    setTemporaryError("");
+    setTemporaryStatus("");
+    setTemporaryFile(null);
+    if (temporaryCandidate) {
+      setTemporaryCandidate(null);
+      if (candidateId === temporaryCandidate.id) setCandidateId(candidates[0]?.id ?? "");
+      setSuggestedOnly(false);
+      setOpenJobId(null);
+    }
+    const extension = file.name.split(".").pop()?.toLowerCase();
+    if (!["pdf", "docx", "pptx"].includes(extension ?? "")) {
+      setTemporaryError("Choose a PDF, Word (.docx), or PowerPoint (.pptx) CV.");
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      setTemporaryError("CV files must be 4 MB or smaller.");
+      return;
+    }
+    setTemporaryFile(file);
+  };
+
+  const matchTemporaryFile = async () => {
+    if (!temporaryFile || !temporaryConsent || temporaryBusy || !serverMode) return;
+    setTemporaryBusy(true);
+    setTemporaryError("");
+    setTemporaryStatus("");
+    try {
+      const profile = await api.matchTemporaryCv(temporaryFile);
+      const matchedCandidate = makeTemporaryCandidate(profile);
+      setTemporaryCandidate(matchedCandidate);
+      setCandidateId(matchedCandidate.id);
+      setSuggestedOnly(false);
+      setTemporaryFile(null);
+      if (temporaryFileRef.current) temporaryFileRef.current.value = "";
+      setTemporaryStatus(
+        `Temporary qualifications ready · ${profile.skills.length} skills extracted. No CV profile was saved.`,
+      );
+    } catch (error) {
+      setTemporaryError(
+        error instanceof Error ? error.message : "The CV could not be analyzed for matching.",
+      );
+    } finally {
+      setTemporaryBusy(false);
+    }
+  };
+
+  const clearTemporaryCandidate = () => {
+    const temporaryId = temporaryCandidate?.id;
+    setTemporaryCandidate(null);
+    setTemporaryFile(null);
+    setTemporaryConsent(false);
+    setTemporaryStatus("");
+    setTemporaryError("");
+    if (temporaryFileRef.current) temporaryFileRef.current.value = "";
+    if (candidateId === temporaryId) setCandidateId(candidates[0]?.id ?? "");
+    setOpenJobId(null);
+  };
+
   return (
     <div className="matching-page">
       <div className="page-heading">
@@ -305,11 +482,12 @@ export function JobMatching({
             .
           </b>
           <p>
-            No AI service or employer integration is connected. Match scores are a rule-based
-            comparison you must review; they are not hiring decisions.
+            Match scores are a rule-based comparison of skills, work experience, languages and
+            education. Every suggestion is reviewed by a person; a score is never a hiring decision.
           </p>
+          <p className={`matching-ai matching-ai-${ai.tone}`}>{ai.text}</p>
         </div>
-        <Badge tone="blue">NO SERVICE CONNECTED</Badge>
+        <Badge tone={ai.tone}>{ai.badge}</Badge>
       </div>
 
       {jobsError && (
@@ -333,12 +511,19 @@ export function JobMatching({
                 <UsersRound />
               </div>
               <div>
-                <b>Candidate to review</b>
-                <span>Only skills, experience, education, and languages are scored.</span>
+                <b>{candidate?.isTemporary ? "Temporary CV · not saved" : "Candidate to review"}</b>
+                <span>
+                  {candidate?.isTemporary
+                    ? "Only extracted qualifications are held in this page for matching."
+                    : "Only skills, experience, education, and languages are scored."}
+                </span>
               </div>
               <Select
                 value={candidate?.id ?? ""}
-                onChange={(event) => setCandidateId(event.target.value)}
+                onChange={(event) => {
+                  setCandidateId(event.target.value);
+                  if (event.target.value === temporaryCandidate?.id) setSuggestedOnly(false);
+                }}
               >
                 {candidates.map((item) => (
                   <option value={item.id} key={item.id}>
@@ -346,6 +531,9 @@ export function JobMatching({
                     {item.isDemo ? " — DEMO" : ""}
                   </option>
                 ))}
+                {temporaryCandidate && (
+                  <option value={temporaryCandidate.id}>Temporary CV · not saved</option>
+                )}
               </Select>
             </div>
             <div className="matching-summary">
@@ -358,10 +546,98 @@ export function JobMatching({
                 <span>Highest current match</span>
               </div>
               <div>
-                <strong>{suggested.length}</strong>
-                <span>Marked suggestions</span>
+                <strong>{candidate?.isTemporary ? "—" : suggested.length}</strong>
+                <span>
+                  {candidate?.isTemporary ? "Suggestions not saved" : "Marked suggestions"}
+                </span>
               </div>
             </div>
+          </Card>
+
+          <Card className="temporary-match-card">
+            <div className="temporary-match-heading">
+              <div className="matching-panel-icon">
+                <FileUp />
+              </div>
+              <div>
+                <b>Match another volunteer’s CV temporarily</b>
+                <span>
+                  Extract job qualifications and compare them with listings. This does not create a
+                  profile in My CVs. AI extraction can miss details, so verify the result against
+                  the original CV.
+                </span>
+              </div>
+              <input
+                ref={temporaryFileRef}
+                className="temporary-match-file-input"
+                type="file"
+                accept=".pdf,.docx,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                aria-label="Choose a CV for temporary job matching"
+                onChange={(event) => chooseTemporaryFile(event.currentTarget.files?.[0])}
+              />
+              <Button
+                variant="secondary"
+                icon={<FileUp size={16} />}
+                disabled={!serverMode || temporaryBusy}
+                onClick={() => temporaryFileRef.current?.click()}
+              >
+                Choose CV
+              </Button>
+            </div>
+            <div className="temporary-match-consent-row">
+              <label className="temporary-match-consent">
+                <input
+                  type="checkbox"
+                  checked={temporaryConsent}
+                  disabled={temporaryBusy}
+                  onChange={(event) => setTemporaryConsent(event.currentTarget.checked)}
+                />
+                <span>
+                  I have permission to process this CV. Its text is sent to the configured AI
+                  provider; neither the original file nor the extracted profile is saved by this
+                  app.
+                </span>
+              </label>
+              {temporaryFile && (
+                <span className="temporary-match-file-name">
+                  {temporaryFile.name} · {(temporaryFile.size / 1024 / 1024).toFixed(2)} MB
+                </span>
+              )}
+              <Button
+                loading={temporaryBusy}
+                disabled={!serverMode || !temporaryFile || !temporaryConsent || temporaryBusy}
+                onClick={() => void matchTemporaryFile()}
+              >
+                {temporaryBusy ? "Analyzing CV…" : "Analyze and match"}
+              </Button>
+            </div>
+            {!serverMode && (
+              <p className="temporary-match-notice">
+                Connect to the server to use temporary CV analysis.
+              </p>
+            )}
+            {temporaryBusy && (
+              <p className="temporary-match-notice" role="status" aria-live="polite">
+                Extracting job-related qualifications. The original file is not saved.
+              </p>
+            )}
+            {temporaryError && (
+              <p className="temporary-match-error" role="alert">
+                {temporaryError}
+              </p>
+            )}
+            {temporaryStatus && temporaryCandidate && (
+              <div className="temporary-match-result" role="status">
+                <span>{temporaryStatus}</span>
+                <Button
+                  variant="ghost"
+                  icon={<Trash2 size={15} />}
+                  onClick={clearTemporaryCandidate}
+                >
+                  Clear temporary CV
+                </Button>
+              </div>
+            )}
           </Card>
 
           <Card className="matching-method">
@@ -391,6 +667,7 @@ export function JobMatching({
               <input
                 type="checkbox"
                 checked={suggestedOnly}
+                disabled={Boolean(candidate?.isTemporary)}
                 onChange={(event) => setSuggestedOnly(event.target.checked)}
               />
               Show suggested matches only
@@ -476,6 +753,12 @@ export function JobMatching({
                       </div>
                     </div>
                     <div className="match-meta">
+                      {result.job.headcount != null && (
+                        <span>
+                          <UsersRound /> {result.job.headcount} opening
+                          {result.job.headcount === 1 ? "" : "s"}
+                        </span>
+                      )}
                       <span>
                         <MapPin /> {result.job.location || "Location not stated"}
                       </span>
@@ -542,14 +825,20 @@ export function JobMatching({
                       <Button variant="secondary" onClick={() => setOpenJobId(result.job.id)}>
                         Open job <ArrowRight size={15} />
                       </Button>
-                      <Button
-                        variant={isSuggested ? "success" : "primary"}
-                        icon={isSuggested ? <Check size={15} /> : <Target size={15} />}
-                        disabled={!candidate}
-                        onClick={() => candidate && onToggleSuggested(candidate, result.job.id)}
-                      >
-                        {isSuggested ? "Suggested match" : "Mark as suggested"}
-                      </Button>
+                      {!candidate?.isTemporary ? (
+                        <Button
+                          variant={isSuggested ? "success" : "primary"}
+                          icon={isSuggested ? <Check size={15} /> : <Target size={15} />}
+                          disabled={!candidate}
+                          onClick={() => candidate && onToggleSuggested(candidate, result.job.id)}
+                        >
+                          {isSuggested ? "Suggested match" : "Mark as suggested"}
+                        </Button>
+                      ) : (
+                        <span className="temporary-match-only-label">
+                          Temporary result · not saved
+                        </span>
+                      )}
                     </div>
                   </Card>
                 );
@@ -583,6 +872,7 @@ export function JobMatching({
           result={openMatch}
           candidate={candidate}
           suggested={suggested.includes(openMatch.job.id)}
+          allowSuggestion={!candidate.isTemporary}
           onToggle={() => onToggleSuggested(candidate, openMatch.job.id)}
           onClose={() => setOpenJobId(null)}
         />
@@ -696,6 +986,9 @@ function PositionView({
             <p>
               <Building2 /> {positionJob.company}
               {positionJob.location ? ` · ${positionJob.location}` : ""}
+              {positionJob.headcount != null
+                ? ` · ${positionJob.headcount} opening${positionJob.headcount === 1 ? "" : "s"}`
+                : ""}
               {positionJob.isDemo ? " · DEMO LISTING · FICTIONAL" : ""}
             </p>
           </div>
@@ -849,12 +1142,14 @@ function JobReviewDialog({
   result,
   candidate,
   suggested,
+  allowSuggestion = true,
   onToggle,
   onClose,
 }: {
   result: MatchResult;
   candidate: Candidate;
   suggested: boolean;
+  allowSuggestion?: boolean;
   onToggle: () => void;
   onClose: () => void;
 }) {
@@ -979,13 +1274,15 @@ function JobReviewDialog({
           <Button variant="secondary" onClick={onClose}>
             Close
           </Button>
-          <Button
-            variant={suggested ? "success" : "primary"}
-            icon={suggested ? <Check size={16} /> : <Target size={16} />}
-            onClick={onToggle}
-          >
-            {suggested ? "Suggested match" : "Mark as suggested match"}
-          </Button>
+          {allowSuggestion && (
+            <Button
+              variant={suggested ? "success" : "primary"}
+              icon={suggested ? <Check size={16} /> : <Target size={16} />}
+              onClick={onToggle}
+            >
+              {suggested ? "Suggested match" : "Mark as suggested match"}
+            </Button>
+          )}
         </div>
       </div>
     </Modal>
@@ -997,6 +1294,19 @@ const splitList = (value: string) =>
     .split(/[\n,]/)
     .map((item) => item.trim())
     .filter(Boolean);
+
+const mergeRequirementText = (current: string, suggested: string[]) => {
+  const values = [...splitList(current), ...suggested];
+  const seen = new Set<string>();
+  return values
+    .filter((value) => {
+      const key = value.toLocaleLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .join(", ");
+};
 
 function ManageListingsDialog({
   listings,
@@ -1021,19 +1331,85 @@ function ManageListingsDialog({
 }) {
   const [draft, setDraft] = useState(() => (editing ? serializeDraft(editing) : emptyDraft()));
   const [confirmDeleteId, setConfirmDeleteId] = useState("");
+  const [sheetImportOpen, setSheetImportOpen] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestionMessage, setSuggestionMessage] = useState("");
+  const [suggestionError, setSuggestionError] = useState("");
+  const suggestionGeneration = useRef(0);
 
   useEffect(() => {
+    suggestionGeneration.current += 1;
     setDraft(editing ? serializeDraft(editing) : emptyDraft());
     setConfirmDeleteId("");
+    setSuggesting(false);
+    setSuggestionMessage("");
+    setSuggestionError("");
   }, [editing]);
 
   const patch = (updates: Partial<typeof draft>) =>
     setDraft((current) => ({ ...current, ...updates }));
 
-  const valid = draft.title.trim() && draft.company.trim();
+  const suggestRequirements = async () => {
+    const generation = ++suggestionGeneration.current;
+    setSuggestionError("");
+    setSuggestionMessage("");
+    setSuggesting(true);
+    try {
+      const result = await api.suggestJobRequirements({
+        title: draft.title,
+        company: draft.company,
+        workType: draft.workType,
+        summary: draft.summary,
+      });
+      if (suggestionGeneration.current !== generation) return;
+      setDraft((current) => ({
+        ...current,
+        skills: mergeRequirementText(current.skills, result.skills),
+        experience: mergeRequirementText(current.experience, result.experience),
+        education: mergeRequirementText(current.education, result.education),
+        languages: mergeRequirementText(current.languages, result.languages),
+      }));
+      setSuggestionMessage(
+        "Suggestions added to the editable fields. Review and correct them before saving.",
+      );
+    } catch (error) {
+      if (suggestionGeneration.current !== generation) return;
+      setSuggestionError(
+        error instanceof Error
+          ? error.message
+          : "AI could not suggest requirements. You can enter them manually.",
+      );
+    } finally {
+      if (suggestionGeneration.current === generation) setSuggesting(false);
+    }
+  };
+
+  const headcountValid =
+    !draft.headcount ||
+    (Number.isInteger(Number(draft.headcount)) &&
+      Number(draft.headcount) >= 1 &&
+      Number(draft.headcount) <= 100_000);
+  const valid = Boolean(draft.title.trim() && draft.company.trim() && headcountValid);
+  const listingGroups = listings.reduce<Array<{ company: string; jobs: JobListing[] }>>(
+    (groups, listing) => {
+      const key = listing.company.trim().toLocaleLowerCase();
+      const group = groups.find((item) => item.company.trim().toLocaleLowerCase() === key);
+      if (group) group.jobs.push(listing);
+      else groups.push({ company: listing.company, jobs: [listing] });
+      return groups;
+    },
+    [],
+  );
 
   return (
-    <Modal title="Company job listings" onClose={onClose} wide>
+    <Modal
+      title="Company job listings"
+      onClose={() => {
+        if (!importBusy) onClose();
+      }}
+      wide
+    >
       <div className="manage-listings">
         <div className="studio-notice">
           <ShieldCheck />
@@ -1041,214 +1417,680 @@ function ManageListingsDialog({
             <b>
               {serverMode
                 ? LOCAL_API
-                  ? "These listings are stored in the local SQLite database"
-                  : "These listings are stored in this deployment's database"
+                  ? "These listings are stored in the local server database"
+                  : "These listings are stored in the hosted database for this account"
                 : "These listings are stored only in this browser"}
             </b>
             <p>
               {serverMode
-                ? "There is no sign-in, so anyone using this computer can edit them. They stay on this machine and are never uploaded."
+                ? LOCAL_API
+                  ? "This local development server stores listings outside browser storage."
+                  : "The signed-in account owns these listings. Administrators can review account listings."
                 : "There is no sign-in and no server, so the app cannot verify who edits a listing. Treat this tab as the volunteer workstation: anyone with access to this browser profile can change these entries."}
             </p>
           </div>
-          <Badge tone="blue">{serverMode ? "LOCAL SERVER" : "LOCAL ONLY"}</Badge>
+          <Badge tone="blue">
+            {serverMode ? (LOCAL_API ? "LOCAL SERVER" : "ACCOUNT DATABASE") : "LOCAL ONLY"}
+          </Badge>
         </div>
 
         <div className="listing-manager">
           <div className="listing-manager-head">
-            <h3>Volunteer-entered listings ({listings.length})</h3>
-            <Button variant="secondary" icon={<Plus size={16} />} onClick={onStartNew}>
-              Add listing
-            </Button>
+            <h3>Volunteer-entered positions ({listings.length})</h3>
+            <div className="listing-manager-actions">
+              <Button
+                variant="secondary"
+                icon={<FileSpreadsheet size={16} />}
+                disabled={importBusy}
+                onClick={() => {
+                  onCancelEdit();
+                  setSheetImportOpen(true);
+                }}
+              >
+                Import from sheet
+              </Button>
+              <Button
+                variant="secondary"
+                icon={<Plus size={16} />}
+                disabled={importBusy}
+                onClick={() => {
+                  setSheetImportOpen(false);
+                  onStartNew();
+                }}
+              >
+                Add one position
+              </Button>
+            </div>
           </div>
           {listings.length === 0 ? (
             <EmptyState
               icon={<BriefcaseBusiness />}
               title="No real company listings yet"
-              text="Only fictional demo listings are available. Add a company listing with its real requirements to match candidates against it."
+              text="Only fictional demo listings are available. Add positions one at a time or import one company per spreadsheet row."
             />
           ) : (
-            <ul className="listing-rows">
-              {listings.map((listing) => (
-                <li key={listing.id}>
-                  <div>
-                    <b>{listing.title}</b>
+            <ul className="listing-company-groups">
+              {listingGroups.map((group) => (
+                <li key={group.company.toLocaleLowerCase()}>
+                  <div className="listing-company-heading">
+                    <Building2 size={15} />
+                    <b>{group.company}</b>
                     <small>
-                      {listing.company}
-                      {listing.location ? ` · ${listing.location}` : ""} ·{" "}
-                      {(() => {
-                        const count =
-                          listing.requirements.skills.length +
-                          listing.requirements.experience.length +
-                          listing.requirements.education.length +
-                          listing.requirements.languages.length;
-                        return `${count} ${count === 1 ? "requirement" : "requirements"}`;
-                      })()}
+                      {group.jobs.length} position{group.jobs.length === 1 ? "" : "s"}
                     </small>
                   </div>
-                  <div className="listing-row-actions">
-                    <Button
-                      variant="ghost"
-                      icon={<Pencil size={15} />}
-                      onClick={() => onEdit(listing)}
-                    >
-                      Edit
-                    </Button>
-                    {confirmDeleteId === listing.id ? (
-                      <>
-                        <Button
-                          variant="secondary"
-                          onClick={() => {
-                            onDelete(listing.id);
-                            setConfirmDeleteId("");
-                          }}
-                        >
-                          Confirm delete
-                        </Button>
-                        <Button variant="ghost" onClick={() => setConfirmDeleteId("")}>
-                          Keep
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        icon={<Trash2 size={15} />}
-                        onClick={() => setConfirmDeleteId(listing.id)}
-                      >
-                        Delete
-                      </Button>
-                    )}
-                  </div>
+                  <ul className="listing-rows">
+                    {group.jobs.map((listing) => (
+                      <li key={listing.id}>
+                        <div>
+                          <b>{listing.title}</b>
+                          <small>
+                            {listing.headcount != null
+                              ? `${listing.headcount} opening${listing.headcount === 1 ? "" : "s"}`
+                              : "Headcount not specified"}
+                            {listing.location ? ` · ${listing.location}` : ""}
+                            {(() => {
+                              const count =
+                                listing.requirements.skills.length +
+                                listing.requirements.experience.length +
+                                listing.requirements.education.length +
+                                listing.requirements.languages.length;
+                              return ` · ${count} ${count === 1 ? "requirement" : "requirements"}`;
+                            })()}
+                          </small>
+                        </div>
+                        <div className="listing-row-actions">
+                          <Button
+                            variant="ghost"
+                            icon={<Pencil size={15} />}
+                            onClick={() => {
+                              setSheetImportOpen(false);
+                              onEdit(listing);
+                            }}
+                          >
+                            Edit
+                          </Button>
+                          {confirmDeleteId === listing.id ? (
+                            <>
+                              <Button
+                                variant="secondary"
+                                onClick={() => {
+                                  onDelete(listing.id);
+                                  setConfirmDeleteId("");
+                                }}
+                              >
+                                Confirm delete
+                              </Button>
+                              <Button variant="ghost" onClick={() => setConfirmDeleteId("")}>
+                                Keep
+                              </Button>
+                            </>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              icon={<Trash2 size={15} />}
+                              onClick={() => setConfirmDeleteId(listing.id)}
+                            >
+                              Delete
+                            </Button>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
                 </li>
               ))}
             </ul>
           )}
         </div>
 
-        <div className="listing-editor">
-          <div className="listing-manager-head">
-            <h3>{editing ? "Edit listing" : "New company listing"}</h3>
-            {editing && (
-              <Button variant="ghost" onClick={onCancelEdit}>
-                Cancel edit
+        {sheetImportOpen ? (
+          <EmployerSheetImport
+            onSave={onSave}
+            onCancel={() => setSheetImportOpen(false)}
+            onBusyChange={setImportBusy}
+          />
+        ) : (
+          <div className="listing-editor">
+            <div className="listing-manager-head">
+              <h3>{editing ? "Edit listing" : "New company listing"}</h3>
+              {editing && (
+                <Button variant="ghost" onClick={onCancelEdit}>
+                  Cancel edit
+                </Button>
+              )}
+            </div>
+            <div className="listing-form">
+              <Field required label="Job title">
+                <Input
+                  value={draft.title}
+                  onChange={(event) => patch({ title: event.target.value })}
+                  placeholder="e.g. Customer Support Assistant"
+                />
+              </Field>
+              <Field required label="Company">
+                <Input
+                  value={draft.company}
+                  onChange={(event) => patch({ company: event.target.value })}
+                  placeholder="Real company name"
+                />
+              </Field>
+              <Field
+                label="Openings (headcount)"
+                hint="Leave blank if the source did not specify a count."
+              >
+                <Input
+                  type="number"
+                  min={1}
+                  max={100000}
+                  step={1}
+                  value={draft.headcount}
+                  onChange={(event) => patch({ headcount: event.target.value })}
+                  placeholder="Not specified"
+                />
+              </Field>
+              <Field label="Location">
+                <Input
+                  value={draft.location}
+                  onChange={(event) => patch({ location: event.target.value })}
+                  placeholder="City or province"
+                />
+              </Field>
+              <Field label="Work type">
+                <Input
+                  value={draft.workType}
+                  onChange={(event) => patch({ workType: event.target.value })}
+                  placeholder="Full-time, part-time, contract..."
+                />
+              </Field>
+              <Field label="Summary">
+                <Textarea
+                  rows={2}
+                  value={draft.summary}
+                  onChange={(event) => patch({ summary: event.target.value })}
+                  placeholder="Short description of the role"
+                />
+              </Field>
+              <div className="requirement-suggestion">
+                <Button
+                  variant="secondary"
+                  icon={
+                    suggesting ? (
+                      <LoaderCircle className="spin" size={15} />
+                    ) : (
+                      <Sparkles size={15} />
+                    )
+                  }
+                  loading={suggesting}
+                  disabled={
+                    !serverMode || suggesting || (!draft.summary.trim() && !draft.workType.trim())
+                  }
+                  onClick={() => void suggestRequirements()}
+                  title="Suggest only explicit requirements from the job description and work conditions"
+                >
+                  Suggest requirements with AI
+                </Button>
+                <small>
+                  AI suggestions are not saved or scored until you review them and save this
+                  listing.
+                </small>
+                {suggestionMessage && <small role="status">{suggestionMessage}</small>}
+                {suggestionError && (
+                  <small className="is-error" role="alert">
+                    {suggestionError}
+                  </small>
+                )}
+              </div>
+              <Field label="Required skills" hint="One per line or comma-separated.">
+                <Textarea
+                  rows={2}
+                  value={draft.skills}
+                  onChange={(event) => patch({ skills: event.target.value })}
+                  placeholder="Communication, Teamwork"
+                />
+              </Field>
+              <Field label="Required experience" hint="One per line or comma-separated.">
+                <Textarea
+                  rows={2}
+                  value={draft.experience}
+                  onChange={(event) => patch({ experience: event.target.value })}
+                  placeholder="Customer Service"
+                />
+              </Field>
+              <Field label="Required education" hint="One per line or comma-separated.">
+                <Textarea
+                  rows={2}
+                  value={draft.education}
+                  onChange={(event) => patch({ education: event.target.value })}
+                  placeholder="Grade 12"
+                />
+              </Field>
+              <Field label="Required languages" hint="One per line or comma-separated.">
+                <Textarea
+                  rows={2}
+                  value={draft.languages}
+                  onChange={(event) => patch({ languages: event.target.value })}
+                  placeholder="Khmer, English"
+                />
+              </Field>
+            </div>
+            <div className="listing-editor-actions">
+              <small>
+                {valid
+                  ? "Only job-relevant requirements are used for matching."
+                  : !headcountValid
+                    ? "Openings must be a whole number from 1 to 100,000, or left blank."
+                    : "Job title and company are required before saving."}
+              </small>
+              <Button
+                variant="success"
+                icon={<Check size={16} />}
+                disabled={!valid}
+                onClick={async () => {
+                  // "Company listings" opens the manager with no listing selected, so
+                  // the editor still works: a fresh id is created on save.
+                  const base = editing ?? { ...emptyListing(), id: uid() };
+                  const saved = await onSave({
+                    ...base,
+                    title: draft.title.trim(),
+                    company: draft.company.trim(),
+                    headcount: draft.headcount ? Number(draft.headcount) : null,
+                    location: draft.location.trim(),
+                    workType: draft.workType.trim(),
+                    summary: draft.summary.trim(),
+                    requirements: {
+                      skills: splitList(draft.skills),
+                      experience: splitList(draft.experience),
+                      education: splitList(draft.education),
+                      languages: splitList(draft.languages),
+                    },
+                  });
+                  // Clear the form only after the write succeeded, and only when it
+                  // was a new listing (an edit already reloads from `editing`).
+                  if (saved && !editing) setDraft(emptyDraft());
+                }}
+              >
+                Save company listing
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+type SheetImportItem = {
+  key: string;
+  sourceRow: number;
+  sourceKey: string;
+  warnings: string[];
+  listing: JobListing;
+  saved: boolean;
+};
+
+function EmployerSheetImport({
+  onSave,
+  onCancel,
+  onBusyChange,
+}: {
+  onSave: (listing: JobListing) => boolean | Promise<boolean>;
+  onCancel: () => void;
+  onBusyChange: (busy: boolean) => void;
+}) {
+  const [source, setSource] = useState("");
+  const [items, setItems] = useState<SheetImportItem[]>([]);
+  const [globalWarnings, setGlobalWarnings] = useState<string[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [parsed, setParsed] = useState(false);
+
+  const preview = () => {
+    const result = parseEmployerSheet(source);
+    setError(result.error);
+    setGlobalWarnings(result.warnings);
+    setItems((current) => {
+      const previous = new Map(current.map((item) => [item.sourceKey, item]));
+      return result.listings.map((item) => {
+        const existing = previous.get(item.sourceKey);
+        return {
+          key: item.sourceKey,
+          sourceRow: item.sourceRow,
+          sourceKey: item.sourceKey,
+          warnings: item.warnings,
+          saved: existing?.saved ?? false,
+          listing: existing?.listing ?? {
+            ...emptyListing(),
+            id: uid(),
+            title: item.title,
+            company: item.company,
+            headcount: item.headcount,
+            location: item.location,
+            workType: item.workType,
+            summary: item.summary,
+            requirements: item.requirements,
+          },
+        };
+      });
+    });
+    setParsed(true);
+  };
+
+  const patchItem = (key: string, changes: Partial<JobListing>) =>
+    setItems((current) =>
+      current.map((item) =>
+        item.key === key ? { ...item, listing: { ...item.listing, ...changes } } : item,
+      ),
+    );
+
+  const removeItem = (key: string) =>
+    setItems((current) => current.filter((item) => item.key !== key));
+
+  const importAll = async () => {
+    const pending = items.filter((item) => !item.saved);
+    if (!pending.length) return;
+    const invalid = pending.find(
+      (item) => !item.listing.title.trim() || !item.listing.company.trim(),
+    );
+    if (invalid) {
+      setError("Every position needs a title and company name before importing.");
+      return;
+    }
+    const invalidCount = pending.find(
+      (item) =>
+        item.listing.headcount != null &&
+        (!Number.isInteger(item.listing.headcount) ||
+          item.listing.headcount < 1 ||
+          item.listing.headcount > 100_000),
+    );
+    if (invalidCount) {
+      setError("Headcount must be a whole number from 1 to 100,000, or left blank.");
+      return;
+    }
+
+    setBusy(true);
+    onBusyChange(true);
+    setError("");
+    let savedNow = 0;
+    try {
+      for (const item of pending) {
+        const success = await onSave({
+          ...item.listing,
+          title: item.listing.title.trim(),
+          company: item.listing.company.trim(),
+        });
+        if (!success) {
+          setError(
+            `Saved ${savedNow} position(s) in this attempt. The remaining drafts are still here; fix the save problem and retry.`,
+          );
+          return;
+        }
+        savedNow += 1;
+        setItems((current) =>
+          current.map((candidate) =>
+            candidate.key === item.key ? { ...candidate, saved: true } : candidate,
+          ),
+        );
+      }
+    } catch {
+      setError(
+        `Saved ${savedNow} position(s) in this attempt. The remaining drafts are still here; retry after checking the server.`,
+      );
+      return;
+    } finally {
+      setBusy(false);
+      onBusyChange(false);
+    }
+  };
+
+  const remaining = items.filter((item) => !item.saved).length;
+
+  return (
+    <section className="listing-editor sheet-import">
+      <div className="listing-manager-head">
+        <div>
+          <h3>Import company responses</h3>
+          <p className="sheet-import-subtitle">
+            Paste the Google Forms response header and company rows from the spreadsheet.
+          </p>
+        </div>
+        <Button variant="ghost" icon={<X size={15} />} disabled={busy} onClick={onCancel}>
+          Back to listings
+        </Button>
+      </div>
+
+      <div className="sheet-import-notice">
+        <b>One company row can create several position listings.</b>
+        <p>
+          Each line in “Positions (Headcount)” becomes its own listing. Separate comma-separated
+          roles are split when each includes an explicit count. Recruitment contact details are not
+          imported. Pasted Drive links are not opened, so add structured requirements manually
+          before relying on match scores.
+        </p>
+      </div>
+
+      <Field
+        label="Spreadsheet rows"
+        hint="Copy the header row and company response rows. Tabs or comma-separated CSV are supported."
+      >
+        <Textarea
+          rows={7}
+          value={source}
+          disabled={busy}
+          onChange={(event) => {
+            setSource(event.target.value);
+            if (parsed) setParsed(false);
+            setError("");
+          }}
+          placeholder="Timestamp    Company Name    Company Introduction    Address    Positions (Headcount)    Working Conditions    Job Description ..."
+          aria-label="Paste company spreadsheet rows"
+        />
+      </Field>
+
+      <div className="sheet-import-actions">
+        <small>Source rows are previewed first; nothing is saved until you choose Import.</small>
+        <Button
+          variant="secondary"
+          icon={<FileSpreadsheet size={15} />}
+          disabled={!source.trim() || busy}
+          onClick={preview}
+        >
+          Preview positions
+        </Button>
+      </div>
+
+      {error && (
+        <div className="sheet-import-error" role="alert">
+          {error}
+        </div>
+      )}
+      {globalWarnings.map((warning) => (
+        <div className="sheet-import-warning" role="status" key={warning}>
+          {warning}
+        </div>
+      ))}
+
+      {parsed && items.length > 0 && (
+        <>
+          <div className="sheet-import-summary">
+            <b>
+              {items.length} position draft{items.length === 1 ? "" : "s"}
+            </b>
+            <span>
+              from {new Set(items.map((item) => item.sourceRow)).size} company response row(s)
+            </span>
+          </div>
+          <div className="sheet-import-preview-list">
+            {items.map((item, index) => (
+              <article
+                className={`sheet-import-card${item.saved ? " is-saved" : ""}`}
+                key={item.key}
+              >
+                <div className="sheet-import-card-head">
+                  <div>
+                    <b>Position {index + 1}</b>
+                    <small>Spreadsheet row {item.sourceRow}</small>
+                  </div>
+                  {item.saved ? (
+                    <Badge tone="success">IMPORTED</Badge>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => removeItem(item.key)}
+                      aria-label={`Remove position draft ${item.listing.title}`}
+                    >
+                      <X size={15} />
+                    </Button>
+                  )}
+                </div>
+                <div className="sheet-import-fields">
+                  <Field required label="Position title">
+                    <Input
+                      value={item.listing.title}
+                      disabled={item.saved || busy}
+                      onChange={(event) => patchItem(item.key, { title: event.target.value })}
+                    />
+                  </Field>
+                  <Field required label="Company">
+                    <Input
+                      value={item.listing.company}
+                      disabled={item.saved || busy}
+                      onChange={(event) => patchItem(item.key, { company: event.target.value })}
+                    />
+                  </Field>
+                  <Field label="Headcount" hint="Blank means the form did not specify it.">
+                    <Input
+                      type="number"
+                      min={1}
+                      max={100000}
+                      step={1}
+                      value={item.listing.headcount ?? ""}
+                      disabled={item.saved || busy}
+                      onChange={(event) =>
+                        patchItem(item.key, {
+                          headcount: event.target.value ? Number(event.target.value) : null,
+                        })
+                      }
+                      placeholder="Not specified"
+                    />
+                  </Field>
+                  <Field label="Location">
+                    <Input
+                      value={item.listing.location}
+                      disabled={item.saved || busy}
+                      onChange={(event) => patchItem(item.key, { location: event.target.value })}
+                    />
+                  </Field>
+                  <Field label="Work conditions">
+                    <Textarea
+                      rows={2}
+                      value={item.listing.workType}
+                      disabled={item.saved || busy}
+                      onChange={(event) => patchItem(item.key, { workType: event.target.value })}
+                    />
+                  </Field>
+                  <Field label="Summary">
+                    <Textarea
+                      rows={3}
+                      value={item.listing.summary}
+                      disabled={item.saved || busy}
+                      onChange={(event) => patchItem(item.key, { summary: event.target.value })}
+                    />
+                  </Field>
+                  <Field label="Required skills" hint="One per line or comma-separated.">
+                    <Textarea
+                      rows={2}
+                      value={item.listing.requirements.skills.join(", ")}
+                      disabled={item.saved || busy}
+                      onChange={(event) =>
+                        patchItem(item.key, {
+                          requirements: {
+                            ...item.listing.requirements,
+                            skills: splitList(event.target.value),
+                          },
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field label="Required experience" hint="One per line or comma-separated.">
+                    <Textarea
+                      rows={2}
+                      value={item.listing.requirements.experience.join(", ")}
+                      disabled={item.saved || busy}
+                      onChange={(event) =>
+                        patchItem(item.key, {
+                          requirements: {
+                            ...item.listing.requirements,
+                            experience: splitList(event.target.value),
+                          },
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field label="Required education" hint="One per line or comma-separated.">
+                    <Textarea
+                      rows={2}
+                      value={item.listing.requirements.education.join(", ")}
+                      disabled={item.saved || busy}
+                      onChange={(event) =>
+                        patchItem(item.key, {
+                          requirements: {
+                            ...item.listing.requirements,
+                            education: splitList(event.target.value),
+                          },
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field label="Required languages" hint="One per line or comma-separated.">
+                    <Textarea
+                      rows={2}
+                      value={item.listing.requirements.languages.join(", ")}
+                      disabled={item.saved || busy}
+                      onChange={(event) =>
+                        patchItem(item.key, {
+                          requirements: {
+                            ...item.listing.requirements,
+                            languages: splitList(event.target.value),
+                          },
+                        })
+                      }
+                    />
+                  </Field>
+                </div>
+                <div className="sheet-import-warning">{item.warnings.join(" ")}</div>
+              </article>
+            ))}
+          </div>
+          <div className="sheet-import-footer">
+            <small>
+              {remaining
+                ? `${remaining} position(s) are ready to import. You can edit structured requirements after import.`
+                : "All reviewed positions have been imported."}
+            </small>
+            {remaining > 0 ? (
+              <Button variant="success" disabled={busy} onClick={() => void importAll()}>
+                {busy
+                  ? "Importing positions…"
+                  : `Import ${remaining} position${remaining === 1 ? "" : "s"}`}
+              </Button>
+            ) : (
+              <Button variant="success" onClick={onCancel}>
+                Done
               </Button>
             )}
           </div>
-          <div className="listing-form">
-            <Field required label="Job title">
-              <Input
-                value={draft.title}
-                onChange={(event) => patch({ title: event.target.value })}
-                placeholder="e.g. Customer Support Assistant"
-              />
-            </Field>
-            <Field required label="Company">
-              <Input
-                value={draft.company}
-                onChange={(event) => patch({ company: event.target.value })}
-                placeholder="Real company name"
-              />
-            </Field>
-            <Field label="Location">
-              <Input
-                value={draft.location}
-                onChange={(event) => patch({ location: event.target.value })}
-                placeholder="City or province"
-              />
-            </Field>
-            <Field label="Work type">
-              <Input
-                value={draft.workType}
-                onChange={(event) => patch({ workType: event.target.value })}
-                placeholder="Full-time, part-time, contract..."
-              />
-            </Field>
-            <Field label="Summary">
-              <Textarea
-                rows={2}
-                value={draft.summary}
-                onChange={(event) => patch({ summary: event.target.value })}
-                placeholder="Short description of the role"
-              />
-            </Field>
-            <Field label="Required skills" hint="One per line or comma-separated.">
-              <Textarea
-                rows={2}
-                value={draft.skills}
-                onChange={(event) => patch({ skills: event.target.value })}
-                placeholder="Communication, Teamwork"
-              />
-            </Field>
-            <Field label="Required experience" hint="One per line or comma-separated.">
-              <Textarea
-                rows={2}
-                value={draft.experience}
-                onChange={(event) => patch({ experience: event.target.value })}
-                placeholder="Customer Service"
-              />
-            </Field>
-            <Field label="Required education" hint="One per line or comma-separated.">
-              <Textarea
-                rows={2}
-                value={draft.education}
-                onChange={(event) => patch({ education: event.target.value })}
-                placeholder="Grade 12"
-              />
-            </Field>
-            <Field label="Required languages" hint="One per line or comma-separated.">
-              <Textarea
-                rows={2}
-                value={draft.languages}
-                onChange={(event) => patch({ languages: event.target.value })}
-                placeholder="Khmer, English"
-              />
-            </Field>
-          </div>
-          <div className="listing-editor-actions">
-            <small>
-              {valid
-                ? "Only job-relevant requirements are used for matching."
-                : "Job title and company are required before saving."}
-            </small>
-            <Button
-              variant="success"
-              icon={<Check size={16} />}
-              disabled={!valid}
-              onClick={async () => {
-                // "Company listings" opens the manager with no listing selected, so
-                // the editor still works: a fresh id is created on save.
-                const base = editing ?? { ...emptyListing(), id: uid() };
-                const saved = await onSave({
-                  ...base,
-                  title: draft.title.trim(),
-                  company: draft.company.trim(),
-                  location: draft.location.trim(),
-                  workType: draft.workType.trim(),
-                  summary: draft.summary.trim(),
-                  requirements: {
-                    skills: splitList(draft.skills),
-                    experience: splitList(draft.experience),
-                    education: splitList(draft.education),
-                    languages: splitList(draft.languages),
-                  },
-                });
-                // Clear the form only after the write succeeded, and only when it
-                // was a new listing (an edit already reloads from `editing`).
-                if (saved && !editing) setDraft(emptyDraft());
-              }}
-            >
-              Save company listing
-            </Button>
-          </div>
-        </div>
-      </div>
-    </Modal>
+        </>
+      )}
+    </section>
   );
 }
 
 type ListingDraft = {
   title: string;
   company: string;
+  headcount: string;
   location: string;
   workType: string;
   summary: string;
@@ -1261,6 +2103,7 @@ type ListingDraft = {
 const emptyDraft = (): ListingDraft => ({
   title: "",
   company: "",
+  headcount: "",
   location: "",
   workType: "",
   summary: "",
@@ -1273,6 +2116,7 @@ const emptyDraft = (): ListingDraft => ({
 const serializeDraft = (listing: JobListing): ListingDraft => ({
   title: listing.title,
   company: listing.company,
+  headcount: listing.headcount == null ? "" : String(listing.headcount),
   location: listing.location,
   workType: listing.workType,
   summary: listing.summary,
