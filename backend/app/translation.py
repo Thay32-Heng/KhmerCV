@@ -222,6 +222,15 @@ AI_PROVIDER_MESSAGES = {
     "auth_error": (
         "The AI provider rejected the API key. Nothing was generated."
     ),
+    "provider_retired": (
+        "The AI provider has retired this endpoint — it answered that the gateway was "
+        "removed. Nothing was generated. An administrator must point "
+        "KHMERCV_AI_BASE_URL at the provider's current address."
+    ),
+    "provider_key_required": (
+        "The AI provider now requires its own proxy key and rejected ours. Nothing was "
+        "generated. An administrator must update KHMERCV_AI_API_KEY."
+    ),
     "provider_refused": (
         "The AI provider refused this text as too unclear to translate safely. "
         "Write the English yourself and review it with the candidate."
@@ -321,6 +330,11 @@ def _message_for(code: str) -> str:
 
 
 def _unavailable_message(code: str) -> str:
+    return _message_for(code)
+
+
+def message_for(code: str) -> str:
+    """Public wrapper: the same wording the wizard shows, for status endpoints."""
     return _message_for(code)
 
 

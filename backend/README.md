@@ -5,8 +5,7 @@ data in SQLite, and never contacts an AI provider. It can also run on Vercel wit
 a Postgres database for a hosted, account-based deployment (`../DEPLOY.md`).
 
 The React app in the project root talks to this API when **Settings → Data source**
-is set to the local server. The Streamlit app in `streamlit_app/` is an optional
-local console; it is not part of the hosted deployment.
+is set to the local server.
 
 ## Prerequisites
 
@@ -16,14 +15,14 @@ local console; it is not part of the hosted deployment.
 | Node | 22 (`.mise.toml`) | only for the existing Vite app |
 | pnpm | 10.34.3 | only for the existing Vite app |
 
-No Node dependency is needed to run the backend or the Streamlit console.
+No Node dependency is needed to run the backend.
 
 ## First-time setup
 
 ```bash
 cd backend
 python3 -m venv .venv
-.venv/bin/pip install -r requirements-streamlit.txt
+.venv/bin/pip install -r requirements.txt
 cp .env.example .env          # optional; defaults work as-is
 .venv/bin/python seed.py      # creates the schema + fictional demo data
 ```
@@ -31,7 +30,7 @@ cp .env.example .env          # optional; defaults work as-is
 `seed.py` writes only fictional demo records. It is safe to re-run; it never
 duplicates or overwrites existing rows.
 
-## Run it (two terminals)
+## Run it
 
 Backend, loopback only:
 
@@ -40,18 +39,7 @@ cd backend
 .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Streamlit console:
-
-```bash
-cd backend
-.venv/bin/streamlit run streamlit_app/app.py \
-  --server.address 127.0.0.1 --server.port 8501
-```
-
-Open <http://127.0.0.1:8501>. API docs: <http://127.0.0.1:8000/api/docs>.
-
-Start the backend **before** the console; the console shows a clear
-"backend not reachable" message otherwise.
+API docs: <http://127.0.0.1:8000/api/docs>.
 
 ## Existing Vite frontend (unchanged)
 
@@ -106,8 +94,7 @@ What changes in server mode:
 - Photos and certificate scans are uploaded to `backend/data/uploads/`; only the
   original photo and the confirmed crop are stored.
 - The delete action becomes **Archive** (recoverable). Archived CVs appear in
-  **My CVs → Archived CVs** with a **Restore** button, so the Streamlit console is
-  optional.
+  **My CVs → Archived CVs** with a **Restore** button.
 - Job listings come from the database, including the four fictional demo listings.
 
 What does **not** change:

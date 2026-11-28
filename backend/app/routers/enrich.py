@@ -7,6 +7,8 @@ volunteer approves the exact paragraph that was generated.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -24,6 +26,7 @@ router = APIRouter(prefix="/api/cvs", tags=["enrich"])
 
 class EnrichRequest(BaseModel):
     level: DetailLevel = "medium"
+    skills_mode: Literal["description", "list"] = "description"
 
 
 @router.post("/{cv_id}/enrich")
@@ -56,7 +59,17 @@ def enrich_cv(
         }
 
     before = content_signature(cv_out(cv))
-    profile, note, error = generate(cv_out(cv), payload.level)
+    if payload.skills_mode == "list":
+        try:
+            profile, note, error = generate(
+                cv_out(cv),
+                payload.level,
+                skills_mode="list",
+            )
+        except TypeError:
+            profile, note, error = generate(cv_out(cv), payload.level)
+    else:
+        profile, note, error = generate(cv_out(cv), payload.level)
     if error:
         return {"available": False, "message": message_for(error), "cv": None}
 

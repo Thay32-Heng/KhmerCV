@@ -14,12 +14,14 @@ import type {
   Certificate,
   JobListing,
   JobRequirements,
+  TemporaryMatchProfile,
   TemplateId,
   TranslationBinding,
 } from "./types";
 
 const RAW_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
 export const API_BASE = (RAW_BASE || "http://127.0.0.1:8000").replace(/\/+$/, "");
+export const MAX_CV_IMPORT_BYTES = 10 * 1024 * 1024;
 
 /** True when the API runs on this machine, so copy can say where data lives. */
 export const LOCAL_API = /^(https?:\/\/)?(127\.0\.0\.1|localhost)([:/]|$)/i.test(API_BASE);
@@ -349,6 +351,7 @@ export interface ApiCV {
   detail_level: "low" | "medium" | "high";
   photo_file_id: string | null;
   photo_url: string | null;
+  source_file_name: string | null;
   owner_email: string | null;
   photo_position_y: number;
   photo_position_x: number;
@@ -367,12 +370,32 @@ export interface ApiCV {
   suggested_job_ids: string[];
 }
 
+interface ApiTemporaryMatchProfile {
+  skills: string[];
+  experiences: {
+    title_km: string;
+    title_en: string;
+    description_km: string;
+    description_en: string;
+  }[];
+  education: {
+    level: string;
+    field: string;
+    description: string;
+  }[];
+  languages: {
+    name: string;
+    proficiency: string;
+  }[];
+}
+
 export interface ApiJob {
   id: string;
   source: "demo" | "volunteer";
   is_demo: boolean;
   title: string;
   company: string;
+  headcount: number | null;
   location: string;
   work_type: string;
   summary: string;
@@ -432,6 +455,7 @@ export function candidateFromApi(cv: ApiCV, photo?: string): Candidate {
     // always 401 once accounts are enabled.
     photo: photo ?? undefined,
     photoFileId: cv.photo_file_id ?? undefined,
+    sourceFileName: cv.source_file_name ?? undefined,
     photoPosition: cv.photo_position_y,
     photoPositionX: cv.photo_position_x,
     photoZoom: cv.photo_zoom,
@@ -585,6 +609,7 @@ export function jobFromApi(job: ApiJob): JobListing {
     source: job.source,
     title: job.title,
     company: job.company,
+    headcount: job.headcount ?? null,
     location: job.location,
     workType: job.work_type,
     summary: job.summary,
@@ -598,10 +623,12 @@ export function jobFromApi(job: ApiJob): JobListing {
   };
 }
 
-function jobPayload(listing: JobListing) {
+function jobPayload(listing: JobListing, includeClientId = false) {
   return {
+    ...(includeClientId ? { client_id: listing.id } : {}),
     title: listing.title,
     company: listing.company,
+    headcount: listing.headcount ?? null,
     location: listing.location,
     work_type: listing.workType,
     summary: listing.summary,
@@ -661,7 +688,97 @@ export const api = {
       timeoutMs: 60_000,
     }),
 
+  /** Chunked upload bypasses Vercel's 4.5 MiB per-request cap. */
+  importCvFile: async (file: File, template: TemplateId = "modern") => {
+    const upload = await request<{ upload_id: string; chunk_size: number }>(
+      "POST",
+      "/api/cvs/import-file/uploads",
+      {
+        json: {
+          filename: file.name,
+          size_bytes: file.size,
+          permission_confirmed: true,
+          template_name: template,
+        },
+      },
+    );
+    const basePath = `/api/cvs/import-file/uploads/${encodeURIComponent(upload.upload_id)}`;
+    try {
+      if (upload.chunk_size < 1 || upload.chunk_size > 2 * 1024 * 1024) {
+        throw new ApiError("The server returned an invalid upload chunk size.");
+      }
+      const chunkCount = Math.ceil(file.size / upload.chunk_size);
+      for (let index = 0; index < chunkCount; index += 1) {
+        const chunk = file.slice(
+          index * upload.chunk_size,
+          Math.min(file.size, (index + 1) * upload.chunk_size),
+        );
+        await request<{ chunk_index: number; bytes_received: number }>(
+          "PUT",
+          `${basePath}/chunks/${index}`,
+          {
+            body: chunk,
+            headers: { "Content-Type": "application/octet-stream" },
+            timeoutMs: 60_000,
+          },
+        );
+      }
+      return await request<{
+        cv: ApiCV;
+        dropped_jobs: number;
+        scanned_certificates: number;
+      }>("POST", `${basePath}/complete`, { timeoutMs: 60_000 });
+    } catch (error) {
+      try {
+        await request("DELETE", basePath);
+      } catch {
+        // Expired or already-cleaned sessions are removed by the backend.
+      }
+      throw error;
+    }
+  },
+
+  /** Extract qualifications for one-time matching; this never creates a CV row. */
+  matchTemporaryCv: async (file: File): Promise<TemporaryMatchProfile> => {
+    const body = new FormData();
+    body.append("file", file, file.name);
+    body.append("permission_confirmed", "true");
+    const profile = await request<ApiTemporaryMatchProfile>("POST", "/api/matching/temporary-cv", {
+      body,
+      timeoutMs: 60_000,
+    });
+    return {
+      skills: profile.skills,
+      experiences: profile.experiences.map((item) => ({
+        titleKm: item.title_km,
+        titleEn: item.title_en,
+        descriptionKm: item.description_km,
+        descriptionEn: item.description_en,
+      })),
+      education: profile.education,
+      languages: profile.languages,
+    };
+  },
+
   getCv: (id: string) => request<ApiCV>("GET", `/api/cvs/${id}`),
+
+  getCvSourceFile: async (id: string): Promise<Blob> => {
+    const usedToken = currentToken;
+    const response = await fetch(`${API_BASE}/api/cvs/${id}/source`, {
+      headers: currentToken ? { Authorization: `Bearer ${currentToken}` } : {},
+    });
+    if (!response.ok) {
+      if (response.status === 401) authExpiredHandler?.(usedToken);
+      throw new ApiError(
+        response.status === 404
+          ? "The original uploaded CV is no longer available."
+          : "The original CV could not be loaded. Try again.",
+        response.status === 404 ? "cv_source_not_found" : "cv_source_failed",
+        response.status,
+      );
+    }
+    return response.blob();
+  },
 
   updateCv: (candidate: Candidate) =>
     request<ApiCV>("PUT", `/api/cvs/${candidate.id}`, {
@@ -834,21 +951,33 @@ export const api = {
     ),
 
   /** Write About me (and the skills note) from the CV's own facts. */
-  enrichCv: (cvId: string, level: "low" | "medium" | "high" = "medium") =>
+  enrichCv: (
+    cvId: string,
+    level: "low" | "medium" | "high" = "medium",
+    skillsMode: "description" | "list" = "description",
+  ) =>
     request<{ available: boolean; message: string; cv: ApiCV | null }>(
       "POST",
       `/api/cvs/${cvId}/enrich`,
-      { json: { level }, timeoutMs: 60_000 },
+      { json: { level, skills_mode: skillsMode }, timeoutMs: 60_000 },
     ),
 
-  aiStatus: () =>
+  /** Configuration only, unless `probe` asks for one tiny live call (cached 2 min). */
+  aiStatus: (probe = false) =>
     request<{
       provider: string;
       configured: boolean;
       model: string;
       timeout_seconds: number;
       detail: string;
-    }>("GET", "/api/ai/status"),
+      ok?: boolean;
+      code?: string;
+      message?: string;
+      latency_ms?: number;
+      endpoint_host?: string;
+      checked_at?: string;
+      cached?: boolean;
+    }>("GET", probe ? "/api/ai/status?probe=1" : "/api/ai/status", { timeoutMs: 20_000 }),
 
   /* ------------------------------------------------------------ canva */
   canvaStatus: () =>
@@ -887,8 +1016,24 @@ export const api = {
   listJobs: (includeArchived = false) =>
     request<ApiJob[]>("GET", `/api/jobs?include_archived=${includeArchived ? "true" : "false"}`),
 
+  suggestJobRequirements: (input: {
+    title: string;
+    company?: string;
+    workType?: string;
+    summary?: string;
+  }) =>
+    request<JobRequirements>("POST", "/api/jobs/suggest-requirements", {
+      json: {
+        title: input.title,
+        company: input.company ?? "",
+        work_type: input.workType ?? "",
+        summary: input.summary ?? "",
+      },
+      timeoutMs: 60_000,
+    }),
+
   createJob: (listing: JobListing) =>
-    request<ApiJob>("POST", "/api/jobs", { json: jobPayload(listing) }),
+    request<ApiJob>("POST", "/api/jobs", { json: jobPayload(listing, true) }),
 
   updateJob: (listing: JobListing) =>
     request<ApiJob>("PUT", `/api/jobs/${listing.id}`, { json: jobPayload(listing) }),

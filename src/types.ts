@@ -8,7 +8,8 @@ export type TemplateId =
   | "navy"
   | "sheet"
   | "ribbon"
-  | "muth";
+  | "muth"
+  | "mono";
 
 /** How much the AI may write beyond the sheet facts. */
 export type DetailLevel = "low" | "medium" | "high";
@@ -101,6 +102,10 @@ export interface Reference {
 export interface Candidate {
   id: string;
   isDemo?: boolean;
+  /** Ephemeral matching-only profile; never serialised to CV storage. */
+  isTemporary?: boolean;
+  /** Retained original upload; downloadable/previewable from the account CV. */
+  sourceFileName?: string;
   nameKm: string;
   nameEn: string;
   positionKm: string;
@@ -157,6 +162,25 @@ export interface Candidate {
   version?: number;
 }
 
+export interface TemporaryMatchProfile {
+  skills: string[];
+  experiences: {
+    titleKm: string;
+    titleEn: string;
+    descriptionKm: string;
+    descriptionEn: string;
+  }[];
+  education: {
+    level: string;
+    field: string;
+    description: string;
+  }[];
+  languages: {
+    name: string;
+    proficiency: string;
+  }[];
+}
+
 export interface Settings {
   language: Language;
   template: TemplateId;
@@ -184,6 +208,8 @@ export interface JobListing {
   source: "demo" | "volunteer";
   title: string;
   company: string;
+  /** Number of openings for this role; null means the form did not specify it. */
+  headcount?: number | null;
   location: string;
   workType: string;
   summary: string;

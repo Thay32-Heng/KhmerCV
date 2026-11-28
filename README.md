@@ -60,7 +60,7 @@ has not been confirmed (`Needs review`), and never invents a romanised name.
 | **Review** | Nothing is exported until the required fields are confirmed. The final validation panel lists every outstanding item. |
 | **Templates** | Modern Blue, Navy Circle, Blue Ribbon, HRCC Form Sheet, Classic Gray, Executive Slate, Minimal Purple, Slate Rail. Template choice never changes the content. |
 | **Export** | One A4 page per CV as PDF or print, an editable PowerPoint, or an editable Canva design. Certificate images are cropped in the browser and added as an appendix. |
-| **Matching** | Rank every CV against one opening, or one CV against every opening. Rule-based, explainable, and blind to age, gender, photo and address. |
+| **Matching** | Rank every CV against one opening, or one CV against every opening. Import one company per spreadsheet row into separate position listings, keep headcount per role, and review every draft. Rule-based, explainable, and blind to age, gender, photo and address. |
 | **Accounts** | Volunteer accounts see only their own CVs; the administrator sees the deployment. Removing a CV archives it first; permanent deletion is only possible from the archive. |
 
 ---
@@ -123,7 +123,39 @@ The AI service is treated as an unreliable external dependency with a hard wall 
 not as a function call. Three separate timeouts apply: 45 s at the provider, 60 s at the
 serverless function, 60 s in the browser.
 
-Measured against the configured gateway with realistic rows:
+### Why the provider moved, and what had to change
+
+The first deployment pointed at an OpenAI-compatible gateway. It was retired without
+notice: every request answered `HTTP 503 {"error":"gateway_retired"}` while
+`/api/health` still reported `configured: true`. The application was correct and the
+supplier was gone — a distinction the code could not express, so every failure read
+"the AI provider rejected the request (HTTP 503)".
+
+The deployment now uses Gemini through its OpenAI-compatible endpoint, and the failure
+layer was rebuilt around what was learned:
+
+| Change | Reason |
+|---|---|
+| Provider JSON bodies are parsed for a reason (`gateway_retired`, `proxy key required`, `invalid_api_key`) | A status code alone sent everyone hunting for an app bug |
+| `GET /api/ai/status?probe=1` makes one tiny real call, cached 2 minutes | Configuration is not evidence; a provider can be configured and dead |
+| `reasoning_effort=low` is sent to Gemini | Otherwise a "return one JSON object" task comes back as a page of prose and is rejected as malformed |
+| Output ceiling lowered to 3,000 tokens | At 4,096 the model thought past the 45 s provider limit and the import died as a timeout |
+| A named fallback model is tried on 429/5xx only, within the same 45 s total timeout | Free tiers answer `503 high demand` at random; a bad key or retired host fails identically on any model, so it is never retried |
+
+Measured wall clock for a realistic eight-field row (three jobs, two schools), calling
+the provider directly:
+
+| Model | Wall clock | Outcome |
+|---|---|---|
+| `gemini-3.5-flash-lite` + `reasoning_effort=low` | 3.3 s | valid JSON |
+| `gemini-3.1-flash-lite` (fallback) | 4.9 s | valid JSON |
+| `gemini-3.5-flash`, no `reasoning_effort` | 7.9 s | prose, rejected as malformed |
+| `gemini-3.5-flash`, 4,096-token ceiling | >100 s | timed out |
+
+End to end through `POST /api/cvs/import` on the same row: **HTTP 201 in 4.2 s**, with the
+Khmer name preserved, `Seng Hour` drafted, three jobs and two schools parsed.
+
+Historical measurement on the retired gateway, kept because it set the row budget:
 
 | Job lines in the row | Wall clock |
 |---|---|
@@ -137,6 +169,7 @@ carries an explicit output-token budget, and a slow provider is reported as
 `provider_timeout` instead of being mistaken for an outage.
 
 Translation and import share one rule: the model may propose, a volunteer must confirm.
+
 
 ---
 
@@ -164,7 +197,7 @@ The full data-handling statement is published with the app:
 | Backend | FastAPI, SQLAlchemy 2, Pydantic 2 | Typed request/response models and a test client that runs the real app |
 | Database | PostgreSQL (Neon) in production, SQLite locally | Same code path; `DATABASE_URL` decides |
 | Documents | Browser print stylesheet, `python-pptx` | One design, three outputs, asserted by tests |
-| AI | OpenAI-compatible gateway | Swappable provider behind one interface |
+| AI | Gemini via an OpenAI-compatible endpoint | Swappable provider behind one interface; one call, one budget, one timeout |
 | Hosting | Vercel (app + API) | Static frontend, serverless API, one region |
 | Quality | pytest, pyright, tsc, eslint | 144 tests; zero type errors |
 
@@ -224,15 +257,17 @@ which is how the app behaves when no API is reachable.
 ## Quality gates
 
 ```bash
-backend/.venv/bin/python -m pytest backend/tests -q     # 144 passed
+backend/.venv/bin/python -m pytest backend/tests -q     # 159 passed
 pyright --pythonpath backend/.venv/bin/python backend/app/  # 0 errors
 npx tsc --noEmit                                        # 0 errors
+npm run test:job-import                                 # 4 importer tests
 npm run build                                           # production bundle
 ```
 
 The suite covers the parts that hurt when they break: PDF/PPTX parity, certificate
-cropping, translation snapshots, import trimming, the Canva credential diagnostics,
-bulk archive/delete rules, and partial updates.
+cropping, translation snapshots, import trimming, company-row-to-position splitting,
+idempotent job creation, the Canva credential diagnostics, bulk archive/delete rules,
+and partial updates.
 
 ---
 
@@ -242,6 +277,11 @@ bulk archive/delete rules, and partial updates.
   match a listing that asks for "teaching support" unless the words overlap. The next
   step is embedding-based similarity with the current score kept as an explanation layer,
   which also makes the model measurable against a labelled set.
+- **Company-sheet import does not open Google Drive uploads.** The response row can
+  create position drafts and retain pasted text, but attached job descriptions require
+  a separate authorized file-import path. Volunteers must enter and review structured
+  requirements before treating a score as useful; recruiter contact fields are not
+  copied into candidate-facing listings.
 - **No evaluation set yet.** The scoring weights (40/30/20/10) are a judgement call, not
   a fitted parameter. A small labelled sample of placements would let the weights be
   validated instead of asserted.

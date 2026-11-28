@@ -118,6 +118,12 @@ class Settings:
     # Output budget per call. A reasoning model spends most of its wall clock
     # here, so an uncapped call can outlive every timeout in the chain.
     ai_max_tokens: int
+    # Some OpenAI-compatible providers (Gemini) answer a JSON task with reasoning
+    # prose unless this is lowered. Empty means "send nothing".
+    ai_reasoning_effort: str
+    # Free tiers return 503 "high demand" without warning. A second model turns a
+    # dead request into a slower one instead of a failed import.
+    ai_fallback_model: str
     # Canva Connect: empty until the integration is created in Canva.
     canva_client_id: str
     canva_client_secret: str
@@ -194,6 +200,8 @@ def load_settings() -> Settings:
         ai_model=env("KHMERCV_AI_MODEL", "").strip().strip('"').strip("'"),
         ai_timeout=_as_timeout(env("KHMERCV_AI_TIMEOUT", "")),
         ai_max_tokens=_as_max_tokens(env("KHMERCV_AI_MAX_TOKENS", "")),
+        ai_reasoning_effort=env("KHMERCV_AI_REASONING_EFFORT", "").strip().lower(),
+        ai_fallback_model=env("KHMERCV_AI_FALLBACK_MODEL", "").strip(),
         canva_client_id=env("CANVA_CLIENT_ID", "").strip(),
         canva_client_secret=env("CANVA_CLIENT_SECRET", "").strip(),
         canva_redirect_uri=env(

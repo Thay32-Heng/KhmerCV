@@ -7,7 +7,9 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 Status = Literal["Draft", "Completed"]
-Template = Literal["modern", "classic", "purple", "slate", "navy", "sheet", "ribbon", "muth"]
+Template = Literal[
+    "modern", "classic", "purple", "slate", "navy", "sheet", "ribbon", "muth", "mono"
+]
 ResultType = Literal["manual", "prototype", "ai", "unavailable"]
 DetailLevel = Literal["low", "medium", "high"]
 
@@ -152,6 +154,7 @@ class CVOut(CVBase):
     archived_at: str | None = None
     photo_file_id: str | None = None
     photo_url: str | None = None
+    source_file_name: str | None = None
     # Only filled for administrators, so oversight lists show whose CV it is.
     owner_email: str | None = None
 
@@ -166,6 +169,20 @@ class ImportResult(BaseModel):
 
     cv: CVOut
     dropped_jobs: int = 0
+    #: Image-only pages kept as certificate scans; the volunteer names them.
+    scanned_certificates: int = 0
+
+
+class CVImportUploadStart(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    size_bytes: int = Field(gt=0, le=10 * 1024 * 1024)
+    permission_confirmed: bool = False
+    template_name: Template = "modern"
+
+
+class CVImportUploadCreated(BaseModel):
+    upload_id: str
+    chunk_size: int
 
 
 class BulkIds(BaseModel):
@@ -199,13 +216,34 @@ class JobRequirements(BaseModel):
     languages: list[str] = Field(default_factory=list)
 
 
+class SuggestJobRequirementsIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    company: str = Field(default="", max_length=200)
+    work_type: str = Field(default="", max_length=500)
+    summary: str = Field(default="", max_length=5_000)
+
+
+class SuggestedJobRequirements(BaseModel):
+    skills: list[str] = Field(default_factory=list, max_length=12)
+    experience: list[str] = Field(default_factory=list, max_length=12)
+    education: list[str] = Field(default_factory=list, max_length=12)
+    languages: list[str] = Field(default_factory=list, max_length=12)
+
+
 class JobListingIn(BaseModel):
     title: str
     company: str
+    headcount: int | None = Field(default=None, ge=1, le=100_000)
     location: str = ""
     work_type: str = ""
     summary: str = ""
     requirements: JobRequirements = Field(default_factory=JobRequirements)
+
+
+class JobListingCreate(JobListingIn):
+    """Create payload may carry a stable client ID so network retries are safe."""
+
+    client_id: str | None = Field(default=None, min_length=1, max_length=40)
 
 
 class JobListingOut(JobListingIn):
@@ -250,6 +288,37 @@ class MatchResult(BaseModel):
             "photo",
         ]
     )
+
+
+class TemporaryMatchExperience(BaseModel):
+    title_km: str = ""
+    title_en: str = ""
+    description_km: str = ""
+    description_en: str = ""
+
+
+class TemporaryMatchEducation(BaseModel):
+    level: str = ""
+    field: str = ""
+    description: str = ""
+
+
+class TemporaryMatchLanguage(BaseModel):
+    name: str = ""
+    proficiency: str = ""
+
+
+class TemporaryMatchProfile(BaseModel):
+    """Only job-relevant CV evidence; never contains personal identifiers."""
+
+    skills: list[str] = Field(default_factory=list, max_length=20)
+    experiences: list[TemporaryMatchExperience] = Field(
+        default_factory=list, max_length=20
+    )
+    education: list[TemporaryMatchEducation] = Field(
+        default_factory=list, max_length=20
+    )
+    languages: list[TemporaryMatchLanguage] = Field(default_factory=list, max_length=20)
 
 
 class TranslationWrite(BaseModel):

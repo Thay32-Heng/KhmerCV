@@ -16,6 +16,7 @@ const demoJob = (
   source: "demo",
   title,
   company,
+  headcount: null,
   location,
   workType,
   summary,
@@ -107,6 +108,12 @@ function parseListing(value: unknown): JobListing | null {
     source: "volunteer",
     title: record.title,
     company: record.company,
+    headcount:
+      typeof record.headcount === "number" &&
+      Number.isInteger(record.headcount) &&
+      record.headcount > 0
+        ? record.headcount
+        : null,
     location: typeof record.location === "string" ? record.location : "",
     workType: typeof record.workType === "string" ? record.workType : "",
     summary: typeof record.summary === "string" ? record.summary : "",
@@ -159,6 +166,7 @@ export function emptyListing(): JobListing {
     source: "volunteer",
     title: "",
     company: "",
+    headcount: null,
     location: "",
     workType: "",
     summary: "",

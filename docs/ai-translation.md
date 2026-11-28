@@ -40,22 +40,47 @@ Last updated: 2026-11-18
 ## Turning a provider on
 
 ```bash
-# backend/.env
-KHMERCV_AI_PROVIDER=openai            # openai | deepseek | groq | openrouter | together
-KHMERCV_AI_API_KEY=sk-...
-KHMERCV_AI_MODEL=gpt-4o-mini
-# KHMERCV_AI_BASE_URL=https://api.openai.com/v1   # optional override, must be http(s)
-# KHMERCV_AI_TIMEOUT=20
+# backend/.env — Gemini through its OpenAI-compatible endpoint
+KHMERCV_AI_PROVIDER=openai
+KHMERCV_AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+KHMERCV_AI_API_KEY=...                 # Google AI Studio key
+KHMERCV_AI_MODEL=gemini-3.5-flash-lite
+KHMERCV_AI_FALLBACK_MODEL=gemini-3.1-flash-lite
+KHMERCV_AI_REASONING_EFFORT=low
+KHMERCV_AI_MAX_TOKENS=3000
+KHMERCV_AI_TIMEOUT=45
 ```
 
-`GET /api/ai/status` is behind the normal session check (`KHMERCV_AUTH_MODE=local`
-answers `401 not_signed_in` to an anonymous `curl`). With auth off, or with a session
-cookie:
+Any OpenAI-compatible host works (`deepseek`, `groq`, `openrouter`, `together`, or a
+custom `KHMERCV_AI_BASE_URL`). Three settings exist because of measured failures on
+Gemini and should be kept unless the replacement is known to behave differently:
+
+- `KHMERCV_AI_REASONING_EFFORT` — without `low`, a "one JSON object" instruction
+  returns prose and the importer rejects it as malformed.
+- `KHMERCV_AI_MAX_TOKENS` — at 4,096 the model thought past the 45 s limit and every
+  import timed out; 3,000 is enough for eight fields.
+- `KHMERCV_AI_FALLBACK_MODEL` — free tiers answer `503 high demand` at random. The
+  fallback is tried only for 429/5xx; a wrong key or retired host is never retried.
+
+`GET /api/ai/status` is public and returns configuration only. A signed-in user can
+add `?probe=1` for one tiny live call, cached two minutes per running API process:
 
 ```bash
-curl -s http://127.0.0.1:8000/api/ai/status
-# {"provider":"deepseek","configured":true,"model":"deepseek-chat",...}
+curl -s https://<api-host>/api/ai/status
+# {"provider":"openai","configured":true,"model":"gemini-3.5-flash-lite",...}
+
+curl -s "https://<api-host>/api/ai/status?probe=1"
+# {"ok":false,"code":"provider_retired","message":"The AI provider has retired this
+#  endpoint ...","latency_ms":118,"endpoint_host":"apiai.example.cyou","cached":false}
 ```
+
+The probe exists because configuration is not evidence. The retired gateway answered
+`503` to every request while `/api/health` reported `configured: true`, and the only
+honest thing the app could say was the status code. It now reads the provider's own
+JSON body and answers with `provider_retired`, `provider_key_required`, `auth_error`,
+`provider_timeout` or `provider_http_<status>`, each with a sentence a volunteer can act
+on. The matching banner in the app shows that verdict instead of a hardcoded
+"NO SERVICE CONNECTED".
 
 Generate for one field:
 
@@ -117,7 +142,8 @@ generation attempted in that window reports `field_not_found` and falls back loc
 
 - The client-side PDF (`src/pdf.ts`) still rasterises the DOM. Server-side PDF with
   embedded Noto Sans Khmer is a separate step; it needs a font in the bundle.
-- No prompt caching, retry/backoff, or per-user rate limit.
+- No prompt caching, exponential backoff, or per-user rate limit. The fallback model
+  is one extra attempt on 429/5xx, not a retry policy.
 - Certificate text extraction and the outfit preview remain prototype-only and are
   still listed as such by `/api/health`.
 
@@ -125,8 +151,8 @@ generation attempted in that window reports `field_not_found` and falls back loc
 
 ```bash
 cd backend
-.venv/bin/python -m pytest -q          # 41 passed
-pyright --pythonpath .venv/bin/python app/ai app/translation.py tests
+.venv/bin/python -m pytest -q          # 157 passed
+pyright --pythonpath .venv/bin/python app/ tests/test_ai_status.py
 ```
 
 `tests/conftest.py` clears `DATABASE_URL` before importing the app, so the suite can

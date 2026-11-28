@@ -16,12 +16,14 @@ from sqlalchemy import func, select, text
 from .ai.provider import translator_status
 from .auth import AuthMiddleware, adopt_orphan_rows, seed_admin
 from .config import settings
+from .cv_file_import import CVUploadBodyLimitMiddleware
 from .db import SessionLocal, init_db
 from .errors import install_error_handlers
 from .models import CV, JobListing, User
 from .routers import ai as ai_routes
-from .routers import auth as auth_routes, canva as canva_routes
-from .routers import cvs, enrich, files, jobs, translation, translate
+from .routers import auth as auth_routes
+from .routers import canva as canva_routes
+from .routers import cvs, enrich, files, jobs, translate, translation
 from .seed import seed_demo_jobs
 from .util import utcnow_iso
 
@@ -33,7 +35,7 @@ async def lifespan(_app: FastAPI):
     if settings.uses_postgres and settings.auth_enabled and not settings.secret_key:
         raise RuntimeError(
             "KHMERCV_SECRET_KEY is required on a hosted deployment. "
-            "Generate one with: python -c \"import secrets;print(secrets.token_urlsafe(48))\""
+            'Generate one with: python -c "import secrets;print(secrets.token_urlsafe(48))"'
         )
     init_db()
     with SessionLocal() as session:
@@ -62,6 +64,9 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
     lifespan=lifespan,
 )
+
+# Bound CV uploads before FastAPI's multipart parser can spool the request body.
+app.add_middleware(CVUploadBodyLimitMiddleware)
 
 # Added before CORS so preflight requests are answered without a token.
 app.add_middleware(AuthMiddleware)
@@ -97,15 +102,26 @@ def health() -> dict:
         with SessionLocal() as session:
             session.execute(text("SELECT 1"))
             database = "ready"
-            demo_jobs = session.scalar(
-                select(func.count()).select_from(JobListing).where(JobListing.is_demo.is_(True))
-            ) or 0
-            drafts = session.scalar(
-                select(func.count()).select_from(CV).where(CV.status == "Draft")
-            ) or 0
-            completed = session.scalar(
-                select(func.count()).select_from(CV).where(CV.status == "Completed")
-            ) or 0
+            demo_jobs = (
+                session.scalar(
+                    select(func.count())
+                    .select_from(JobListing)
+                    .where(JobListing.is_demo.is_(True))
+                )
+                or 0
+            )
+            drafts = (
+                session.scalar(
+                    select(func.count()).select_from(CV).where(CV.status == "Draft")
+                )
+                or 0
+            )
+            completed = (
+                session.scalar(
+                    select(func.count()).select_from(CV).where(CV.status == "Completed")
+                )
+                or 0
+            )
     except Exception:  # noqa: BLE001 - health must never raise
         database = "error"
 
@@ -129,7 +145,9 @@ def health() -> dict:
         "file_storage": settings.file_storage,
         "accounts": session_accounts() if database == "ready" else 0,
         "ai": ai_status,
-        "prototype_only": prototype_only_features(configured=bool(ai_status["configured"])),
+        "prototype_only": prototype_only_features(
+            configured=bool(ai_status["configured"])
+        ),
     }
 
 
