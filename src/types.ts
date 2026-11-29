@@ -102,8 +102,6 @@ export interface Reference {
 export interface Candidate {
   id: string;
   isDemo?: boolean;
-  /** Ephemeral matching-only profile; never serialised to CV storage. */
-  isTemporary?: boolean;
   /** Retained original upload; downloadable/previewable from the account CV. */
   sourceFileName?: string;
   nameKm: string;
@@ -160,25 +158,6 @@ export interface Candidate {
   ownerEmail?: string;
   /** Optimistic-concurrency version from the local backend. */
   version?: number;
-}
-
-export interface TemporaryMatchProfile {
-  skills: string[];
-  experiences: {
-    titleKm: string;
-    titleEn: string;
-    descriptionKm: string;
-    descriptionEn: string;
-  }[];
-  education: {
-    level: string;
-    field: string;
-    description: string;
-  }[];
-  languages: {
-    name: string;
-    proficiency: string;
-  }[];
 }
 
 export interface Settings {
