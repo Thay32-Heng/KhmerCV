@@ -5689,7 +5689,7 @@ input[type="range"] {
 }
 .matching-toolbar {
   display: grid;
-  grid-template-columns: minmax(240px, 1fr) auto;
+  grid-template-columns: minmax(240px, 1fr) minmax(130px, auto) auto;
   align-items: center;
   gap: 12px;
   margin-bottom: 16px;

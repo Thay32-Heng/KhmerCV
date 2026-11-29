@@ -323,6 +323,14 @@ class JobListing(Base):
     owner_id: Mapped[Optional[str]] = mapped_column(String(40), nullable=True, index=True)
     source: Mapped[str] = mapped_column(String(16), default="volunteer", nullable=False)
     is_demo: Mapped[bool] = mapped_column(default=False, nullable=False)
+    # Company listings are shared reference data imported from employer job
+    # descriptions: every volunteer can read them, only an admin can edit.
+    is_shared: Mapped[bool] = mapped_column(default=False, nullable=False)
+    # Original filename is retained for admin provenance, not public display.
+    source_file: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    level: Mapped[str] = mapped_column(
+        String(16), default="unclassified", nullable=False
+    )
     company: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     headcount: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)

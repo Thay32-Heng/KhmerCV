@@ -205,7 +205,12 @@ export interface JobRequirements {
 export interface JobListing {
   id: string;
   isDemo: boolean;
-  source: "demo" | "volunteer";
+  source: "demo" | "volunteer" | "company";
+  level?: "entry" | "mid" | "senior" | "unclassified";
+  /** Company listings are shared reference data; volunteers can read but not edit. */
+  isShared?: boolean;
+  /** Source document an imported company listing came from. */
+  sourceFile?: string;
   title: string;
   company: string;
   /** Number of openings for this role; null means the form did not specify it. */
