@@ -730,7 +730,7 @@ def apply_update(
         session.info.setdefault("pending_asset_deletes", []).extend(orphaned_assets)
 
 
-def job_to_out(listing: JobListing) -> JobListingOut:
+def job_to_out(listing: JobListing, *, include_source_file: bool = False) -> JobListingOut:
     requirements = JobRequirements()
     for requirement in sorted(listing.requirements, key=lambda item: item.position):
         bucket = getattr(requirements, requirement.category, None)
@@ -740,6 +740,11 @@ def job_to_out(listing: JobListing) -> JobListingOut:
         id=listing.id,
         source=listing.source,  # type: ignore[arg-type]
         is_demo=listing.is_demo,
+        is_shared=listing.is_shared,
+        # Original filenames can contain the name of the person who submitted
+        # the JD. Only admin listing views need that provenance.
+        source_file=listing.source_file if include_source_file else "",
+        level=listing.level,  # type: ignore[arg-type]
         company=listing.company,
         title=listing.title,
         headcount=listing.headcount,

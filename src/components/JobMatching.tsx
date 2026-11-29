@@ -63,17 +63,123 @@ const normalize = (value: string) =>
     .replace(/[^a-z0-9\u1780-\u17ff]+/g, " ")
     .trim();
 
-const includesRequirement = (haystack: string, requirement: string) => {
-  const normalizedRequirement = normalize(requirement);
-  return Boolean(normalizedRequirement) && haystack.includes(normalizedRequirement);
+const CATEGORY_ORDER: { key: RequirementKey; label: string; weight: number }[] = [
+  { key: "experience", label: "Work experience & hard skills", weight: 60 },
+  { key: "languages", label: "Languages", weight: 20 },
+  { key: "education", label: "Education", weight: 15 },
+  { key: "skills", label: "Soft skills", weight: 5 },
+];
+
+/** Phrases that make a requirement a soft skill. Anything else in a listing's
+ * skills field is a hard skill and scores inside Work experience. Must match
+ * SOFT_SKILLS in backend/app/matching.py. */
+const SOFT_SKILLS = [
+  "communication",
+  "teamwork",
+  "team work",
+  "team player",
+  "time management",
+  "attention to detail",
+  "detail oriented",
+  "problem solving",
+  "adaptability",
+  "flexibility",
+  "reliability",
+  "responsibility",
+  "leadership",
+  "critical thinking",
+  "negotiation",
+  "interpersonal",
+  "creativity",
+  "self motivated",
+  "willingness to learn",
+  "hardworking",
+  "organisation",
+  "organization",
+];
+
+const isSoftSkill = (value: string) => {
+  const text = normalize(value);
+  return Boolean(text) && SOFT_SKILLS.some((phrase) => text.includes(phrase));
 };
 
-const CATEGORY_ORDER: { key: RequirementKey; label: string; weight: number }[] = [
-  { key: "skills", label: "Skills", weight: 40 },
-  { key: "experience", label: "Work experience", weight: 30 },
-  { key: "languages", label: "Languages", weight: 20 },
-  { key: "education", label: "Education", weight: 10 },
+/** Ordered education ladder; a CV rank satisfies a requirement at or below it. */
+const EDUCATION_LADDER: [number, string[]][] = [
+  [1, ["elementary", "primary"]],
+  [2, ["secondary", "grade 9", "lower secondary"]],
+  [3, ["high school", "highschool", "grade 12", "upper secondary"]],
+  [4, ["short course", "vocational", "certificate", "training"]],
+  [5, ["associate", "diploma"]],
+  [6, ["bachelor", "degree", "university"]],
+  [7, ["master", "mba", "postgraduate"]],
+  [8, ["phd", "doctorate", "doctoral"]],
 ];
+
+const educationRank = (text: string) =>
+  EDUCATION_LADDER.reduce(
+    (rank, [level, phrases]) =>
+      phrases.some((phrase) => text.includes(phrase)) ? Math.max(rank, level) : rank,
+    0,
+  );
+
+const yearsRequired = (requirement: string): number | null => {
+  const match = /(\d{1,2})\s*(?:\+|to|-|–)?\s*(\d{1,2})?\s*\+?\s*years?\b/i.exec(requirement);
+  return match ? Number(match[1]) : null;
+};
+
+const YEAR_IN_TEXT = /\b(?:19|20)\d{2}\b/;
+const STILL_WORKING = /\b(present|current|now|todate)\b/i;
+
+/** Total years of work recorded on the CV, summed from its own dates. */
+const experienceYears = (candidate: Candidate): number => {
+  const thisYear = new Date().getFullYear();
+  const intervals: [number, number][] = [];
+  candidate.experiences.forEach((item) => {
+    const start = YEAR_IN_TEXT.exec(item.start ?? "");
+    if (!start) return;
+    const begin = Number(start[0]);
+    let finish: number;
+    if (item.current || STILL_WORKING.test(item.end ?? "")) {
+      finish = thisYear;
+    } else {
+      const end = YEAR_IN_TEXT.exec(item.end ?? "");
+      if (!end) return;
+      finish = Number(end[0]);
+    }
+    if (finish > begin) intervals.push([begin, finish]);
+  });
+  intervals.sort(([left], [right]) => left - right);
+  if (!intervals.length) return 0;
+  let [start, end] = intervals[0];
+  let totalYears = 0;
+  intervals.slice(1).forEach(([nextStart, nextEnd]) => {
+    if (nextStart <= end) {
+      end = Math.max(end, nextEnd);
+    } else {
+      totalYears += end - start;
+      start = nextStart;
+      end = nextEnd;
+    }
+  });
+  return totalYears + end - start;
+};
+
+/** A listing with no requirements scores 0% against every CV; say so instead. */
+const hasRequirements = (job: JobListing): boolean =>
+  Object.values(job.requirements).some((values) => values.length > 0);
+
+const listingBadge = (job: JobListing): { tone: "blue" | "success" | "warning"; label: string } => {
+  if (job.isDemo) return { tone: "blue", label: "DEMO LISTING · FICTIONAL" };
+  if (job.isShared) return { tone: "success", label: "COMPANY LISTING · SHARED" };
+  return { tone: "success", label: "VOLUNTEER-ENTERED · REAL COMPANY" };
+};
+
+const levelLabel: Record<NonNullable<JobListing["level"]>, string> = {
+  entry: "Entry level",
+  mid: "Mid level",
+  senior: "Senior",
+  unclassified: "Level not reviewed",
+};
 
 function makeTemporaryCandidate(profile: TemporaryMatchProfile): Candidate {
   const blank = blankCandidate();
@@ -125,10 +231,18 @@ function makeTemporaryCandidate(profile: TemporaryMatchProfile): Candidate {
 export function calculateJobMatch(candidate: Candidate, job: JobListing): MatchResult {
   // Deliberately limited to job-relevant fields. Age, gender, photo, address,
   // contact details and other personal traits are never read here.
+  // Hard skills and training courses belong to the Work experience layer.
   const haystacks: Record<RequirementKey, string> = {
     skills: candidate.skillsEn.map(normalize).join(" "),
-    experience: candidate.experiences
-      .map((item) => [item.titleEn, item.titleKm, item.descriptionEn, item.descriptionKm].join(" "))
+    experience: [
+      ...candidate.experiences.map((item) =>
+        [item.titleEn, item.titleKm, item.descriptionEn, item.descriptionKm].join(" "),
+      ),
+      ...candidate.certificates.map((item) =>
+        [item.name, item.organization, item.description].join(" "),
+      ),
+      ...candidate.skillsEn,
+    ]
       .map(normalize)
       .join(" "),
     education: candidate.education
@@ -138,35 +252,67 @@ export function calculateJobMatch(candidate: Candidate, job: JobListing): MatchR
     languages: candidate.languages.map((item) => normalize(item.name)).join(" "),
   };
 
+  const years = experienceYears(candidate);
+  const cvEducationRank = educationRank(haystacks.education);
+
+  // A listing's skills field carries hard and soft skills together; split it so
+  // hard skills are scored where they belong, inside Work experience.
+  const softSkills = job.requirements.skills.filter(isSoftSkill);
+  const hardSkills = job.requirements.skills.filter((item) => !isSoftSkill(item));
+  const requirements: Record<RequirementKey, string[]> = {
+    experience: [...job.requirements.experience, ...hardSkills],
+    languages: job.requirements.languages,
+    education: job.requirements.education,
+    skills: softSkills,
+  };
+
+  const checkRequirement = (key: RequirementKey, requirement: string): [boolean, string] => {
+    const normalized = normalize(requirement);
+    if (!normalized) return [false, requirement];
+    if (key === "education") {
+      const rank = educationRank(normalized);
+      if (rank) return [cvEducationRank >= rank, requirement];
+    }
+    if (key === "experience") {
+      const needed = yearsRequired(requirement);
+      if (needed !== null) {
+        const found = String(Number(years.toFixed(1)));
+        return [years >= needed, `${requirement} (${found} years on CV)`];
+      }
+    }
+    return [haystacks[key].includes(normalized), requirement];
+  };
+
   const matched: string[] = [];
   const missing: string[] = [];
   let score = 0;
   let availableWeight = 0;
 
   const categoryScores: CategoryScore[] = CATEGORY_ORDER.map((category) => {
-    const requirements = job.requirements[category.key];
+    const items = requirements[category.key];
     const matchedItems: string[] = [];
     const missingItems: string[] = [];
-    requirements.forEach((requirement) => {
-      const label = `${category.label}: ${requirement}`;
-      if (includesRequirement(haystacks[category.key], requirement)) {
-        matchedItems.push(requirement);
+    items.forEach((requirement) => {
+      const [ok, shown] = checkRequirement(category.key, requirement);
+      const label = `${category.label}: ${shown}`;
+      if (ok) {
+        matchedItems.push(shown);
         matched.push(label);
       } else {
-        missingItems.push(requirement);
+        missingItems.push(shown);
         missing.push(label);
       }
     });
-    if (requirements.length) {
+    if (items.length) {
       availableWeight += category.weight;
-      score += category.weight * (matchedItems.length / requirements.length);
+      score += category.weight * (matchedItems.length / items.length);
     }
     return {
       key: category.key,
       label: category.label,
       weight: category.weight,
       matched: matchedItems.length,
-      total: requirements.length,
+      total: items.length,
       matchedItems,
       missingItems,
     };
@@ -185,6 +331,7 @@ export function JobMatching({
   candidates,
   listings,
   serverMode,
+  canManageSharedListings,
   jobsError,
   onSaveListing,
   onDeleteListing,
@@ -195,6 +342,7 @@ export function JobMatching({
   candidates: Candidate[];
   listings: JobListing[];
   serverMode: boolean;
+  canManageSharedListings: boolean;
   jobsError: string;
   onSaveListing: (listing: JobListing) => boolean | Promise<boolean>;
   onDeleteListing: (id: string) => void;
@@ -206,6 +354,7 @@ export function JobMatching({
   const [view, setView] = useState<"candidate" | "position">("candidate");
   const [candidateId, setCandidateId] = useState(candidates[0]?.id ?? "");
   const [query, setQuery] = useState("");
+  const [levelFilter, setLevelFilter] = useState("all");
   const [suggestedOnly, setSuggestedOnly] = useState(false);
   const [openJobId, setOpenJobId] = useState<string | null>(null);
   const [manageOpen, setManageOpen] = useState(false);
@@ -235,7 +384,6 @@ export function JobMatching({
     candidates.find((item) => item.id === candidateId) ??
     candidates[0];
   const suggested = candidate?.suggestedJobIds ?? [];
-  const volunteerCount = listings.filter((job) => job.source === "volunteer").length;
   const positionJob = listings.find((job) => job.id === positionJobId) ?? listings[0];
 
   // Listings can arrive after mount (server mode) or disappear when one is
@@ -307,10 +455,11 @@ export function JobMatching({
             `${result.job.title} ${result.job.company} ${result.job.location}`
               .toLowerCase()
               .includes(query.toLowerCase())) &&
-          (!suggestedOnly || suggested.includes(result.job.id)),
+          (!suggestedOnly || suggested.includes(result.job.id)) &&
+          (levelFilter === "all" || (result.job.level ?? "unclassified") === levelFilter),
       )
       .sort((a, b) => b.percentage - a.percentage);
-  }, [candidate, listings, query, suggestedOnly, suggested]);
+  }, [candidate, listings, query, levelFilter, suggestedOnly, suggested]);
 
   const openMatch = matches.find((result) => result.job.id === openJobId);
   const topMatch = matches[0]?.percentage ?? 0;
@@ -323,6 +472,7 @@ export function JobMatching({
   const ranked = useMemo(() => {
     if (!positionJob) return [];
     const needle = positionQuery.trim().toLowerCase();
+    const scored = hasRequirements(positionJob);
     return candidates
       .map((item) => ({ candidate: item, result: calculateJobMatch(item, positionJob) }))
       .filter(({ candidate: item, result }) => {
@@ -343,8 +493,8 @@ export function JobMatching({
         ) {
           return false;
         }
-        if (result.percentage < minScore) return false;
-        if (everySkill) {
+        if (scored && result.percentage < minScore) return false;
+        if (scored && everySkill) {
           const skills = result.categoryScores.find((category) => category.key === "skills");
           // An opening that lists no skills asks for none: it must not empty the
           // list, or the filters look broken and the real cause is never shown.
@@ -352,7 +502,13 @@ export function JobMatching({
         }
         return true;
       })
-      .sort((a, b) => b.result.percentage - a.result.percentage);
+      .sort((a, b) =>
+        hasRequirements(positionJob)
+          ? b.result.percentage - a.result.percentage
+          : (a.candidate.nameEn || a.candidate.nameKm).localeCompare(
+              b.candidate.nameEn || b.candidate.nameKm,
+            ),
+      );
   }, [candidates, positionJob, positionQuery, minScore, everySkill]);
 
   const reviewedCandidate = candidates.find((item) => item.id === reviewCandidateId) ?? null;
@@ -435,12 +591,12 @@ export function JobMatching({
           </h2>
           <p>
             Compare CV qualifications with job requirements before discussing options with the
-            candidate. Every listing states whether it is demo data or entered by a volunteer.
+            candidate. Listings are labelled as demo, shared company data, or volunteer-entered.
           </p>
         </div>
         <div className="matching-heading-actions">
           <Button variant="secondary" icon={<Building2 />} onClick={() => setManageOpen(true)}>
-            Company listings ({volunteerCount})
+            Manage listings ({listings.length})
           </Button>
           <Button icon={<Plus size={16} />} onClick={startNewListing}>
             Add real listing
@@ -646,9 +802,10 @@ export function JobMatching({
               <span>
                 <b>How the percentage is calculated</b>
                 <small>
-                  Skills 40% · Work experience 30% · Languages 20% · Education 10%. Only categories
-                  with listed requirements count. A missing requirement lowers that category, and
-                  every missing item is shown — nothing is hidden or inferred.
+                  Work experience &amp; hard skills 60% · Languages 20% · Education 15% · Soft
+                  skills 5%. Hard skills and training certificates count inside Work experience;
+                  only categories with listed requirements count. A missing requirement lowers that
+                  category, and every missing item is shown — nothing is hidden or inferred.
                 </small>
               </span>
             </div>
@@ -663,6 +820,17 @@ export function JobMatching({
                 placeholder="Search listings by title, company, or location..."
               />
             </div>
+            <Select
+              aria-label="Filter listings by experience level"
+              value={levelFilter}
+              onChange={(event) => setLevelFilter(event.target.value)}
+            >
+              <option value="all">All levels</option>
+              <option value="entry">Entry level</option>
+              <option value="mid">Mid level</option>
+              <option value="senior">Senior</option>
+              <option value="unclassified">Level not reviewed</option>
+            </Select>
             <label>
               <input
                 type="checkbox"
@@ -726,7 +894,8 @@ export function JobMatching({
             {!calculating &&
               matches.map((result) => {
                 const isSuggested = suggested.includes(result.job.id);
-                const isDemo = result.job.isDemo;
+                const badge = listingBadge(result.job);
+                const scored = hasRequirements(result.job);
                 return (
                   <Card className="match-card" key={result.job.id}>
                     <div className="match-card-head">
@@ -734,16 +903,18 @@ export function JobMatching({
                         className="match-score"
                         style={{ "--match": `${result.percentage}%` } as CSSProperties}
                       >
-                        <span>{result.percentage}%</span>
-                        <small>match</small>
+                        <span>{scored ? `${result.percentage}%` : "—"}</span>
+                        <small>{scored ? "match" : "not scored"}</small>
                       </div>
                       <div>
                         <div className="match-badges">
-                          {isDemo ? (
-                            <Badge tone="blue">DEMO LISTING · FICTIONAL</Badge>
-                          ) : (
-                            <Badge tone="success">VOLUNTEER-ENTERED · REAL COMPANY</Badge>
+                          <Badge tone={badge.tone}>{badge.label}</Badge>
+                          {result.job.level && result.job.level !== "unclassified" && (
+                            <Badge tone={result.job.level === "entry" ? "success" : "neutral"}>
+                              {levelLabel[result.job.level]}
+                            </Badge>
                           )}
+                          {!scored && <Badge tone="warning">NEEDS REQUIREMENTS</Badge>}
                           {isSuggested && <Badge tone="success">Suggested</Badge>}
                         </div>
                         <h3>{result.job.title}</h3>
@@ -890,9 +1061,13 @@ export function JobMatching({
 
       {manageOpen && (
         <ManageListingsDialog
-          listings={listings.filter((job) => job.source === "volunteer")}
+          listings={listings.filter(
+            (job) =>
+              job.source === "volunteer" || (canManageSharedListings && job.isShared === true),
+          )}
           editing={editingListing}
           serverMode={serverMode}
+          canManageSharedListings={canManageSharedListings}
           onStartNew={startNewListing}
           onEdit={setEditingListing}
           onCancelEdit={() => setEditingListing(null)}
@@ -975,6 +1150,7 @@ function PositionView({
   }
 
   const requiredSkills = positionJob.requirements.skills;
+  const scored = hasRequirements(positionJob);
 
   return (
     <>
@@ -990,6 +1166,7 @@ function PositionView({
                 ? ` · ${positionJob.headcount} opening${positionJob.headcount === 1 ? "" : "s"}`
                 : ""}
               {positionJob.isDemo ? " · DEMO LISTING · FICTIONAL" : ""}
+              {positionJob.isShared ? " · COMPANY LISTING" : ""}
             </p>
           </div>
           <Select
@@ -1009,6 +1186,12 @@ function PositionView({
           <b>Listed skills:</b>{" "}
           {requiredSkills.length ? requiredSkills.join(" · ") : "No skills listed on this opening."}
         </p>
+        {!scored && (
+          <p className="position-requirements" role="status">
+            This listing has no reviewed requirements yet. Candidates are shown alphabetically, not
+            ranked. Review the job requirements before using matching.
+          </p>
+        )}
       </Card>
 
       <Card className="matching-toolbar">
@@ -1027,6 +1210,7 @@ function PositionView({
               type="number"
               min={0}
               max={100}
+              disabled={!scored}
               value={minScore}
               onChange={(event) => {
                 const next = Number(event.target.value);
@@ -1038,6 +1222,7 @@ function PositionView({
           <label>
             <input
               type="checkbox"
+              disabled={!scored}
               checked={everySkill}
               onChange={(event) => onEverySkill(event.target.checked)}
             />
@@ -1079,7 +1264,7 @@ function PositionView({
             const skills = result.categoryScores.find((category) => category.key === "skills");
             return (
               <Card className="ranked-row" key={item.id}>
-                <span className="ranked-rank">{index + 1}</span>
+                <span className="ranked-rank">{scored ? index + 1 : "—"}</span>
                 <div className="ranked-who">
                   <b>{item.nameEn || item.nameKm || "Unnamed candidate"}</b>
                   <small>
@@ -1095,8 +1280,8 @@ function PositionView({
                   </div>
                 </div>
                 <div className="ranked-score">
-                  <strong>{result.percentage}%</strong>
-                  <small>match</small>
+                  <strong>{scored ? `${result.percentage}%` : "—"}</strong>
+                  <small>{scored ? "match" : "not scored"}</small>
                 </div>
                 <div className="ranked-skills">
                   {skills && skills.total > 0 ? (
@@ -1158,9 +1343,7 @@ function JobReviewDialog({
       <div className="job-review">
         <div className="job-review-header">
           <div>
-            <Badge tone={result.job.isDemo ? "blue" : "success"}>
-              {result.job.isDemo ? "DEMO LISTING · FICTIONAL COMPANY" : "VOLUNTEER-ENTERED LISTING"}
-            </Badge>
+            <Badge tone={listingBadge(result.job).tone}>{listingBadge(result.job).label}</Badge>
             <h2>{result.job.title}</h2>
             <p>
               {result.job.company}
@@ -1168,12 +1351,17 @@ function JobReviewDialog({
             </p>
           </div>
           <div className="job-review-score">
-            <strong>{result.percentage}%</strong>
-            <span>qualification match</span>
+            <strong>{hasRequirements(result.job) ? `${result.percentage}%` : "—"}</strong>
+            <span>{hasRequirements(result.job) ? "qualification match" : "not scored yet"}</span>
           </div>
         </div>
 
         <p className="job-review-summary">{result.job.summary}</p>
+        {result.job.sourceFile && (
+          <p className="job-review-summary">
+            Source document: <code>{result.job.sourceFile}</code>
+          </p>
+        )}
 
         <div className="job-review-notice">
           <ShieldCheck />
@@ -1312,6 +1500,7 @@ function ManageListingsDialog({
   listings,
   editing,
   serverMode,
+  canManageSharedListings,
   onStartNew,
   onEdit,
   onCancelEdit,
@@ -1322,6 +1511,7 @@ function ManageListingsDialog({
   listings: JobListing[];
   editing: JobListing | null;
   serverMode: boolean;
+  canManageSharedListings: boolean;
   onStartNew: () => void;
   onEdit: (listing: JobListing) => void;
   onCancelEdit: () => void;
@@ -1436,7 +1626,7 @@ function ManageListingsDialog({
 
         <div className="listing-manager">
           <div className="listing-manager-head">
-            <h3>Volunteer-entered positions ({listings.length})</h3>
+            <h3>Manageable positions ({listings.length})</h3>
             <div className="listing-manager-actions">
               <Button
                 variant="secondary"
@@ -1499,42 +1689,44 @@ function ManageListingsDialog({
                             })()}
                           </small>
                         </div>
-                        <div className="listing-row-actions">
-                          <Button
-                            variant="ghost"
-                            icon={<Pencil size={15} />}
-                            onClick={() => {
-                              setSheetImportOpen(false);
-                              onEdit(listing);
-                            }}
-                          >
-                            Edit
-                          </Button>
-                          {confirmDeleteId === listing.id ? (
-                            <>
-                              <Button
-                                variant="secondary"
-                                onClick={() => {
-                                  onDelete(listing.id);
-                                  setConfirmDeleteId("");
-                                }}
-                              >
-                                Confirm delete
-                              </Button>
-                              <Button variant="ghost" onClick={() => setConfirmDeleteId("")}>
-                                Keep
-                              </Button>
-                            </>
-                          ) : (
+                        {(!listing.isShared || canManageSharedListings) && (
+                          <div className="listing-row-actions">
                             <Button
                               variant="ghost"
-                              icon={<Trash2 size={15} />}
-                              onClick={() => setConfirmDeleteId(listing.id)}
+                              icon={<Pencil size={15} />}
+                              onClick={() => {
+                                setSheetImportOpen(false);
+                                onEdit(listing);
+                              }}
                             >
-                              Delete
+                              Edit
                             </Button>
-                          )}
-                        </div>
+                            {confirmDeleteId === listing.id ? (
+                              <>
+                                <Button
+                                  variant="secondary"
+                                  onClick={() => {
+                                    onDelete(listing.id);
+                                    setConfirmDeleteId("");
+                                  }}
+                                >
+                                  Confirm delete
+                                </Button>
+                                <Button variant="ghost" onClick={() => setConfirmDeleteId("")}>
+                                  Keep
+                                </Button>
+                              </>
+                            ) : (
+                              <Button
+                                variant="ghost"
+                                icon={<Trash2 size={15} />}
+                                onClick={() => setConfirmDeleteId(listing.id)}
+                              >
+                                Delete
+                              </Button>
+                            )}
+                          </div>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -1574,6 +1766,25 @@ function ManageListingsDialog({
                   onChange={(event) => patch({ company: event.target.value })}
                   placeholder="Real company name"
                 />
+              </Field>
+              <Field
+                label="Experience level"
+                hint="Review this classification against the source JD."
+              >
+                <Select
+                  aria-label="Experience level"
+                  value={draft.level}
+                  onChange={(event) =>
+                    patch({
+                      level: event.target.value as NonNullable<JobListing["level"]>,
+                    })
+                  }
+                >
+                  <option value="unclassified">Not reviewed</option>
+                  <option value="entry">Entry level</option>
+                  <option value="mid">Mid level</option>
+                  <option value="senior">Senior</option>
+                </Select>
               </Field>
               <Field
                 label="Openings (headcount)"
@@ -1694,6 +1905,7 @@ function ManageListingsDialog({
                     ...base,
                     title: draft.title.trim(),
                     company: draft.company.trim(),
+                    level: draft.level,
                     headcount: draft.headcount ? Number(draft.headcount) : null,
                     location: draft.location.trim(),
                     workType: draft.workType.trim(),
@@ -1998,7 +2210,10 @@ function EmployerSheetImport({
                       onChange={(event) => patchItem(item.key, { summary: event.target.value })}
                     />
                   </Field>
-                  <Field label="Required skills" hint="One per line or comma-separated.">
+                  <Field
+                    label="Required skills"
+                    hint="Soft skills score in the 5% layer; tools and technical skills count as hard skills in Work experience. One per line or comma-separated."
+                  >
                     <Textarea
                       rows={2}
                       value={item.listing.requirements.skills.join(", ")}
@@ -2013,7 +2228,10 @@ function EmployerSheetImport({
                       }
                     />
                   </Field>
-                  <Field label="Required experience" hint="One per line or comma-separated.">
+                  <Field
+                    label="Required experience or hard skills"
+                    hint="Years, roles, or technical skills. A stated number of years is checked against the CV's own dates. One per line or comma-separated."
+                  >
                     <Textarea
                       rows={2}
                       value={item.listing.requirements.experience.join(", ")}
@@ -2090,6 +2308,7 @@ function EmployerSheetImport({
 type ListingDraft = {
   title: string;
   company: string;
+  level: NonNullable<JobListing["level"]>;
   headcount: string;
   location: string;
   workType: string;
@@ -2103,6 +2322,7 @@ type ListingDraft = {
 const emptyDraft = (): ListingDraft => ({
   title: "",
   company: "",
+  level: "unclassified",
   headcount: "",
   location: "",
   workType: "",
@@ -2116,6 +2336,7 @@ const emptyDraft = (): ListingDraft => ({
 const serializeDraft = (listing: JobListing): ListingDraft => ({
   title: listing.title,
   company: listing.company,
+  level: listing.level ?? "unclassified",
   headcount: listing.headcount == null ? "" : String(listing.headcount),
   location: listing.location,
   workType: listing.workType,
