@@ -370,6 +370,30 @@ export interface ApiCV {
   suggested_job_ids: string[];
 }
 
+export interface ApiJob {
+  id: string;
+  source: "demo" | "volunteer" | "company";
+  is_demo: boolean;
+  is_shared: boolean;
+  source_file: string;
+  level: "entry" | "mid" | "senior" | "unclassified";
+  title: string;
+  company: string;
+  headcount: number | null;
+  location: string;
+  work_type: string;
+  summary: string;
+  category?: string;
+  salary?: string;
+  benefits?: string;
+  responsibilities?: string;
+  requirements: JobRequirements;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+}
+
 interface ApiTemporaryMatchProfile {
   skills: string[];
   experiences: {
@@ -387,28 +411,6 @@ interface ApiTemporaryMatchProfile {
     name: string;
     proficiency: string;
   }[];
-}
-
-export interface ApiJob {
-  id: string;
-  source: "demo" | "volunteer";
-  is_demo: boolean;
-  title: string;
-  company: string;
-  headcount: number | null;
-  location: string;
-  work_type: string;
-  summary: string;
-  category?: string;
-  salary?: string;
-  benefits?: string;
-  responsibilities?: string;
-  source_file?: string;
-  requirements: JobRequirements;
-  active: boolean;
-  created_at: string;
-  updated_at: string;
-  archived_at: string | null;
 }
 
 /* -------------------------------------------------------------- mapping */
@@ -612,6 +614,8 @@ export function jobFromApi(job: ApiJob): JobListing {
     id: job.id,
     isDemo: job.is_demo,
     source: job.source,
+    isShared: job.is_shared,
+    level: job.level,
     title: job.title,
     company: job.company,
     headcount: job.headcount ?? null,
@@ -647,6 +651,7 @@ function jobPayload(listing: JobListing, includeClientId = false) {
     benefits: listing.benefits ?? "",
     responsibilities: listing.responsibilities ?? "",
     source_file: listing.sourceFile ?? "",
+    level: listing.level ?? "unclassified",
     requirements: listing.requirements,
   };
 }

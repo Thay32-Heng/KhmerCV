@@ -1467,6 +1467,8 @@ export default function App() {
         candidates={matchingCandidates}
         listings={allListings}
         serverMode={serverMode}
+        language={settings.language}
+        canManageSharedListings={session?.user.role === "admin"}
         jobsError={jobsError}
         onSaveListing={saveVolunteerJob}
         onDeleteListing={deleteVolunteerJob}
