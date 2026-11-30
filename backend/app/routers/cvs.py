@@ -165,7 +165,19 @@ def import_cv_draft(
         Template,
         payload.template
         if payload.template
-        in {"modern", "classic", "purple", "slate", "navy", "sheet", "ribbon"}
+        in {
+            "modern",
+            "classic",
+            "purple",
+            "slate",
+            "navy",
+            "reference",
+            "sheet",
+            "ribbon",
+            "muth",
+            "mono",
+            "charcoal",
+        }
         else "modern",
     )
     cv = CV(
@@ -369,10 +381,12 @@ async def _create_imported_cv(
             "purple",
             "slate",
             "navy",
+            "reference",
             "sheet",
             "ribbon",
             "muth",
             "mono",
+            "charcoal",
         }
         else "modern",
     )

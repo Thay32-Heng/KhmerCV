@@ -14,6 +14,7 @@ import type {
   Certificate,
   JobListing,
   JobRequirements,
+  TemporaryMatchProfile,
   TemplateId,
   TranslationBinding,
 } from "./types";
@@ -382,11 +383,34 @@ export interface ApiJob {
   location: string;
   work_type: string;
   summary: string;
+  category?: string;
+  salary?: string;
+  benefits?: string;
+  responsibilities?: string;
   requirements: JobRequirements;
   active: boolean;
   created_at: string;
   updated_at: string;
   archived_at: string | null;
+}
+
+interface ApiTemporaryMatchProfile {
+  skills: string[];
+  experiences: {
+    title_km: string;
+    title_en: string;
+    description_km: string;
+    description_en: string;
+  }[];
+  education: {
+    level: string;
+    field: string;
+    description: string;
+  }[];
+  languages: {
+    name: string;
+    proficiency: string;
+  }[];
 }
 
 /* -------------------------------------------------------------- mapping */
@@ -591,7 +615,6 @@ export function jobFromApi(job: ApiJob): JobListing {
     isDemo: job.is_demo,
     source: job.source,
     isShared: job.is_shared,
-    sourceFile: job.source_file,
     level: job.level,
     title: job.title,
     company: job.company,
@@ -599,6 +622,11 @@ export function jobFromApi(job: ApiJob): JobListing {
     location: job.location,
     workType: job.work_type,
     summary: job.summary,
+    category: job.category || "",
+    salary: job.salary || "",
+    benefits: job.benefits || "",
+    responsibilities: job.responsibilities || "",
+    sourceFile: job.source_file || "",
     requirements: {
       skills: [...job.requirements.skills],
       experience: [...job.requirements.experience],
@@ -618,6 +646,11 @@ function jobPayload(listing: JobListing, includeClientId = false) {
     location: listing.location,
     work_type: listing.workType,
     summary: listing.summary,
+    category: listing.category ?? "",
+    salary: listing.salary ?? "",
+    benefits: listing.benefits ?? "",
+    responsibilities: listing.responsibilities ?? "",
+    source_file: listing.sourceFile ?? "",
     level: listing.level ?? "unclassified",
     requirements: listing.requirements,
   };
@@ -723,6 +756,52 @@ export const api = {
       }
       throw error;
     }
+  },
+
+  /** Parse a job-description PDF via page-to-JPG vision extraction (never text-layer). */
+  parseJobPdf: async (file: File) => {
+    const body = new FormData();
+    body.append("file", file, file.name);
+    return request<{
+      pages: number;
+      listing: {
+        company: string;
+        title: string;
+        location: string;
+        work_type: string;
+        salary: string;
+        benefits: string;
+        category: string;
+        responsibilities: string;
+        summary: string;
+        source_file: string;
+      };
+    }>("POST", "/api/jobs/parse-pdf", {
+      body,
+      timeoutMs: 90_000,
+    });
+  },
+
+  /** Extract qualifications for one-time matching; this never creates a CV row. */
+  matchTemporaryCv: async (file: File): Promise<TemporaryMatchProfile> => {
+    const body = new FormData();
+    body.append("file", file, file.name);
+    body.append("permission_confirmed", "true");
+    const profile = await request<ApiTemporaryMatchProfile>("POST", "/api/matching/temporary-cv", {
+      body,
+      timeoutMs: 60_000,
+    });
+    return {
+      skills: profile.skills,
+      experiences: profile.experiences.map((item) => ({
+        titleKm: item.title_km,
+        titleEn: item.title_en,
+        descriptionKm: item.description_km,
+        descriptionEn: item.description_en,
+      })),
+      education: profile.education,
+      languages: profile.languages,
+    };
   },
 
   getCv: (id: string) => request<ApiCV>("GET", `/api/cvs/${id}`),
@@ -980,6 +1059,22 @@ export const api = {
 
   listJobs: (includeArchived = false) =>
     request<ApiJob[]>("GET", `/api/jobs?include_archived=${includeArchived ? "true" : "false"}`),
+
+  suggestJobRequirements: (input: {
+    title: string;
+    company?: string;
+    workType?: string;
+    summary?: string;
+  }) =>
+    request<JobRequirements>("POST", "/api/jobs/suggest-requirements", {
+      json: {
+        title: input.title,
+        company: input.company ?? "",
+        work_type: input.workType ?? "",
+        summary: input.summary ?? "",
+      },
+      timeoutMs: 60_000,
+    }),
 
   createJob: (listing: JobListing) =>
     request<ApiJob>("POST", "/api/jobs", { json: jobPayload(listing, true) }),

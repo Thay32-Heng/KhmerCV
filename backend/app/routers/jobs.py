@@ -18,6 +18,12 @@ from ..cv_file_import import CVFileRejected, extract_cv_text, read_cv_upload
 from ..db import get_session
 from ..errors import ApiError
 from ..import_cv import extract_cv_for_matching, message_for
+from ..job_pdf_vision import (
+    VisionExtractionError,
+    extract_jd_from_images,
+    map_vision_jd_to_listing,
+    pdf_bytes_to_jpg_pages,
+)
 from ..matching import calculate_match
 from ..models import JobListing, JobSuggestion
 from ..schemas import (
@@ -213,6 +219,25 @@ async def match_temporary_cv(
     return profile
 
 
+@router.post("/jobs/parse-pdf", status_code=200)
+async def parse_job_pdf(file: UploadFile = File(...)) -> dict:
+    """Render a job-description PDF to JPGs and extract Khmer/English fields via Gemini Vision."""
+    try:
+        filename, data = await read_cv_upload(file)
+        if not filename.lower().endswith(".pdf"):
+            raise ApiError(422, "invalid_file_type", "Upload a PDF job description file.")
+        images = await run_in_threadpool(pdf_bytes_to_jpg_pages, data)
+        parsed = await run_in_threadpool(extract_jd_from_images, images)
+        mapped = map_vision_jd_to_listing(parsed, source_file=filename)
+        return {"raw": parsed, "listing": mapped, "pages": len(images)}
+    except CVFileRejected as error:
+        raise ApiError(422, "job_pdf_rejected", str(error)) from error
+    except VisionExtractionError as error:
+        raise ApiError(422, "job_pdf_vision_failed", str(error)) from error
+    finally:
+        await file.close()
+
+
 def _require_editable(listing: JobListing) -> None:
     if listing.is_demo or listing.source == "demo":
         raise ApiError(
@@ -282,6 +307,7 @@ def list_jobs(
         statement = statement.where(
             (JobListing.owner_id == principal.id)
             | (JobListing.is_demo.is_(True))
+            | (JobListing.category != "")
             | (JobListing.is_shared.is_(True))
         )
     include_source_file = principal is not None and principal.is_admin
@@ -334,6 +360,10 @@ def create_job(
         location=payload.location.strip(),
         work_type=payload.work_type.strip(),
         summary=payload.summary.strip(),
+        category=payload.category.strip(),
+        salary=payload.salary.strip(),
+        benefits=payload.benefits.strip(),
+        responsibilities=payload.responsibilities.strip(),
         active=True,
         created_at=now,
         updated_at=now,
@@ -380,7 +410,12 @@ def update_job(
     listing.location = payload.location.strip()
     listing.work_type = payload.work_type.strip()
     listing.summary = payload.summary.strip()
+    listing.category = payload.category.strip()
+    listing.salary = payload.salary.strip()
+    listing.benefits = payload.benefits.strip()
+    listing.responsibilities = payload.responsibilities.strip()
     listing.level = payload.level
+    listing.source_file = payload.source_file.strip()
     listing.updated_at = utcnow_iso()
     replace_requirements(listing, payload.requirements)
     session.commit()

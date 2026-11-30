@@ -21,6 +21,7 @@ import {
   type ReactNode,
 } from "react";
 import { api } from "../api";
+import { CharcoalCV } from "./CharcoalCV";
 import { RailCV } from "./RailCV";
 import {
   approvedEnglish,
@@ -636,7 +637,7 @@ export function CVPreview({
     }
     return groups;
   }, [certificates]);
-  const pageBase = template === "muth" ? 1 : pages.length;
+  const pageBase = template === "muth" || template === "charcoal" ? 1 : pages.length;
   const totalPages = pageBase + certificatePages.length;
 
   const renderMain = (pageBlocks: CVBlock[], pageIndex: number) => {
@@ -725,7 +726,8 @@ export function CVPreview({
       );
     });
 
-  if (template === "muth") {
+  if (template === "muth" || template === "charcoal") {
+    const CustomSheet = template === "charcoal" ? CharcoalCV : RailCV;
     return (
       <div className="cv-stage" ref={stageRef}>
         <div
@@ -737,7 +739,7 @@ export function CVPreview({
             } as CSSProperties
           }
         >
-          <RailCV
+          <CustomSheet
             candidate={candidate}
             scale={resolvedScale}
             fontScale={fontScale}

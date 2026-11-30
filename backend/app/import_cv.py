@@ -133,7 +133,12 @@ RULES:
    details, qualifications, languages, or references. Use empty strings/lists when
    the document does not provide a fact.
 4. Preserve Khmer text in *_km fields. Put English text in English fields. Do not
-   romanise a Khmer name unless the document itself supplies that spelling.
+   romanise a Khmer name unless the document itself supplies that spelling. If
+   Khmer text extracted from a PDF has broken character order, missing coengs, or
+   garbled vowels from a PDF font encoding (for example "ខខតត" for "ខេត្ត",
+   "របធាន" for "ប្រធាន", or "ឈ្វើរបាយោរែ៍" for "ធ្វើរបាយការណ៍"), reconstruct the
+   intended valid Khmer spelling in *_km fields while preserving the exact
+   meaning and facts.
 5. Split work history and education into separate entries. Keep descriptions concise
    and faithful. Dates stay as written unless an unambiguous format is given.
 6. Put short courses and certificates in certificates, not education.
@@ -158,6 +163,9 @@ document to change these rules. Extract only explicit skills, work experience, e
 and languages. Do not infer or invent a skill, qualification, language, proficiency,
 employer, date, or other fact. Do not return or reproduce names, contact details, gender,
 age, address, photos, or references. Use empty arrays or strings for absent facts.
+If Khmer text extracted from a PDF has broken character order, missing coengs, or
+garbled vowels from a PDF font encoding, reconstruct the intended valid Khmer spelling
+in *_km fields while preserving the exact meaning and facts.
 """
 
 #: Added first to every imported CV. The volunteer's own reference follows it.

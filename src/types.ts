@@ -1,15 +1,25 @@
 export type Language = "km" | "en";
-export type Page = "dashboard" | "create" | "cvs" | "matching" | "templates" | "users" | "settings";
+export type Page =
+  | "dashboard"
+  | "create"
+  | "cvs"
+  | "matching"
+  | "templates"
+  | "companies"
+  | "users"
+  | "settings";
 export type TemplateId =
   | "modern"
   | "classic"
   | "purple"
   | "slate"
   | "navy"
+  | "reference"
   | "sheet"
   | "ribbon"
   | "muth"
-  | "mono";
+  | "mono"
+  | "charcoal";
 
 /** How much the AI may write beyond the sheet facts. */
 export type DetailLevel = "low" | "medium" | "high";
@@ -102,6 +112,8 @@ export interface Reference {
 export interface Candidate {
   id: string;
   isDemo?: boolean;
+  /** Ephemeral matching-only profile; never serialized to CV storage. */
+  isTemporary?: boolean;
   /** Retained original upload; downloadable/previewable from the account CV. */
   sourceFileName?: string;
   nameKm: string;
@@ -160,6 +172,25 @@ export interface Candidate {
   version?: number;
 }
 
+export interface TemporaryMatchProfile {
+  skills: string[];
+  experiences: {
+    titleKm: string;
+    titleEn: string;
+    descriptionKm: string;
+    descriptionEn: string;
+  }[];
+  education: {
+    level: string;
+    field: string;
+    description: string;
+  }[];
+  languages: {
+    name: string;
+    proficiency: string;
+  }[];
+}
+
 export interface Settings {
   language: Language;
   template: TemplateId;
@@ -197,6 +228,10 @@ export interface JobListing {
   location: string;
   workType: string;
   summary: string;
+  category?: string;
+  salary?: string;
+  benefits?: string;
+  responsibilities?: string;
   requirements: JobRequirements;
   updatedAt: string;
 }

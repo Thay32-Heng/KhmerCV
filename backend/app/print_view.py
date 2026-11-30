@@ -334,13 +334,19 @@ def render_cv_html(
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>{name or 'CV'} — KhmerCV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Inter:wght@400;500;600;700;800&family=Kantumruy+Pro:wght@300;400;500;600;700&family=Noto+Sans+Khmer:wght@400;500;600;700&family=Siemreap&display=swap"
+  rel="stylesheet"
+/>
 <style>
   :root {{ color-scheme: light; --navy: #102b50; --ink: #172033; }}
   * {{ box-sizing: border-box; }}
   body {{
     margin: 0;
     background: #eef1f6;
-    font-family: "Noto Sans Khmer", "Khmer OS", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-family: "Noto Sans Khmer", "Kantumruy Pro", "Khmer OS Battambang", "Battambang", "Khmer OS Siemreap", "Siemreap", "Khmer OS", "Segoe UI", system-ui, -apple-system, sans-serif;
     color: var(--ink);
   }}
   .toolbar {{

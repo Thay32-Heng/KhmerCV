@@ -1,0 +1,1202 @@
+[
+  {
+    "company": "ABAD MOBIO",
+    "folder": "ABAD MOBIO",
+    "pdf": "JD_Technician_ ABAD MOBIO.pdf",
+    "job_title": "Technician",
+    "duties_count": 27,
+    "qualifications_count": 10,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "AEON (Cambodia)Co.,Ltd",
+    "folder": "AEON (Cambodia)Co.,Ltd",
+    "pdf": "JD_Check out team - Mey Peoupisey.pdf",
+    "job_title": "Cashier",
+    "duties_count": 7,
+    "qualifications_count": 9,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "AXEL ASIA Human Resources Co., Ltd",
+    "folder": "AXEL ASIA Human Resources Co., Ltd",
+    "pdf": "JD_AXEL ASIA Human Resources Co., Ltd.docx.pdf",
+    "job_title": "JD_AXEL ASIA Human Resources Co., Ltd.docx",
+    "duties_count": 6,
+    "qualifications_count": 0,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "CAM Upper Promotion Co., Ltd",
+    "folder": "CAM Upper Promotion Co., Ltd",
+    "pdf": "Job Description_CAM Upper Promotion Co., Ltd..pdf",
+    "job_title": "Job Description_CAM Upper Promotion Co., Ltd.",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "fail",
+    "error": "Gemini Vision response was not a JSON object."
+  },
+  {
+    "company": "CACPM",
+    "folder": "Cambodian Advanced Construction Project Management (CACPM) Co., Ltd",
+    "pdf": "MEP Team Job Requirement (2) - Chheang Lavinn.pdf",
+    "job_title": "MEP Site Engineer, MEP Skilled Worker, MEP Site Worker (Helper)",
+    "duties_count": 8,
+    "qualifications_count": 7,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Chery",
+    "folder": "Chery Cambodia",
+    "pdf": "Digital & Creative Supervisor -JD - Pech Sophavin.pdf",
+    "job_title": "Digital & Creative Supervisor",
+    "duties_count": 13,
+    "qualifications_count": 12,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "CHERY",
+    "folder": "Chery Cambodia",
+    "pdf": "Fleet Sales Supervisor_New_Used_Job Description - Pech Sophavin.pdf",
+    "job_title": "FLEET SALES SUPERVISOR",
+    "duties_count": 11,
+    "qualifications_count": 10,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Chery Cambodia",
+    "folder": "Chery Cambodia",
+    "pdf": "Senior & Sales Consultant_Job Description - Pech Sophavin.pdf",
+    "job_title": "Senior & Sales Consultant_Job Description - Pech Sophavin",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "fail",
+    "error": "Gemini Vision returned invalid JSON: Expecting value: line 1 column 1 (char 0)"
+  },
+  {
+    "company": "CROWNE PLAZA BY IHG Phnom Penh",
+    "folder": "Crowne Plaza Phnom Penh Hotel",
+    "pdf": "JD -   អ្នកលាងចាន - Mao Makara.pdf",
+    "job_title": "អ្នកលាងចាន",
+    "duties_count": 10,
+    "qualifications_count": 4,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "CROWNE PLAZA BY IHG Phnom Penh",
+    "folder": "Crowne Plaza Phnom Penh Hotel",
+    "pdf": "JD - Assistant Event & Catering Sales Manager - Mao Makara.pdf",
+    "job_title": "Assistant Event & Catering Sales Manager",
+    "duties_count": 10,
+    "qualifications_count": 2,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "CROWNE PLAZA BY IHG Phnom Penh",
+    "folder": "Crowne Plaza Phnom Penh Hotel",
+    "pdf": "JD - Chief Accountant - Mao Makara.pdf",
+    "job_title": "Chief Accountant",
+    "duties_count": 10,
+    "qualifications_count": 3,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "CTEP Social Enterprise",
+    "folder": "CTEP Social Enterprise",
+    "pdf": "CTEP-JD (2).pdf",
+    "job_title": "CTEP-JD (2)",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "fail",
+    "error": "Gemini Vision response was not a JSON object."
+  },
+  {
+    "company": "CULTURE AND PEOPLE PLUS CO,.LTD",
+    "folder": "CULTURE AND PEOPLE PLUS CO,.LTD",
+    "pdf": "JD_CULTURE AND PEOPLE PLUS CO,.LTD.pdf",
+    "job_title": "SHIPBUILDING WELDER – SOUTH KOREA (E-7-3 VISA)",
+    "duties_count": 1,
+    "qualifications_count": 5,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "dodojob",
+    "folder": "dodojob",
+    "pdf": "dodojob_offline_promoter_job_description_EN - Ning.pdf",
+    "job_title": "Offline Promoter",
+    "duties_count": 0,
+    "qualifications_count": 6,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "DPNV",
+    "folder": "DPNV",
+    "pdf": "Job_Descriptions_4_Positions of DPNV.pdf",
+    "job_title": "Job_Descriptions_4_Positions of DPNV",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "fail",
+    "error": "Gemini Vision response was not a JSON object."
+  },
+  {
+    "company": "Dynamic Healthcare Co., Ltd.",
+    "folder": "Dynamic Advanced Group Co.,Ltd",
+    "pdf": "JD_CHS_Sales Specialist (Consumable)_06082026 - Try Solaykim.pdf",
+    "job_title": "Sales Specialist (Consumable)",
+    "duties_count": 14,
+    "qualifications_count": 12,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Dynamic Healthcare Co., Ltd.",
+    "folder": "Dynamic Advanced Group Co.,Ltd",
+    "pdf": "JD_CHS_Sales Specialist_Lab_25082026 - Try Solaykim.pdf",
+    "job_title": "Sales Specialist (Laboratory)",
+    "duties_count": 12,
+    "qualifications_count": 12,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "DYNAMIC ADVANCED GROUP CO., LTD.",
+    "folder": "Dynamic Advanced Group Co.,Ltd",
+    "pdf": "JD_DAG_FSCO_Deliverer & COD Collecter, H_04092025 - Try Solaykim.pdf",
+    "job_title": "Deliverer & COD Collector",
+    "duties_count": 13,
+    "qualifications_count": 11,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "DYNAMIC CHEMICALS CO., LTD.",
+    "folder": "Dynamic Advanced Group Co.,Ltd",
+    "pdf": "JD_DCC_Key Account Manager (Chinese Speaker)_12082026 - Try Solaykim.pdf",
+    "job_title": "Key Account Manager (Chinese Speaker)",
+    "duties_count": 13,
+    "qualifications_count": 12,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "DYNAMIC ADVANCED GROUP CO., LTD.",
+    "folder": "Dynamic Advanced Group Co.,Ltd",
+    "pdf": "JD_FCFA_Senior Accounting Officer (AR)_12082026 - Try Solaykim.pdf",
+    "job_title": "Senior Accounting Officer",
+    "duties_count": 34,
+    "qualifications_count": 10,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "DYNAMIC ADVANCED GROUP CO., LTD.",
+    "folder": "Dynamic Advanced Group Co.,Ltd",
+    "pdf": "JD_FDCM_Senior Digital Marketing Specialist_05102026 - Try Solaykim.pdf",
+    "job_title": "Senior Digital Marketing Specialist",
+    "duties_count": 9,
+    "qualifications_count": 6,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "DYNAMIC CHEMICALS CO., LTD.",
+    "folder": "Dynamic Advanced Group Co.,Ltd",
+    "pdf": "JD_FDCM_Senior Graphic Designer_05102026 - Try Solaykim.pdf",
+    "job_title": "Senior Graphic Designer",
+    "duties_count": 8,
+    "qualifications_count": 6,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "DYNAMIC ADVANCED GROUP CO., LTD.",
+    "folder": "Dynamic Advanced Group Co.,Ltd",
+    "pdf": "JD_FPRM_Procurement Specialist (Non-Trade)_17092026 - Try Solaykim.pdf",
+    "job_title": "Procurement Specialist (Non-Trade)",
+    "duties_count": 9,
+    "qualifications_count": 10,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "DYNAMIC ADVANCED GROUP CO., LTD.",
+    "folder": "Dynamic Advanced Group Co.,Ltd",
+    "pdf": "JP_FPRM_Procurement Specialist (Trade)_17092626 - Try Solaykim.pdf",
+    "job_title": "Procurement Specialist (Trade)",
+    "duties_count": 10,
+    "qualifications_count": 11,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "GekkoGecko Coffee & Tea",
+    "folder": "GekkoGecko Coffee & Tea",
+    "pdf": "JD_Baristar_GekkoGecko Coffee & Tea.pdf",
+    "job_title": "PROFESSIONAL BARISTA",
+    "duties_count": 18,
+    "qualifications_count": 7,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "GOLD ZONE MEDIA CO., LTD.",
+    "folder": "Gold Zone media Co.,Ltd",
+    "pdf": "PPNJ-Gold Zone Media-JD - Gold Zone Media.pdf",
+    "job_title": "Business Development Executive (EN&Ch), Managing Director Assistant, Sales and marketing Executive",
+    "duties_count": 3,
+    "qualifications_count": 3,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Gubic and Partners Co., Ltd",
+    "folder": "Gubic and Partners Co., Ltd",
+    "pdf": "GUBIC_AND_PARTNERS_Job_Descriptions.pdf",
+    "job_title": "GUBIC_AND_PARTNERS_Job_Descriptions",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "fail",
+    "error": "Gemini Vision response was not a JSON object."
+  },
+  {
+    "company": "High​ Ground",
+    "folder": "High​ Ground",
+    "pdf": "Waiter - Hing Channrorttana.pdf",
+    "job_title": "Waiter / waitress",
+    "duties_count": 0,
+    "qualifications_count": 5,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "folder": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "pdf": "Digital Marketing Manager - Khiev Sreyleak.pdf",
+    "job_title": "Digital Marketing Manager",
+    "duties_count": 11,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "folder": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "pdf": "Finance Manager_JD - Khiev Sreyleak.pdf",
+    "job_title": "Finance Manager",
+    "duties_count": 10,
+    "qualifications_count": 0,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "folder": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "pdf": "General Manager_JD - Khiev Sreyleak.pdf",
+    "job_title": "General Manager",
+    "duties_count": 24,
+    "qualifications_count": 11,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "folder": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "pdf": "General Sales Manager_JD - Khiev Sreyleak.pdf",
+    "job_title": "General Sales Manager",
+    "duties_count": 26,
+    "qualifications_count": 6,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "folder": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "pdf": "Interior Sales Supervisor _JD - Khiev Sreyleak.pdf",
+    "job_title": "Interior Sales Supervisor",
+    "duties_count": 20,
+    "qualifications_count": 5,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Hunter Group",
+    "folder": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "pdf": "Operation & Project Manager_JD - Khiev Sreyleak.pdf",
+    "job_title": "Operation & Project Manager",
+    "duties_count": 10,
+    "qualifications_count": 7,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "folder": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "pdf": "Project Sales Supervisor_JD - Khiev Sreyleak.pdf",
+    "job_title": "Project Sales Supervisor",
+    "duties_count": 18,
+    "qualifications_count": 5,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "folder": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "pdf": "Sales Manager_JD - Khiev Sreyleak.pdf",
+    "job_title": "Sales Manager",
+    "duties_count": 9,
+    "qualifications_count": 6,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "folder": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "pdf": "Senior Engineer_JD - Khiev Sreyleak.pdf",
+    "job_title": "Senior Engineer",
+    "duties_count": 12,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "folder": "JHC SERVICE (CAMBODIA) CO., LTD",
+    "pdf": "Warehouse Manager (Chines Speaking)_JD - Khiev Sreyleak.pdf",
+    "job_title": "Warehouse Manager (Chines Speaking)",
+    "duties_count": 25,
+    "qualifications_count": 10,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "K-Energy Solutions",
+    "folder": "K-Energy Solutions",
+    "pdf": "JD_Electrical Engineer_K-Energy Solutions.pdf",
+    "job_title": "Electrical Engineer – Installation & Maintenance",
+    "duties_count": 4,
+    "qualifications_count": 4,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "K-Energy Solutions",
+    "folder": "K-Energy Solutions",
+    "pdf": "JD_Technical Sales _K-Energy Solutions.pdf",
+    "job_title": "Technical Sales",
+    "duties_count": 3,
+    "qualifications_count": 1,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "KB PRASAC Bank Plc.",
+    "folder": "KB PRASAC Bank",
+    "pdf": "មន្រ្តីដៃគូអាជីវកម្ម_ (Sales-Merchant Specialist) - KB PRASAC Bank Plc_ - Ratana Soeng.pdf",
+    "job_title": "មន្ត្រីដៃគูអាជីវកម្ម",
+    "duties_count": 10,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "MEGUMI VOCATIONAL EDUCATION",
+    "folder": "MEGUMI VOCATIONAL EDUCATION SCHOOL",
+    "pdf": "លក្ខខណ្ឌជ្រើសរើសបុគ្គលិក_Megumi.pdf",
+    "job_title": "លក្ខខណ្ឌជ្រើសរើសបុគ្គលិក_Megumi",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Mekarcube Construction Co., Ltd.",
+    "folder": "Mekarcube Construction",
+    "pdf": "Mekarcube_Site_Supervisor_Recruitment_Brief.pdf",
+    "job_title": "SITE SUPERVISOR",
+    "duties_count": 8,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Mekong Serenity Co., Ltd",
+    "folder": "Mekong Serenity Co., Ltd",
+    "pdf": "JD_Mekong Serenity Co., Ltd..pdf",
+    "job_title": "JD_Mekong Serenity Co., Ltd.",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "fail",
+    "error": "Gemini Vision response was not a JSON object."
+  },
+  {
+    "company": "NPHC TRADING CO., LTD",
+    "folder": "NPHC Trading Co., Ltd",
+    "pdf": "JD_Overseas_Purchasing_Specialist_Chinese_Speaking.pdf",
+    "job_title": "Overseas Purchasing Specialist (Chinese Speaking)",
+    "duties_count": 12,
+    "qualifications_count": 6,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "NPHC TRADING CO., LTD",
+    "folder": "NPHC Trading Co., Ltd",
+    "pdf": "JD_Project_Sales_Consultant_Furniture.pdf",
+    "job_title": "Project Sales Consultant (Furniture)",
+    "duties_count": 14,
+    "qualifications_count": 3,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "NPHC TRADING CO., LTD",
+    "folder": "NPHC Trading Co., Ltd",
+    "pdf": "JD_Sales_and_Marketing_Manager.pdf",
+    "job_title": "Sales & Marketing Manager",
+    "duties_count": 7,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "NPHC TRADING CO., LTD",
+    "folder": "NPHC Trading Co., Ltd",
+    "pdf": "JD_Sales_Showroom_Officer.pdf",
+    "job_title": "Sales Showroom Officer",
+    "duties_count": 5,
+    "qualifications_count": 5,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "NPHC TRADING CO., LTD",
+    "folder": "NPHC Trading Co., Ltd",
+    "pdf": "JD_Senior_Officer_Compensation_and_Benefits.pdf",
+    "job_title": "Senior Officer, Compensation & Benefits (C&B)",
+    "duties_count": 16,
+    "qualifications_count": 10,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "THE OLYMPIA MALL",
+    "folder": "OCIC Malls",
+    "pdf": "JD - Food Court Manager at TOM - Senghouy Son.pdf",
+    "job_title": "Food Court Manager",
+    "duties_count": 44,
+    "qualifications_count": 2,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "SCS Shopping Center Sorya PLC.",
+    "folder": "OCIC Malls",
+    "pdf": "JD - Leasing Executive - Senghouy Son.pdf",
+    "job_title": "Leasing Executive",
+    "duties_count": 9,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "SCS SHOPPING CENTER SORYA PLC.",
+    "folder": "OCIC Malls",
+    "pdf": "JD - Tenant Relation Executive (Tenant Leasing) - Senghouy Son.pdf",
+    "job_title": "Tenant Relation Executive",
+    "duties_count": 10,
+    "qualifications_count": 13,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Prime MF Microfinace Plc,",
+    "folder": "Prime MF Microfinace Plc,",
+    "pdf": "Admin Officer - Lao Veasna.pdf",
+    "job_title": "Administration Officer",
+    "duties_count": 12,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Prime MF Microfinace Plc,",
+    "folder": "Prime MF Microfinace Plc,",
+    "pdf": "CCO - Lao Veasna.pdf",
+    "job_title": "CCO - Lao Veasna",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "fail",
+    "error": "Gemini Vision returned invalid JSON: Expecting value: line 1 column 1 (char 0)"
+  },
+  {
+    "company": "Prime MF Microfinace Plc,",
+    "folder": "Prime MF Microfinace Plc,",
+    "pdf": "Customer Service Officer - Lao Veasna.pdf",
+    "job_title": "Customer Service Officer",
+    "duties_count": 9,
+    "qualifications_count": 11,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Prime MF Microfinace Plc,",
+    "folder": "Prime MF Microfinace Plc,",
+    "pdf": "Real Estate Officer - Lao Veasna.pdf",
+    "job_title": "Real Estate-Position",
+    "duties_count": 7,
+    "qualifications_count": 13,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Prime MF Microfinace Plc,",
+    "folder": "Prime MF Microfinace Plc,",
+    "pdf": "SCO CO - Lao Veasna.pdf",
+    "job_title": "SCO CO - Lao Veasna",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "fail",
+    "error": "Gemini Vision returned invalid JSON: Expecting value: line 1 column 1 (char 0)"
+  },
+  {
+    "company": "R&A Solutions (MVAC Specialist)",
+    "folder": "R&A Solutions (MVAC Specialist)",
+    "pdf": "JD_Air-Conditioner Installation Technician_R&A Solutions (MVAC Specialist).pdf",
+    "job_title": "Air-Conditioner Installation Technician",
+    "duties_count": 7,
+    "qualifications_count": 9,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Roadstar Kh Auto Co., Ltd",
+    "folder": "Roadstar Kh Auto Co., Ltd",
+    "pdf": "Core Responsibilities of Technician - Kim Sreang.pdf",
+    "job_title": "General service technician, EV battery specialist technician, Auto body paint technician, Vehicle body repair technician",
+    "duties_count": 4,
+    "qualifications_count": 0,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Robor HR Solution",
+    "folder": "Robor HR Solution",
+    "pdf": "Job_Descriptions_Robor HR.pdf",
+    "job_title": "Job_Descriptions_Robor HR",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "fail",
+    "error": "Gemini Vision response was not a JSON object."
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "Account & Tax Specialist_Accounting Firm.pdf",
+    "job_title": "Sr. Account & Tax Specialist",
+    "duties_count": 15,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "Accountant Supervisor_Construction.pdf",
+    "job_title": "Accountant Supervisor",
+    "duties_count": 12,
+    "qualifications_count": 6,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "Customer Service _Logistic.pdf",
+    "job_title": "Customer Service (Chinese Speaking)",
+    "duties_count": 10,
+    "qualifications_count": 6,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "Customer Service Sr.or Manager_Logistic.pdf",
+    "job_title": "Customer Service Sr.or Manager_Logistic",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "fail",
+    "error": "Gemini Vision returned invalid JSON: Expecting value: line 1 column 1 (char 0)"
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "HR & Admin Specialist _Logistic.pdf",
+    "job_title": "HR & Admin Specialist",
+    "duties_count": 14,
+    "qualifications_count": 10,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "HR&Admin_Logistic.pdf",
+    "job_title": "HR & Admin Officer",
+    "duties_count": 10,
+    "qualifications_count": 7,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "JD - Sales Manager_Construction Materail.pdf",
+    "job_title": "Sales Manager",
+    "duties_count": 9,
+    "qualifications_count": 6,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "YoungSia Purchase Cambodia",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "JD - Sales Supervisor_Construction Materail.pdf",
+    "job_title": "SALES SUPERVISOR",
+    "duties_count": 14,
+    "qualifications_count": 10,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "JD_Project_Sales_Executive_Construction Materail.pdf",
+    "job_title": "Project Sales Executive",
+    "duties_count": 10,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "JD_Project_Sales_Manager_Construction Materail.pdf",
+    "job_title": "Project Sales Manager",
+    "duties_count": 20,
+    "qualifications_count": 7,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "JD_Sales_Administrator_Construction Materail.pdf",
+    "job_title": "Sales Administrator",
+    "duties_count": 15,
+    "qualifications_count": 6,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "Maintenance Manager_MEP.pdf",
+    "job_title": "Maintenance Manager",
+    "duties_count": 15,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "Marketing Executive_Accounting Firm.pdf",
+    "job_title": "Marketing Executive",
+    "duties_count": 10,
+    "qualifications_count": 4,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "MM Engineering_Manufacturing.pdf",
+    "job_title": "MM Engineering",
+    "duties_count": 5,
+    "qualifications_count": 4,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "Operation manager_MEP.pdf",
+    "job_title": "Operation Manager",
+    "duties_count": 21,
+    "qualifications_count": 9,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "PCMC_Manufacturing.pdf",
+    "job_title": "PCMC STAFF",
+    "duties_count": 6,
+    "qualifications_count": 5,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "Production Engineering _Manufacturing.pdf",
+    "job_title": "Production Engineering",
+    "duties_count": 7,
+    "qualifications_count": 5,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "Property Consultant_Real Estate.pdf",
+    "job_title": "Property Consultant_Real Estate",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "fail",
+    "error": "Gemini Vision returned invalid JSON: Expecting value: line 1 column 1 (char 0)"
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "PURCHASE_Manufacturing.pdf",
+    "job_title": "PURCHASE",
+    "duties_count": 5,
+    "qualifications_count": 6,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "Sale and Maketing _logistic.pdf",
+    "job_title": "Sales & Marketing / Business Development",
+    "duties_count": 7,
+    "qualifications_count": 6,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Yusen Logistics",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "Sales Logistic Specailist_Logistic.pdf",
+    "job_title": "Sales Logistics Specialist",
+    "duties_count": 12,
+    "qualifications_count": 9,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "Senior Shipping_Logistic.pdf",
+    "job_title": "Senior Shipping",
+    "duties_count": 10,
+    "qualifications_count": 5,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "Service Solution Manager_Telecom.pdf",
+    "job_title": "Service Solution Manager",
+    "duties_count": 9,
+    "qualifications_count": 7,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "Site Engineer_Engineering.pdf",
+    "job_title": "Site Engineer",
+    "duties_count": 10,
+    "qualifications_count": 7,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "S&V Cambodia Jobs",
+    "folder": "S&V Cambodia Jobs",
+    "pdf": "Workshop & Warehouse Manager_MEP.pdf",
+    "job_title": "Workshop & Warehouse Manager",
+    "duties_count": 15,
+    "qualifications_count": 6,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Saihan Partner Co.,Ltd",
+    "folder": "SAISONS BROTHER HOLDING CO.,LTD",
+    "pdf": "Area Manager.pdf",
+    "job_title": "Area Manager",
+    "duties_count": 33,
+    "qualifications_count": 5,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Saihan Partner Co.,Ltd",
+    "folder": "SAISONS BROTHER HOLDING CO.,LTD",
+    "pdf": "JDRA-Assistant Store Manager.pdf",
+    "job_title": "Assistant Store Manager",
+    "duties_count": 10,
+    "qualifications_count": 10,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Saihan Partner Co.,Ltd",
+    "folder": "SAISONS BROTHER HOLDING CO.,LTD",
+    "pdf": "JDRA-Cashier.pdf",
+    "job_title": "Cashier",
+    "duties_count": 9,
+    "qualifications_count": 6,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Saisons Brother Holding Co.,Ltd",
+    "folder": "SAISONS BROTHER HOLDING CO.,LTD",
+    "pdf": "JDRA-Marketing Manager - dara post.pdf",
+    "job_title": "Marketing Manager",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Saihan Partner Co.,Ltd",
+    "folder": "SAISONS BROTHER HOLDING CO.,LTD",
+    "pdf": "JDRA-Store Manager.pdf",
+    "job_title": "Store Manager",
+    "duties_count": 10,
+    "qualifications_count": 10,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Saihan Partner Co.,Ltd",
+    "folder": "SAISONS BROTHER HOLDING CO.,LTD",
+    "pdf": "JDRA-Team Member.pdf",
+    "job_title": "Team Member(Cashier/ Barista/Refreshment)",
+    "duties_count": 10,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Seng Hout Fafa Food",
+    "folder": "SENG HOUT FAFA FOOD",
+    "pdf": "3A-Data Analysis Manager_JD.pdf",
+    "job_title": "Data Analysis Manager",
+    "duties_count": 29,
+    "qualifications_count": 20,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Seng Hout Fafa Food",
+    "folder": "SENG HOUT FAFA FOOD",
+    "pdf": "4B-Sales Audit Supervisor_JD.pdf",
+    "job_title": "Sale Audit Supervisor",
+    "duties_count": 10,
+    "qualifications_count": 6,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Seng Hout Fafa Food",
+    "folder": "SENG HOUT FAFA FOOD",
+    "pdf": "4B-Sales Supervisor_JD.pdf",
+    "job_title": "Sales Supervisor",
+    "duties_count": 8,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Seng Hout Fafa Food",
+    "folder": "SENG HOUT FAFA FOOD",
+    "pdf": "4B-Warehouse Supervisor_JD.pdf",
+    "job_title": "Warehouse Supervisor",
+    "duties_count": 11,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Seng Hout Fafa Food",
+    "folder": "SENG HOUT FAFA FOOD",
+    "pdf": "5B-អ្នកបើកបរ Forklift_JD.pdf",
+    "job_title": "អ្នកបើកបរ Forklift",
+    "duties_count": 7,
+    "qualifications_count": 7,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "SENG HOUT FAFA FOOD",
+    "folder": "SENG HOUT FAFA FOOD",
+    "pdf": "HRF_60_JOB_DESCRIPTION_Warehouse_Assistant 20_1_26.pdf",
+    "job_title": "Warehouse Assistant",
+    "duties_count": 13,
+    "qualifications_count": 5,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Fafa Food",
+    "folder": "SENG HOUT FAFA FOOD",
+    "pdf": "IT Manager.pdf",
+    "job_title": "IT Manager",
+    "duties_count": 45,
+    "qualifications_count": 17,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "SENG HOUT FAFA FOOD",
+    "folder": "SENG HOUT FAFA FOOD",
+    "pdf": "Job Description Sales.pdf",
+    "job_title": "Job Description Sales",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "fail",
+    "error": "Gemini Vision response was not a JSON object."
+  },
+  {
+    "company": "CamFood Fusion",
+    "folder": "SENG HOUT FAFA FOOD",
+    "pdf": "Procuction Manager.pdf",
+    "job_title": "អ្នកគ្រប់គ្រងការផលិត",
+    "duties_count": 10,
+    "qualifications_count": 5,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Sunny door and window",
+    "folder": "Sunny door and window",
+    "pdf": "JD_Sunny door and window.pdf",
+    "job_title": "JD_Sunny door and window",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "fail",
+    "error": "Gemini Vision response was not a JSON object."
+  },
+  {
+    "company": "The Beautiful Learning Cambodia",
+    "folder": "The Beautiful Learning Cambodia",
+    "pdf": "JD_Administrative Officer_ The Beautiful Learning Cambodia.pdf",
+    "job_title": "Administrative Officer",
+    "duties_count": 11,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Time square",
+    "folder": "Time square",
+    "pdf": "Time_Square_Job_Descriptions.pdf",
+    "job_title": "Time_Square_Job_Descriptions",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "fail",
+    "error": "Gemini Vision response was not a JSON object."
+  },
+  {
+    "company": "UNG RITHY GROUP CO., LTD.",
+    "folder": "Unknown",
+    "pdf": "JD_ផ្នែកសំណង់ និងកសិកម្ម,សំណង់រៀបការ៉ូ និងបូកជញ្ជាំង_អ៊ឹង រិទ្ធី គ្រុប ឯ.ក (UNG RITHY GROUP CO., LTD.).pdf",
+    "job_title": "JD_ផ្នែកសំណង់ និងកសិកម្ម,សំណង់រៀបការ៉ូ និងបូកជញ្ជាំង_អ៊ឹង រិទ្ធី គ្រុប ឯ.ក (UNG RITHY GROUP CO., LTD.)",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "VET Express, VET AIR BUS, VET Agriculture, CHINA BUSINESS UNIT, INTERNATIONAL PARCEL BUSINESS UNIT, VET ENERGY CO,ltd",
+    "folder": "VET Express Co.,Ltd",
+    "pdf": "202611_Job vacancy Career Fair.pdf",
+    "job_title": "សំនើជ្រើសរើសបុគ្គលិកប្រចាំខែវិច្ឆិកា ឆ្នាំ ២០២៣",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "VET Energy Co., Ltd.",
+    "folder": "VET Express Co.,Ltd",
+    "pdf": "Accountant_Job_Description_Revised.pdf",
+    "job_title": "Accountant",
+    "duties_count": 27,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "VET Energy Co., Ltd.",
+    "folder": "VET Express Co.,Ltd",
+    "pdf": "Corporate_Sales_Manager_JD_Revised.pdf",
+    "job_title": "Corporate Sales Manager",
+    "duties_count": 21,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "VET Energy Co., Ltd.",
+    "folder": "VET Express Co.,Ltd",
+    "pdf": "JD_Account_Management_Executive.pdf",
+    "job_title": "Account Management Executive",
+    "duties_count": 22,
+    "qualifications_count": 7,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "VIREAK BUNTHAM EXPRESS CO., LTD",
+    "folder": "VET Express Co.,Ltd",
+    "pdf": "JD_Data Analyst.pdf",
+    "job_title": "Data Analyst (COO Office)",
+    "duties_count": 12,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "VET Energy Co., Ltd.",
+    "folder": "VET Express Co.,Ltd",
+    "pdf": "JD_Head_of_Commercial.pdf",
+    "job_title": "Head of Commercial",
+    "duties_count": 21,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "Vireak Buntham Express Co., Ltd",
+    "folder": "VET Express Co.,Ltd",
+    "pdf": "JD_OPERATION  Executive (EXPORT).pdf",
+    "job_title": "Operation Executive (EXPORT)",
+    "duties_count": 13,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "VET AGRICULTURE IMPORT AND EXPORT CO., LTD.",
+    "folder": "VET Express Co.,Ltd",
+    "pdf": "JD_QC Officer - Khmer.pdf",
+    "job_title": "មន្ត្រីត្រួតពិនិត្យគុណភាព",
+    "duties_count": 61,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "VIREAK BUNTHAM EXPRESS CO., LTD",
+    "folder": "VET Express Co.,Ltd",
+    "pdf": "JD_Sales Executive(Logistics).pdf",
+    "job_title": "Sales Executive (Logistics)",
+    "duties_count": 8,
+    "qualifications_count": 9,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "VET AGRICULTURE IMPORT AND EXPORT CO., LTD.",
+    "folder": "VET Express Co.,Ltd",
+    "pdf": "JD_Sales Representative.pdf",
+    "job_title": "Sales Representative",
+    "duties_count": 11,
+    "qualifications_count": 6,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "VET Energy Co., Ltd.",
+    "folder": "VET Express Co.,Ltd",
+    "pdf": "Operation_Coordinator_JD_Revised.pdf",
+    "job_title": "Operation Coordinator",
+    "duties_count": 27,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "VET Energy Co., Ltd.",
+    "folder": "VET Express Co.,Ltd",
+    "pdf": "Project_Coordinator_JD_Revised.pdf",
+    "job_title": "Project Coordinator",
+    "duties_count": 27,
+    "qualifications_count": 8,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "VIREAK BUNTHAM EXPRESS CO., LTD",
+    "folder": "VET Express Co.,Ltd",
+    "pdf": "Regional Admin Manager_New Update.pdf",
+    "job_title": "ប្រធានរដ្ឋបាលប្រចាំតំបន់",
+    "duties_count": 26,
+    "qualifications_count": 0,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "VIREAK BUNTHAM EXPRESS CO., LTD",
+    "folder": "VET Express Co.,Ltd",
+    "pdf": "Regional HR Manager_New Update.pdf",
+    "job_title": "ប្រធានធនធានមនុស្សប្រចាំតំបន់",
+    "duties_count": 20,
+    "qualifications_count": 0,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "VIREAK BUNTHAM EXPRESS CO., LTD",
+    "folder": "VET Express Co.,Ltd",
+    "pdf": "មន្ត្រីទីផ្សារ ខេត្ត.pdf",
+    "job_title": "មន្ត្រីទីផ្សារ (ខេត្ត)",
+    "duties_count": 21,
+    "qualifications_count": 3,
+    "status": "ok",
+    "error": ""
+  },
+  {
+    "company": "UNG RITHY GROUP CO., LTD.",
+    "folder": "អ៊ឹង រិទ្ធី គ្រុប ឯ.ក (UNG RITHY GROUP CO., LTD.)",
+    "pdf": "JD_ផ្នែកសំណង់ និងកសិកម្ម,សំណង់រៀបការ៉ូ និងបូកជញ្ជាំង_អ៊ឹង រិទ្ធី គ្រុប ឯ.ក (UNG RITHY GROUP CO., LTD.).pdf",
+    "job_title": "JD_ផ្នែកសំណង់ និងកសិកម្ម,សំណង់រៀបការ៉ូ និងបូកជញ្ជាំង_អ៊ឹង រិទ្ធី គ្រុប ឯ.ក (UNG RITHY GROUP CO., LTD.)",
+    "duties_count": 0,
+    "qualifications_count": 0,
+    "status": "ok",
+    "error": ""
+  }
+]

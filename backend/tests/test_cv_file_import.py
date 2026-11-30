@@ -573,3 +573,17 @@ def test_name_is_recovered_from_the_file_name_only_when_the_text_has_it() -> Non
     assert code == ""
     assert person is not None
     assert person.name_en == "THUCH BUNTHIP"
+
+
+def test_pdf_extraction_repairs_khmer_cluster_spacing(monkeypatch) -> None:
+    _fake_pdf(
+        monkeypatch,
+        [_FakePage("ឈ្ ម ោះ  បុគ្គលិក\nនាយកដ្ឋ ា ន និង រកុមហ ុន")],
+    )
+
+    text = extract_cv_text("khmer.pdf", b"%PDF-test")
+
+    assert "ឈ្មោះ" in text
+    assert "នាយកដ្ឋាន" in text
+    assert "រកុមហុន" in text
+
