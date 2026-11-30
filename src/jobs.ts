@@ -1,4 +1,80 @@
 import type { JobListing, JobRequirements } from "./types";
+import datasheetJobsRaw from "./data/datasheetJobs.json";
+
+interface DatasheetJob {
+  id: string;
+  company: string;
+  title: string;
+  location: string;
+  work_type: string;
+  summary: string;
+  category?: string;
+  salary?: string;
+  benefits?: string;
+  responsibilities?: string;
+  source_file?: string;
+  requirements?: JobRequirements;
+}
+
+const DATASHEET_BY_ID = new Map<string, DatasheetJob>(
+  (datasheetJobsRaw as DatasheetJob[]).map((item) => [item.id, item]),
+);
+
+function catalogListing(item: DatasheetJob): JobListing {
+  const filename = item.source_file
+    ?.split("/")
+    .at(-1)
+    ?.replace(/\.[^.]+$/, "")
+    .replace(/[_-]+/g, " ");
+  return {
+    id: item.id,
+    isDemo: false,
+    source: "company",
+    isShared: true,
+    level: "unclassified",
+    sourceFile: item.source_file || "",
+    title: item.title.trim() || filename || "Untitled position",
+    company: item.company,
+    headcount: null,
+    location: item.location || "",
+    workType: item.work_type || "",
+    summary: item.summary || item.responsibilities || "",
+    category: item.category || "Hospitality, F&B & Services",
+    salary: item.salary || "",
+    benefits: item.benefits || "",
+    responsibilities: item.responsibilities || "",
+    requirements: item.requirements || {
+      skills: [],
+      experience: [],
+      education: [],
+      languages: [],
+    },
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+}
+
+/** Keep the bundled job catalog available for discovery and matching on every branch. */
+export function mergeDatasheetCatalog(listings: JobListing[]): JobListing[] {
+  const mapped = listings.map((job) => {
+    const meta = DATASHEET_BY_ID.get(job.id);
+    if (!meta) return job;
+    return {
+      ...job,
+      category: job.category || meta.category || "Hospitality, F&B & Services",
+      salary: job.salary || meta.salary || "",
+      benefits: job.benefits || meta.benefits || "",
+      responsibilities: job.responsibilities || meta.responsibilities || "",
+      sourceFile: job.sourceFile || meta.source_file || "",
+    };
+  });
+  const knownIds = new Set(mapped.map((job) => job.id));
+  return [
+    ...mapped,
+    ...(datasheetJobsRaw as DatasheetJob[])
+      .filter((item) => !knownIds.has(item.id))
+      .map(catalogListing),
+  ];
+}
 
 export const JOBS_STORAGE_KEY = "khmercv-jobs-v1";
 

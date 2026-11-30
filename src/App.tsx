@@ -54,7 +54,7 @@ import {
 import { LOCKED_STORAGE_MODE, LOCAL_API } from "./env";
 import { PPTX_TEMPLATES, TEMPLATES, TEMPLATE_NAMES } from "./templates";
 import { formatSavedAt, relativeDate } from "./format";
-import { demoJobs, readVolunteerJobs, writeVolunteerJobs } from "./jobs";
+import { demoJobs, mergeDatasheetCatalog, readVolunteerJobs, writeVolunteerJobs } from "./jobs";
 import type {
   Candidate,
   DetailLevel,
@@ -1058,7 +1058,8 @@ export default function App() {
     );
   };
   const allListings = useMemo(
-    () => (serverMode ? (serverListings ?? []) : [...demoJobs, ...volunteerJobs]),
+    () =>
+      mergeDatasheetCatalog(serverMode ? (serverListings ?? []) : [...demoJobs, ...volunteerJobs]),
     [serverMode, serverListings, volunteerJobs],
   );
   // The bell shows real library activity, not a decorative red dot.

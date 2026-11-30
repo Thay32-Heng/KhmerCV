@@ -25,22 +25,9 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import companyProfilesRaw from "../data/companyProfiles.json";
-import datasheetJobsRaw from "../data/datasheetJobs.json";
+import { mergeDatasheetCatalog } from "../jobs";
 import type { JobListing, Language } from "../types";
 import { Badge, Button, Card, EmptyState, Input } from "./ui";
-
-interface DatasheetJobMeta {
-  id: string;
-  category?: string;
-  salary?: string;
-  benefits?: string;
-  responsibilities?: string;
-  source_file?: string;
-}
-
-const DATASHEET_BY_ID = new Map<string, DatasheetJobMeta>(
-  (datasheetJobsRaw as DatasheetJobMeta[]).map((item) => [item.id, item]),
-);
 
 interface CompanyProfile {
   company: string;
@@ -116,6 +103,14 @@ function companyInitials(name: string): string {
   return (words[0][0] + words[1][0]).toUpperCase();
 }
 
+function normalizeCompanyKey(name: string): string {
+  return name
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
 function companyPalette(name: string) {
   let hash = 0;
   for (let i = 0; i < name.length; i += 1) {
@@ -163,7 +158,7 @@ export function CompanyAndJobs({
   const [search, setSearch] = useState("");
   const [companyCategoryFilter, setCompanyCategoryFilter] = useState("All");
   const isKm = language === "km";
-  const catLabel = (name: string) => (isKm ? CATEGORY_KM[name] ?? name : name);
+  const catLabel = (name: string) => (isKm ? (CATEGORY_KM[name] ?? name) : name);
   const khmerFont = {
     fontFamily:
       '"Kantumruy Pro", "Khmer OS Siemreap", "Siemreap", "Khmer OS Battambang", "Battambang", Inter, system-ui, sans-serif',
@@ -171,19 +166,7 @@ export function CompanyAndJobs({
 
   const catalogJobs = useMemo(() => {
     const real = listings.filter((job) => !job.isDemo);
-    const base = real.length > 0 ? real : listings;
-    return base.map((job) => {
-      const meta = DATASHEET_BY_ID.get(job.id);
-      if (!meta) return job;
-      return {
-        ...job,
-        category: job.category || meta.category || "Hospitality, F&B & Services",
-        salary: job.salary || meta.salary || "",
-        benefits: job.benefits || meta.benefits || "",
-        responsibilities: job.responsibilities || meta.responsibilities || "",
-        sourceFile: job.sourceFile || meta.source_file || "",
-      };
-    });
+    return mergeDatasheetCatalog(real.length > 0 ? real : listings);
   }, [listings]);
 
   const categories = useMemo(() => {
@@ -210,8 +193,12 @@ export function CompanyAndJobs({
       { name: string; jobs: JobListing[]; categories: Set<string>; locations: Set<string> }
     >();
     for (const job of catalogJobs) {
-      const entry = map.get(job.company) ?? {
-        name: job.company,
+      const normalizedName = normalizeCompanyKey(job.company);
+      const entry = map.get(normalizedName) ?? {
+        name: job.company
+          .replace(/[\u200B-\u200D\uFEFF]/g, "")
+          .trim()
+          .replace(/\s+/g, " "),
         jobs: [],
         categories: new Set<string>(),
         locations: new Set<string>(),
@@ -219,7 +206,7 @@ export function CompanyAndJobs({
       entry.jobs.push(job);
       if (job.category) entry.categories.add(job.category);
       if (job.location) entry.locations.add(job.location);
-      map.set(job.company, entry);
+      map.set(normalizedName, entry);
     }
     return [...map.values()].sort((a, b) => b.jobs.length - a.jobs.length);
   }, [catalogJobs]);
@@ -256,7 +243,14 @@ export function CompanyAndJobs({
   if (view.kind === "all-categories") {
     return (
       <div style={{ display: "grid", gap: "1.25rem" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "1rem" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "1rem",
+          }}
+        >
           <Button variant="ghost" onClick={() => setView({ kind: "home" })}>
             <ArrowLeft size={16} /> {isKm ? "ត្រឡប់ក្រោយ" : "Back"}
           </Button>
@@ -264,7 +258,9 @@ export function CompanyAndJobs({
         </div>
 
         <Card style={{ padding: "1.5rem" }}>
-          <h2 style={{ margin: "0 0 0.35rem" }}>{isKm ? "ប្រភេទការងារទាំងអស់" : "All Job Categories"}</h2>
+          <h2 style={{ margin: "0 0 0.35rem" }}>
+            {isKm ? "ប្រភេទការងារទាំងអស់" : "All Job Categories"}
+          </h2>
           <p style={{ margin: 0, color: "var(--muted)" }}>
             Select a category to see all companies hiring for that field.
           </p>
@@ -325,9 +321,15 @@ export function CompanyAndJobs({
                   <Icon size={24} />
                 </div>
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: "0.95rem", ...khmerFont }}>{catLabel(cat.name)}</div>
+                  <div style={{ fontWeight: 600, fontSize: "0.95rem", ...khmerFont }}>
+                    {catLabel(cat.name)}
+                  </div>
                   {isKm && CATEGORY_KM[cat.name] && (
-                    <div style={{ fontSize: "0.78rem", color: "var(--muted)", marginTop: "0.2rem" }}>{cat.name}</div>
+                    <div
+                      style={{ fontSize: "0.78rem", color: "var(--muted)", marginTop: "0.2rem" }}
+                    >
+                      {cat.name}
+                    </div>
                   )}
                 </div>
               </Card>
@@ -364,9 +366,14 @@ export function CompanyAndJobs({
         <Card style={{ padding: "1.5rem", ...khmerFont }}>
           <h2 style={{ margin: "0 0 0.35rem" }}>{catLabel(view.category)}</h2>
           <p style={{ margin: 0, color: "var(--muted)" }}>
-            {isKm
-              ? "ជ្រើសរើសក្រុមហ៊ុនខាងក្រោម ដើម្បីមើលព័ត៌មានលម្អិតអំពីការងារ និងក្រុមហ៊ុន។"
-              : <>Choose a company below to view its <strong>Jobs</strong> requirements and <strong>About</strong> details.</>}
+            {isKm ? (
+              "ជ្រើសរើសក្រុមហ៊ុនខាងក្រោម ដើម្បីមើលព័ត៌មានលម្អិតអំពីការងារ និងក្រុមហ៊ុន។"
+            ) : (
+              <>
+                Choose a company below to view its <strong>Jobs</strong> requirements and{" "}
+                <strong>About</strong> details.
+              </>
+            )}
           </p>
         </Card>
 
@@ -382,7 +389,14 @@ export function CompanyAndJobs({
                   gap: "0.75rem",
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "1rem" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "flex-start",
+                    gap: "1rem",
+                  }}
+                >
                   <div
                     style={{ flex: 1, minWidth: 0, cursor: "pointer" }}
                     onClick={() =>
@@ -410,7 +424,15 @@ export function CompanyAndJobs({
                         color: "var(--muted)",
                       }}
                     >
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "#2563EB", fontWeight: 600 }}>
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                          color: "#2563EB",
+                          fontWeight: 600,
+                        }}
+                      >
                         <Banknote size={14} /> {job.salary || "Negotiable"}
                       </span>
                       <span>1 Post</span>
@@ -435,20 +457,32 @@ export function CompanyAndJobs({
                   </div>
                 </div>
 
-                <ul style={{ margin: 0, paddingLeft: "1.2rem", color: "var(--ink-2)", fontSize: "0.9rem", display: "grid", gap: "0.25rem" }}>
+                <ul
+                  style={{
+                    margin: 0,
+                    paddingLeft: "1.2rem",
+                    color: "var(--ink-2)",
+                    fontSize: "0.9rem",
+                    display: "grid",
+                    gap: "0.25rem",
+                  }}
+                >
                   <li>
                     <strong>Benefits:</strong>{" "}
                     {(job.benefits || "Standard labour law benefits & NSSF").slice(0, 120)}
                   </li>
                   {profile?.workingConditions && (
                     <li>
-                      <strong>Working Hours:</strong>{" "}
-                      {profile.workingConditions.slice(0, 120)}
+                      <strong>Working Hours:</strong> {profile.workingConditions.slice(0, 120)}
                     </li>
                   )}
                   <li>
                     <strong>Overview:</strong>{" "}
-                    {(job.responsibilities || job.summary || `Open ${job.title} role at ${comp.name}.`).slice(0, 140)}
+                    {(
+                      job.responsibilities ||
+                      job.summary ||
+                      `Open ${job.title} role at ${comp.name}.`
+                    ).slice(0, 140)}
                   </li>
                 </ul>
 
@@ -464,7 +498,8 @@ export function CompanyAndJobs({
                   }}
                 >
                   <span style={{ fontSize: "0.84rem", color: "var(--muted)" }}>
-                    Job Function: <strong>{view.category}</strong> · {comp.matchingJobs.length} role(s) at this company
+                    Job Function: <strong>{view.category}</strong> · {comp.matchingJobs.length}{" "}
+                    role(s) at this company
                   </span>
                   <div style={{ display: "flex", gap: "0.5rem" }}>
                     <Button
@@ -514,7 +549,8 @@ export function CompanyAndJobs({
               {isKm ? "ស្វែងរកក្រុមហ៊ុនទាំងអស់" : "Discover Companies in Cambodia"}
             </h2>
             <p style={{ margin: 0, color: "var(--muted)" }}>
-              Click any company to view its open positions (Jobs tab) and company profile (About tab).
+              Click any company to view its open positions (Jobs tab) and company profile (About
+              tab).
             </p>
           </div>
           <div className="search-field">
@@ -621,15 +657,31 @@ export function CompanyAndJobs({
             <CompanyLogo name={comp.name} size={60} />
             <div style={{ flex: 1, minWidth: 220 }}>
               <h2 style={{ margin: "0 0 0.3rem" }}>{comp.name}</h2>
-              <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", color: "var(--muted)", fontSize: "0.9rem" }}>
+              <div
+                style={{
+                  display: "flex",
+                  gap: "0.75rem",
+                  flexWrap: "wrap",
+                  color: "var(--muted)",
+                  fontSize: "0.9rem",
+                }}
+              >
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  <MapPin size={14} /> {profile?.address || [...comp.locations].join(", ") || "Cambodia"}
+                  <MapPin size={14} />{" "}
+                  {profile?.address || [...comp.locations].join(", ") || "Cambodia"}
                 </span>
               </div>
             </div>
           </div>
 
-          <div style={{ display: "flex", gap: "0.5rem", borderTop: "1px solid var(--line)", paddingTop: "0.9rem" }}>
+          <div
+            style={{
+              display: "flex",
+              gap: "0.5rem",
+              borderTop: "1px solid var(--line)",
+              paddingTop: "0.9rem",
+            }}
+          >
             <Button
               variant={view.tab === "jobs" ? "primary" : "ghost"}
               onClick={() => setView({ ...view, tab: "jobs" })}
@@ -649,7 +701,14 @@ export function CompanyAndJobs({
           <Card style={{ padding: "1.5rem", display: "grid", gap: "1.25rem" }}>
             <div>
               <h3 style={{ margin: "0 0 0.5rem" }}>{isKm ? "អំពីក្រុមហ៊ុន" : "Who We Are"}</h3>
-              <p style={{ margin: 0, color: "var(--ink-2)", lineHeight: 1.65, whiteSpace: "pre-line" }}>
+              <p
+                style={{
+                  margin: 0,
+                  color: "var(--ink-2)",
+                  lineHeight: 1.65,
+                  whiteSpace: "pre-line",
+                }}
+              >
                 {profile?.introduction ||
                   `${comp.name} is an active employer in Cambodia recruiting across ${
                     [...comp.categories].join(", ") || "multiple roles"
@@ -667,20 +726,50 @@ export function CompanyAndJobs({
               }}
             >
               <div>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, marginBottom: 4 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    fontWeight: 600,
+                    marginBottom: 4,
+                  }}
+                >
                   <MapPin size={15} /> Address
                 </div>
-                <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.92rem", whiteSpace: "pre-line" }}>
+                <p
+                  style={{
+                    margin: 0,
+                    color: "var(--muted)",
+                    fontSize: "0.92rem",
+                    whiteSpace: "pre-line",
+                  }}
+                >
                   {profile?.address || [...comp.locations].join(", ") || "Cambodia"}
                 </p>
               </div>
 
               {profile?.workingConditions && (
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, marginBottom: 4 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      fontWeight: 600,
+                      marginBottom: 4,
+                    }}
+                  >
                     <Clock size={15} /> Working Conditions
                   </div>
-                  <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.92rem", whiteSpace: "pre-line" }}>
+                  <p
+                    style={{
+                      margin: 0,
+                      color: "var(--muted)",
+                      fontSize: "0.92rem",
+                      whiteSpace: "pre-line",
+                    }}
+                  >
                     {profile.workingConditions}
                   </p>
                 </div>
@@ -688,10 +777,25 @@ export function CompanyAndJobs({
 
               {profile?.contact && (
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, marginBottom: 4 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      fontWeight: 600,
+                      marginBottom: 4,
+                    }}
+                  >
                     <Phone size={15} /> Recruitment Contact
                   </div>
-                  <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.92rem", whiteSpace: "pre-line" }}>
+                  <p
+                    style={{
+                      margin: 0,
+                      color: "var(--muted)",
+                      fontSize: "0.92rem",
+                      whiteSpace: "pre-line",
+                    }}
+                  >
                     {profile.contact}
                   </p>
                 </div>
@@ -751,9 +855,24 @@ export function CompanyAndJobs({
               {/* Right: Full Job Details (Position, Duty & Responsibility, Qualification, Skills, Salary, Benefit) */}
               {activeJob && (
                 <Card style={{ padding: "1.5rem", display: "grid", gap: "1.15rem" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "1rem", flexWrap: "wrap" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                      gap: "1rem",
+                      flexWrap: "wrap",
+                    }}
+                  >
                     <div>
-                      <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", marginBottom: 6 }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: "0.45rem",
+                          flexWrap: "wrap",
+                          marginBottom: 6,
+                        }}
+                      >
                         {activeJob.category && <Badge tone="blue">{activeJob.category}</Badge>}
                         <Badge tone="neutral">{activeJob.workType || "Full-time"}</Badge>
                         <Badge tone="neutral">{activeJob.location || "Cambodia"}</Badge>
@@ -778,13 +897,29 @@ export function CompanyAndJobs({
                     }}
                   >
                     <div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 5, fontWeight: 600, fontSize: "0.88rem" }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 5,
+                          fontWeight: 600,
+                          fontSize: "0.88rem",
+                        }}
+                      >
                         <Banknote size={15} /> Salary
                       </div>
                       <div style={{ marginTop: 2 }}>{activeJob.salary || "Negotiable"}</div>
                     </div>
                     <div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 5, fontWeight: 600, fontSize: "0.88rem" }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 5,
+                          fontWeight: 600,
+                          fontSize: "0.88rem",
+                        }}
+                      >
                         <Gift size={15} /> Benefits
                       </div>
                       <div style={{ marginTop: 2, fontSize: "0.9rem", color: "var(--ink-2)" }}>
@@ -799,30 +934,52 @@ export function CompanyAndJobs({
                   </div>
 
                   {/* Duty & Responsibility */}
-                  <div lang="km" style={{ fontFamily: 'var(--font-sans)' }}>
+                  <div lang="km" style={{ fontFamily: "var(--font-sans)" }}>
                     <h4 style={{ margin: "0 0 0.4rem" }}>Duty & Responsibility</h4>
-                    <p style={{ margin: 0, whiteSpace: "pre-line", lineHeight: 1.8, color: "var(--ink-2)" }}>
-                      {activeJob.responsibilities || activeJob.summary || `Perform core ${activeJob.title} duties at ${activeJob.company}.`}
+                    <p
+                      style={{
+                        margin: 0,
+                        whiteSpace: "pre-line",
+                        lineHeight: 1.8,
+                        color: "var(--ink-2)",
+                      }}
+                    >
+                      {activeJob.responsibilities ||
+                        activeJob.summary ||
+                        `Perform core ${activeJob.title} duties at ${activeJob.company}.`}
                     </p>
                   </div>
 
                   {/* Qualification & Requirements */}
-                  <div lang="km" style={{ fontFamily: 'var(--font-sans)' }}>
+                  <div lang="km" style={{ fontFamily: "var(--font-sans)" }}>
                     <h4 style={{ margin: "0 0 0.4rem" }}>Qualification & Requirements</h4>
                     {activeJob.summary && activeJob.summary !== activeJob.responsibilities && (
-                      <p style={{ margin: "0 0 0.5rem", whiteSpace: "pre-line", lineHeight: 1.8, color: "var(--ink-2)" }}>
+                      <p
+                        style={{
+                          margin: "0 0 0.5rem",
+                          whiteSpace: "pre-line",
+                          lineHeight: 1.8,
+                          color: "var(--ink-2)",
+                        }}
+                      >
                         {activeJob.summary}
                       </p>
                     )}
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
                       {activeJob.requirements.education.map((ed) => (
-                        <Badge key={ed} tone="neutral">Education: {ed}</Badge>
+                        <Badge key={ed} tone="neutral">
+                          Education: {ed}
+                        </Badge>
                       ))}
                       {activeJob.requirements.experience.map((ex) => (
-                        <Badge key={ex} tone="neutral">Experience: {ex}</Badge>
+                        <Badge key={ex} tone="neutral">
+                          Experience: {ex}
+                        </Badge>
                       ))}
                       {activeJob.requirements.languages.map((lg) => (
-                        <Badge key={lg} tone="blue">Language: {lg}</Badge>
+                        <Badge key={lg} tone="blue">
+                          Language: {lg}
+                        </Badge>
                       ))}
                     </div>
                   </div>
@@ -832,13 +989,25 @@ export function CompanyAndJobs({
                     <h4 style={{ margin: "0 0 0.4rem" }}>Skills Needed</h4>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
                       {activeJob.requirements.skills.map((skill) => (
-                        <Badge key={skill} tone="blue">{skill}</Badge>
+                        <Badge key={skill} tone="blue">
+                          {skill}
+                        </Badge>
                       ))}
                     </div>
                   </div>
 
                   {activeJob.sourceFile && (
-                    <div style={{ fontSize: "0.82rem", color: "var(--muted)", display: "flex", alignItems: "center", gap: 6, borderTop: "1px solid var(--line)", paddingTop: "0.75rem" }}>
+                    <div
+                      style={{
+                        fontSize: "0.82rem",
+                        color: "var(--muted)",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 6,
+                        borderTop: "1px solid var(--line)",
+                        paddingTop: "0.75rem",
+                      }}
+                    >
                       <FileText size={14} /> Source Document: {activeJob.sourceFile}
                     </div>
                   )}
@@ -863,13 +1032,22 @@ export function CompanyAndJobs({
           gap: "1rem",
         }}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "1rem",
+          }}
+        >
           <div>
             <h2 style={{ margin: "0 0 0.35rem", fontSize: "1.5rem" }}>
               {isKm ? "ស្វែងរកការងារនៅកម្ពុជា" : "Discover job in Cambodia"}
             </h2>
             <p style={{ margin: 0, color: "var(--muted)" }}>
-              {companies.length} companies · {catalogJobs.length} open positions ready for Job Matching
+              {companies.length} companies · {catalogJobs.length} open positions ready for Job
+              Matching
             </p>
           </div>
           <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
@@ -915,7 +1093,13 @@ export function CompanyAndJobs({
                 }}
               >
                 <div
-                  style={{ display: "flex", alignItems: "center", gap: "0.85rem", cursor: "pointer", flex: 1 }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.85rem",
+                    cursor: "pointer",
+                    flex: 1,
+                  }}
                   onClick={() => openCompany(job.company, "home", job.category || "All", job.id)}
                 >
                   <CompanyLogo name={job.company} size={42} />
@@ -998,9 +1182,15 @@ export function CompanyAndJobs({
                   <Icon size={23} />
                 </div>
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: "0.93rem", ...khmerFont }}>{catLabel(cat.name)}</div>
+                  <div style={{ fontWeight: 600, fontSize: "0.93rem", ...khmerFont }}>
+                    {catLabel(cat.name)}
+                  </div>
                   {isKm && CATEGORY_KM[cat.name] && (
-                    <div style={{ fontSize: "0.78rem", color: "var(--muted)", marginTop: "0.2rem" }}>{cat.name}</div>
+                    <div
+                      style={{ fontSize: "0.78rem", color: "var(--muted)", marginTop: "0.2rem" }}
+                    >
+                      {cat.name}
+                    </div>
                   )}
                 </div>
               </Card>
