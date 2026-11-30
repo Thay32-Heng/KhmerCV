@@ -1,5 +1,6 @@
 import type {
   ButtonHTMLAttributes,
+  CSSProperties,
   InputHTMLAttributes,
   ReactNode,
   SelectHTMLAttributes,
@@ -41,13 +42,15 @@ export function Card({
   children,
   className = "",
   onClick,
+  style,
 }: {
   children: ReactNode;
   className?: string;
   onClick?: () => void;
+  style?: CSSProperties;
 }) {
   return (
-    <section className={`card ${className}`} onClick={onClick}>
+    <section className={`card ${className}`} onClick={onClick} style={style}>
       {children}
     </section>
   );

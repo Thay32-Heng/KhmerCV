@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CVPreview, PhotoPlaceholder } from "./components/CVPreview";
+import { CompanyAndJobs } from "./components/CompanyAndJobs";
 import { JobMatching } from "./components/JobMatching";
 import { AppLayout } from "./components/Layout";
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, Select } from "./components/ui";
@@ -262,6 +263,7 @@ function mergeGeneratedEnrichment(current: Candidate, enriched: Candidate): Cand
 
 export default function App() {
   const [page, setPage] = useState<Page>("dashboard");
+  const [matchingTargetJobId, setMatchingTargetJobId] = useState<string | null>(null);
   const [settings, setSettings] = useState<Settings>(readSettings);
   const serverMode = settings.storageMode === "server";
   const [session, setSession] = useState<Session | null>(() => {
@@ -619,9 +621,13 @@ export default function App() {
     }
   };
 
-  const enrichCandidate = async (id: string, level: DetailLevel) => {
+  const enrichCandidate = async (
+    id: string,
+    level: DetailLevel,
+    skillsMode: "description" | "list" = "description",
+  ) => {
     try {
-      const result = await api.enrichCv(id, level);
+      const result = await api.enrichCv(id, level, skillsMode);
       if (!result.available || !result.cv) {
         return { ok: false, message: result.message };
       }
@@ -1461,12 +1467,16 @@ export default function App() {
         candidates={matchingCandidates}
         listings={allListings}
         serverMode={serverMode}
+        language={settings.language}
+        canManageSharedListings={session?.user.role === "admin"}
         jobsError={jobsError}
         onSaveListing={saveVolunteerJob}
         onDeleteListing={deleteVolunteerJob}
         onDismissJobsError={() => setJobsError("")}
         onToggleSuggested={toggleSuggestedJob}
         onOpenCv={openRecord}
+        targetJobId={matchingTargetJobId}
+        onClearTargetJob={() => setMatchingTargetJobId(null)}
       />
     ) : page === "templates" ? (
       <Templates
@@ -1477,6 +1487,15 @@ export default function App() {
         }}
         candidate={demoCandidate}
         startNew={startNew}
+      />
+    ) : page === "companies" ? (
+      <CompanyAndJobs
+        listings={allListings}
+        language={settings.language}
+        onMatchJob={(job) => {
+          setMatchingTargetJobId(job.id);
+          setPage("matching");
+        }}
       />
     ) : page === "users" && session?.user.role === "admin" ? (
       <UsersPage

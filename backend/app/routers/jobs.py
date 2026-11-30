@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 import re
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -17,6 +18,12 @@ from ..cv_file_import import CVFileRejected, extract_cv_text, read_cv_upload
 from ..db import get_session
 from ..errors import ApiError
 from ..import_cv import extract_cv_for_matching, message_for
+from ..job_pdf_vision import (
+    VisionExtractionError,
+    extract_jd_from_images,
+    map_vision_jd_to_listing,
+    pdf_bytes_to_jpg_pages,
+)
 from ..matching import calculate_match
 from ..models import JobListing, JobSuggestion
 from ..schemas import (
@@ -212,6 +219,25 @@ async def match_temporary_cv(
     return profile
 
 
+@router.post("/jobs/parse-pdf", status_code=200)
+async def parse_job_pdf(file: UploadFile = File(...)) -> dict:
+    """Render a job-description PDF to JPGs and extract Khmer/English fields via Gemini Vision."""
+    try:
+        filename, data = await read_cv_upload(file)
+        if not filename.lower().endswith(".pdf"):
+            raise ApiError(422, "invalid_file_type", "Upload a PDF job description file.")
+        images = await run_in_threadpool(pdf_bytes_to_jpg_pages, data)
+        parsed = await run_in_threadpool(extract_jd_from_images, images)
+        mapped = map_vision_jd_to_listing(parsed, source_file=filename)
+        return {"raw": parsed, "listing": mapped, "pages": len(images)}
+    except CVFileRejected as error:
+        raise ApiError(422, "job_pdf_rejected", str(error)) from error
+    except VisionExtractionError as error:
+        raise ApiError(422, "job_pdf_vision_failed", str(error)) from error
+    finally:
+        await file.close()
+
+
 def _require_editable(listing: JobListing) -> None:
     if listing.is_demo or listing.source == "demo":
         raise ApiError(
@@ -219,20 +245,53 @@ def _require_editable(listing: JobListing) -> None:
             "demo_listing_readonly",
             "DEMO listings are fictional reference data and cannot be edited or archived.",
         )
+    if listing.is_shared:
+        principal = current_principal() if settings.auth_enabled else None
+        if principal is not None and not principal.is_admin:
+            raise ApiError(
+                403,
+                "company_listing_readonly",
+                "Company listings are shared by the KhmerCV team and cannot be edited here.",
+            )
 
 
 def _owned_listing(session: Session, job_id: str) -> JobListing:
-    """A volunteer listing is private to its owner; demo listings are shared."""
+    """A volunteer listing is private to its owner; demo and company listings are shared."""
     listing = session.get(JobListing, job_id)
     principal = current_principal() if settings.auth_enabled else None
     if listing is None:
         raise ApiError(404, "job_not_found", "That listing does not exist.")
     if principal is not None and not principal.is_admin:
-        if listing.is_demo:
+        if listing.is_demo or listing.is_shared:
             return listing
         if listing.owner_id != principal.id:
             raise ApiError(404, "job_not_found", "That listing does not exist.")
     return listing
+
+
+def _can_view_source_file() -> bool:
+    principal = current_principal() if settings.auth_enabled else None
+    return principal is not None and principal.is_admin
+
+
+def _idempotent_job_response(
+    existing: JobListing, response: Response, principal
+) -> JobListingOut:
+    if existing.is_demo or (
+        principal is not None
+        and not principal.is_admin
+        and existing.owner_id != principal.id
+    ):
+        raise ApiError(
+            409,
+            "job_id_conflict",
+            "That position ID is already in use. Refresh listings before retrying.",
+        )
+    response.status_code = 200
+    return job_to_out(
+        existing,
+        include_source_file=principal is not None and principal.is_admin,
+    )
 
 
 @router.get("/jobs", response_model=list[JobListingOut])
@@ -246,14 +305,23 @@ def list_jobs(
         statement = statement.where(JobListing.archived_at.is_(None))
     if principal is not None and not principal.is_admin:
         statement = statement.where(
-            (JobListing.owner_id == principal.id) | (JobListing.is_demo.is_(True))
+            (JobListing.owner_id == principal.id)
+            | (JobListing.is_demo.is_(True))
+            | (JobListing.category != "")
+            | (JobListing.is_shared.is_(True))
         )
-    return [job_to_out(listing) for listing in session.scalars(statement)]
+    include_source_file = principal is not None and principal.is_admin
+    return [
+        job_to_out(listing, include_source_file=include_source_file)
+        for listing in session.scalars(statement)
+    ]
 
 
 @router.post("/jobs", response_model=JobListingOut, status_code=201)
 def create_job(
-    payload: JobListingCreate, session: Session = Depends(get_session)
+    payload: JobListingCreate,
+    response: Response,
+    session: Session = Depends(get_session),
 ) -> JobListingOut:
     if not payload.title.strip() or not payload.company.strip():
         raise ApiError(
@@ -265,42 +333,62 @@ def create_job(
         existing = session.get(JobListing, payload.client_id)
         if existing is not None:
             principal = current_principal() if settings.auth_enabled else None
-            if existing.is_demo or (
-                principal is not None
-                and not principal.is_admin
-                and existing.owner_id != principal.id
-            ):
-                raise ApiError(
-                    409,
-                    "job_id_conflict",
-                    "That position ID is already in use. Refresh listings before retrying.",
-                )
             # A POST retry after a lost response returns the first committed row
             # rather than creating the same spreadsheet position twice.
-            return job_to_out(existing)
+            return _idempotent_job_response(existing, response, principal)
     now = utcnow_iso()
     principal = current_principal() if settings.auth_enabled else None
+    is_company = payload.source == "company"
+    if is_company and principal is not None and not principal.is_admin:
+        raise ApiError(
+            403,
+            "admin_only",
+            "Only an administrator can publish a shared company listing.",
+        )
     listing = JobListing(
         id=payload.client_id or new_id(),
-        owner_id=principal.id if principal else None,
-        source="volunteer",
+        # Company listings are shared reference data, so they carry no owner.
+        owner_id=None if is_company else (principal.id if principal else None),
+        source="company" if is_company else "volunteer",
         is_demo=False,
+        is_shared=is_company,
+        source_file=payload.source_file.strip() if is_company else "",
+        level=payload.level,
         title=payload.title.strip(),
         company=payload.company.strip(),
         headcount=payload.headcount,
         location=payload.location.strip(),
         work_type=payload.work_type.strip(),
         summary=payload.summary.strip(),
+        category=payload.category.strip(),
+        salary=payload.salary.strip(),
+        benefits=payload.benefits.strip(),
+        responsibilities=payload.responsibilities.strip(),
         active=True,
         created_at=now,
         updated_at=now,
     )
     session.add(listing)
-    session.flush()
+    try:
+        session.flush()
+    except IntegrityError:
+        # Concurrent retries can both miss the initial lookup. After the
+        # losing insert rolls back, return the row committed by the winner.
+        session.rollback()
+        existing = (
+            session.get(JobListing, payload.client_id) if payload.client_id else None
+        )
+        if existing is None:
+            raise
+        principal = current_principal() if settings.auth_enabled else None
+        return _idempotent_job_response(existing, response, principal)
     replace_requirements(listing, payload.requirements)
     session.commit()
     session.refresh(listing)
-    return job_to_out(listing)
+    return job_to_out(
+        listing,
+        include_source_file=principal is not None and principal.is_admin,
+    )
 
 
 @router.put("/jobs/{job_id}", response_model=JobListingOut)
@@ -322,11 +410,17 @@ def update_job(
     listing.location = payload.location.strip()
     listing.work_type = payload.work_type.strip()
     listing.summary = payload.summary.strip()
+    listing.category = payload.category.strip()
+    listing.salary = payload.salary.strip()
+    listing.benefits = payload.benefits.strip()
+    listing.responsibilities = payload.responsibilities.strip()
+    listing.level = payload.level
+    listing.source_file = payload.source_file.strip()
     listing.updated_at = utcnow_iso()
     replace_requirements(listing, payload.requirements)
     session.commit()
     session.refresh(listing)
-    return job_to_out(listing)
+    return job_to_out(listing, include_source_file=_can_view_source_file())
 
 
 @router.post("/jobs/{job_id}/archive", response_model=JobListingOut)
@@ -340,7 +434,7 @@ def archive_job(job_id: str, session: Session = Depends(get_session)) -> JobList
         listing.updated_at = now
         session.commit()
         session.refresh(listing)
-    return job_to_out(listing)
+    return job_to_out(listing, include_source_file=_can_view_source_file())
 
 
 @router.post("/jobs/{job_id}/restore", response_model=JobListingOut)
@@ -353,7 +447,7 @@ def restore_job(job_id: str, session: Session = Depends(get_session)) -> JobList
         listing.updated_at = utcnow_iso()
         session.commit()
         session.refresh(listing)
-    return job_to_out(listing)
+    return job_to_out(listing, include_source_file=_can_view_source_file())
 
 
 @router.get("/cvs/{cv_id}/matches", response_model=list[MatchResult])
@@ -365,12 +459,23 @@ def matches_for_cv(
     statement = select(JobListing).where(JobListing.archived_at.is_(None))
     if principal is not None and not principal.is_admin:
         statement = statement.where(
-            (JobListing.owner_id == principal.id) | (JobListing.is_demo.is_(True))
+            (JobListing.owner_id == principal.id)
+            | (JobListing.is_demo.is_(True))
+            | (JobListing.is_shared.is_(True))
         )
     listings = session.scalars(statement.order_by(JobListing.created_at)).all()
     out = cv_out(cv)
     return sorted(
-        (calculate_match(out, job_to_out(listing)) for listing in listings),
+        (
+            calculate_match(
+                out,
+                job_to_out(
+                    listing,
+                    include_source_file=principal is not None and principal.is_admin,
+                ),
+            )
+            for listing in listings
+        ),
         key=lambda result: result.percentage,
         reverse=True,
     )

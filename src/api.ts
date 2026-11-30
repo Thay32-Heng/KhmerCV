@@ -370,6 +370,30 @@ export interface ApiCV {
   suggested_job_ids: string[];
 }
 
+export interface ApiJob {
+  id: string;
+  source: "demo" | "volunteer" | "company";
+  is_demo: boolean;
+  is_shared: boolean;
+  source_file: string;
+  level: "entry" | "mid" | "senior" | "unclassified";
+  title: string;
+  company: string;
+  headcount: number | null;
+  location: string;
+  work_type: string;
+  summary: string;
+  category?: string;
+  salary?: string;
+  benefits?: string;
+  responsibilities?: string;
+  requirements: JobRequirements;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+}
+
 interface ApiTemporaryMatchProfile {
   skills: string[];
   experiences: {
@@ -387,23 +411,6 @@ interface ApiTemporaryMatchProfile {
     name: string;
     proficiency: string;
   }[];
-}
-
-export interface ApiJob {
-  id: string;
-  source: "demo" | "volunteer";
-  is_demo: boolean;
-  title: string;
-  company: string;
-  headcount: number | null;
-  location: string;
-  work_type: string;
-  summary: string;
-  requirements: JobRequirements;
-  active: boolean;
-  created_at: string;
-  updated_at: string;
-  archived_at: string | null;
 }
 
 /* -------------------------------------------------------------- mapping */
@@ -607,12 +614,19 @@ export function jobFromApi(job: ApiJob): JobListing {
     id: job.id,
     isDemo: job.is_demo,
     source: job.source,
+    isShared: job.is_shared,
+    level: job.level,
     title: job.title,
     company: job.company,
     headcount: job.headcount ?? null,
     location: job.location,
     workType: job.work_type,
     summary: job.summary,
+    category: job.category || "",
+    salary: job.salary || "",
+    benefits: job.benefits || "",
+    responsibilities: job.responsibilities || "",
+    sourceFile: job.source_file || "",
     requirements: {
       skills: [...job.requirements.skills],
       experience: [...job.requirements.experience],
@@ -632,6 +646,12 @@ function jobPayload(listing: JobListing, includeClientId = false) {
     location: listing.location,
     work_type: listing.workType,
     summary: listing.summary,
+    category: listing.category ?? "",
+    salary: listing.salary ?? "",
+    benefits: listing.benefits ?? "",
+    responsibilities: listing.responsibilities ?? "",
+    source_file: listing.sourceFile ?? "",
+    level: listing.level ?? "unclassified",
     requirements: listing.requirements,
   };
 }
@@ -736,6 +756,30 @@ export const api = {
       }
       throw error;
     }
+  },
+
+  /** Parse a job-description PDF via page-to-JPG vision extraction (never text-layer). */
+  parseJobPdf: async (file: File) => {
+    const body = new FormData();
+    body.append("file", file, file.name);
+    return request<{
+      pages: number;
+      listing: {
+        company: string;
+        title: string;
+        location: string;
+        work_type: string;
+        salary: string;
+        benefits: string;
+        category: string;
+        responsibilities: string;
+        summary: string;
+        source_file: string;
+      };
+    }>("POST", "/api/jobs/parse-pdf", {
+      body,
+      timeoutMs: 90_000,
+    });
   },
 
   /** Extract qualifications for one-time matching; this never creates a CV row. */
@@ -951,11 +995,15 @@ export const api = {
     ),
 
   /** Write About me (and the skills note) from the CV's own facts. */
-  enrichCv: (cvId: string, level: "low" | "medium" | "high" = "medium") =>
+  enrichCv: (
+    cvId: string,
+    level: "low" | "medium" | "high" = "medium",
+    skillsMode: "description" | "list" = "description",
+  ) =>
     request<{ available: boolean; message: string; cv: ApiCV | null }>(
       "POST",
       `/api/cvs/${cvId}/enrich`,
-      { json: { level }, timeoutMs: 60_000 },
+      { json: { level, skills_mode: skillsMode }, timeoutMs: 60_000 },
     ),
 
   /** Configuration only, unless `probe` asks for one tiny live call (cached 2 min). */

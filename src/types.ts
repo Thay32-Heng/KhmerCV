@@ -1,15 +1,25 @@
 export type Language = "km" | "en";
-export type Page = "dashboard" | "create" | "cvs" | "matching" | "templates" | "users" | "settings";
+export type Page =
+  | "dashboard"
+  | "create"
+  | "cvs"
+  | "matching"
+  | "templates"
+  | "companies"
+  | "users"
+  | "settings";
 export type TemplateId =
   | "modern"
   | "classic"
   | "purple"
   | "slate"
   | "navy"
+  | "reference"
   | "sheet"
   | "ribbon"
   | "muth"
-  | "mono";
+  | "mono"
+  | "charcoal";
 
 /** How much the AI may write beyond the sheet facts. */
 export type DetailLevel = "low" | "medium" | "high";
@@ -102,7 +112,7 @@ export interface Reference {
 export interface Candidate {
   id: string;
   isDemo?: boolean;
-  /** Ephemeral matching-only profile; never serialised to CV storage. */
+  /** Ephemeral matching-only profile; never serialized to CV storage. */
   isTemporary?: boolean;
   /** Retained original upload; downloadable/previewable from the account CV. */
   sourceFileName?: string;
@@ -205,7 +215,12 @@ export interface JobRequirements {
 export interface JobListing {
   id: string;
   isDemo: boolean;
-  source: "demo" | "volunteer";
+  source: "demo" | "volunteer" | "company";
+  level?: "entry" | "mid" | "senior" | "unclassified";
+  /** Company listings are shared reference data; volunteers can read but not edit. */
+  isShared?: boolean;
+  /** Source document an imported company listing came from. */
+  sourceFile?: string;
   title: string;
   company: string;
   /** Number of openings for this role; null means the form did not specify it. */
@@ -213,6 +228,10 @@ export interface JobListing {
   location: string;
   workType: string;
   summary: string;
+  category?: string;
+  salary?: string;
+  benefits?: string;
+  responsibilities?: string;
   requirements: JobRequirements;
   updatedAt: string;
 }

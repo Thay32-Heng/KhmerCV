@@ -1,0 +1,1054 @@
+import {
+  ArrowLeft,
+  ArrowRight,
+  Banknote,
+  BriefcaseBusiness,
+  Building2,
+  Car,
+  ChevronRight,
+  Clock,
+  Code2,
+  FileText,
+  Gift,
+  Headphones,
+  Info,
+  Landmark,
+  MapPin,
+  Megaphone,
+  Package,
+  Phone,
+  Search,
+  Sparkles,
+  TrendingUp,
+  Users,
+  Wrench,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import companyProfilesRaw from "../data/companyProfiles.json";
+import datasheetJobsRaw from "../data/datasheetJobs.json";
+import type { JobListing, Language } from "../types";
+import { Badge, Button, Card, EmptyState, Input } from "./ui";
+
+interface DatasheetJobMeta {
+  id: string;
+  category?: string;
+  salary?: string;
+  benefits?: string;
+  responsibilities?: string;
+  source_file?: string;
+}
+
+const DATASHEET_BY_ID = new Map<string, DatasheetJobMeta>(
+  (datasheetJobsRaw as DatasheetJobMeta[]).map((item) => [item.id, item]),
+);
+
+interface CompanyProfile {
+  company: string;
+  sheetName: string;
+  introduction: string;
+  address: string;
+  contact: string;
+  workingConditions: string;
+}
+
+const COMPANY_PROFILES = companyProfilesRaw as Record<string, CompanyProfile>;
+
+type ViewState =
+  | { kind: "home" }
+  | { kind: "all-categories" }
+  | { kind: "category-companies"; category: string }
+  | { kind: "all-companies" }
+  | {
+      kind: "company-detail";
+      company: string;
+      tab: "jobs" | "about";
+      initialCategory?: string;
+      selectedJobId?: string;
+      returnTo: "home" | "all-companies" | { kind: "category-companies"; category: string };
+    };
+
+const FEATURED_CATEGORIES = [
+  "Sales, Business & Customer Service",
+  "IT, CSE & Finance",
+  "Logistics, Warehouse & Driver",
+  "Marketing, Media & Design",
+  "HR & Administration",
+  "Engineering, Construction & Technical",
+  "Hospitality, F&B & Services",
+];
+
+const CATEGORY_KM: Record<string, string> = {
+  "Sales, Business & Customer Service": "ផ្នែកលក់ ធុរកិច្ច និងសេវាអតិថិជន",
+  "IT, CSE & Finance": "ផ្នែកព័ត៌មានវិទ្យា និងហិរញ្ញវត្ថុ",
+  "Logistics, Warehouse & Driver": "ផ្នែកដឹកជញ្ជូន ឃ្លាំង និងអ្នកបើកបរ",
+  "Marketing, Media & Design": "ផ្នែកទីផ្សារ ប្រព័ន្ធផ្សព្វផ្សាយ និងរចនា",
+  "HR & Administration": "ផ្នែកធនធានមនុស្ស និងរដ្ឋបាល",
+  "Engineering, Construction & Technical": "ផ្នែកវិស្វកម្ម សំណង់ និងបច្ចេកទេស",
+  "Hospitality, F&B & Services": "ផ្នែកបដិសណ្ឋារកិច្ច ម្ហូបអាហារ និងសេវាកម្ម",
+};
+
+const CATEGORY_ICONS: Record<string, typeof BriefcaseBusiness> = {
+  "Sales, Business & Customer Service": TrendingUp,
+  "IT, CSE & Finance": Code2,
+  "Logistics, Warehouse & Driver": Package,
+  "Marketing, Media & Design": Megaphone,
+  "HR & Administration": Users,
+  "Engineering, Construction & Technical": Wrench,
+  "Hospitality, F&B & Services": Sparkles,
+};
+
+const LOGO_PALETTES = [
+  { bg: "#EFF6FF", fg: "#1D4ED8", border: "#BFDBFE" },
+  { bg: "#ECFDF5", fg: "#047857", border: "#A7F3D0" },
+  { bg: "#FFF7ED", fg: "#C2410C", border: "#FED7AA" },
+  { bg: "#F5F3FF", fg: "#6D28D9", border: "#DDD6FE" },
+  { bg: "#FEF2F2", fg: "#B91C1C", border: "#FECACA" },
+  { bg: "#ECFEFF", fg: "#0E7490", border: "#A5F3FC" },
+];
+
+function companyInitials(name: string): string {
+  const words = name
+    .replace(/\(.*?\)/g, "")
+    .split(/[\s.,&/-]+/)
+    .filter((w) => w.length > 0 && !/^(co|ltd|plc|inc|group)$/i.test(w));
+  if (words.length === 0) return name.slice(0, 2).toUpperCase() || "CO";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+}
+
+function companyPalette(name: string) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i += 1) {
+    hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  }
+  return LOGO_PALETTES[hash % LOGO_PALETTES.length];
+}
+
+function CompanyLogo({ name, size = 48 }: { name: string; size?: number }) {
+  const palette = companyPalette(name);
+  return (
+    <div
+      style={{
+        width: size,
+        height: size,
+        borderRadius: 12,
+        backgroundColor: palette.bg,
+        color: palette.fg,
+        border: `1px solid ${palette.border}`,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        fontWeight: 700,
+        fontSize: Math.round(size * 0.36),
+        flexShrink: 0,
+        letterSpacing: "0.02em",
+      }}
+      aria-hidden="true"
+    >
+      {companyInitials(name)}
+    </div>
+  );
+}
+
+export function CompanyAndJobs({
+  listings,
+  language,
+  onMatchJob,
+}: {
+  listings: JobListing[];
+  language: Language;
+  onMatchJob: (job: JobListing) => void;
+}) {
+  const [view, setView] = useState<ViewState>({ kind: "home" });
+  const [search, setSearch] = useState("");
+  const [companyCategoryFilter, setCompanyCategoryFilter] = useState("All");
+  const isKm = language === "km";
+  const catLabel = (name: string) => (isKm ? CATEGORY_KM[name] ?? name : name);
+  const khmerFont = {
+    fontFamily:
+      '"Kantumruy Pro", "Khmer OS Siemreap", "Siemreap", "Khmer OS Battambang", "Battambang", Inter, system-ui, sans-serif',
+  };
+
+  const catalogJobs = useMemo(() => {
+    const real = listings.filter((job) => !job.isDemo);
+    const base = real.length > 0 ? real : listings;
+    return base.map((job) => {
+      const meta = DATASHEET_BY_ID.get(job.id);
+      if (!meta) return job;
+      return {
+        ...job,
+        category: job.category || meta.category || "Hospitality, F&B & Services",
+        salary: job.salary || meta.salary || "",
+        benefits: job.benefits || meta.benefits || "",
+        responsibilities: job.responsibilities || meta.responsibilities || "",
+        sourceFile: job.sourceFile || meta.source_file || "",
+      };
+    });
+  }, [listings]);
+
+  const categories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const job of catalogJobs) {
+      const cat = job.category?.trim() || "Other";
+      counts.set(cat, (counts.get(cat) ?? 0) + 1);
+    }
+    const ordered = FEATURED_CATEGORIES.filter((c) => counts.has(c)).map((name) => ({
+      name,
+      count: counts.get(name) ?? 0,
+    }));
+    for (const [name, count] of [...counts.entries()].sort((a, b) => b[1] - a[1])) {
+      if (!FEATURED_CATEGORIES.includes(name)) {
+        ordered.push({ name, count });
+      }
+    }
+    return ordered;
+  }, [catalogJobs]);
+
+  const companies = useMemo(() => {
+    const map = new Map<
+      string,
+      { name: string; jobs: JobListing[]; categories: Set<string>; locations: Set<string> }
+    >();
+    for (const job of catalogJobs) {
+      const entry = map.get(job.company) ?? {
+        name: job.company,
+        jobs: [],
+        categories: new Set<string>(),
+        locations: new Set<string>(),
+      };
+      entry.jobs.push(job);
+      if (job.category) entry.categories.add(job.category);
+      if (job.location) entry.locations.add(job.location);
+      map.set(job.company, entry);
+    }
+    return [...map.values()].sort((a, b) => b.jobs.length - a.jobs.length);
+  }, [catalogJobs]);
+
+  const filteredSearchJobs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [];
+    return catalogJobs.filter(
+      (job) =>
+        job.title.toLowerCase().includes(q) ||
+        job.company.toLowerCase().includes(q) ||
+        (job.category ?? "").toLowerCase().includes(q) ||
+        job.location.toLowerCase().includes(q),
+    );
+  }, [catalogJobs, search]);
+
+  const openCompany = (
+    companyName: string,
+    returnTo: "home" | "all-companies" | { kind: "category-companies"; category: string },
+    initialCategory = "All",
+    selectedJobId?: string,
+  ) => {
+    setCompanyCategoryFilter(initialCategory);
+    setView({
+      kind: "company-detail",
+      company: companyName,
+      tab: "jobs",
+      initialCategory,
+      selectedJobId,
+      returnTo,
+    });
+  };
+
+  if (view.kind === "all-categories") {
+    return (
+      <div style={{ display: "grid", gap: "1.25rem" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "1rem" }}>
+          <Button variant="ghost" onClick={() => setView({ kind: "home" })}>
+            <ArrowLeft size={16} /> {isKm ? "ត្រឡប់ក្រោយ" : "Back"}
+          </Button>
+          <Badge tone="blue">{categories.length} Categories</Badge>
+        </div>
+
+        <Card style={{ padding: "1.5rem" }}>
+          <h2 style={{ margin: "0 0 0.35rem" }}>{isKm ? "ប្រភេទការងារទាំងអស់" : "All Job Categories"}</h2>
+          <p style={{ margin: 0, color: "var(--muted)" }}>
+            Select a category to see all companies hiring for that field.
+          </p>
+        </Card>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+            gap: "1rem",
+          }}
+        >
+          {categories.map((cat) => {
+            const Icon = CATEGORY_ICONS[cat.name] ?? BriefcaseBusiness;
+            return (
+              <Card
+                key={cat.name}
+                style={{
+                  padding: "1.25rem 1rem",
+                  cursor: "pointer",
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  textAlign: "center",
+                  gap: "0.75rem",
+                  position: "relative",
+                }}
+                onClick={() => setView({ kind: "category-companies", category: cat.name })}
+              >
+                <span
+                  style={{
+                    position: "absolute",
+                    top: 10,
+                    right: 10,
+                    fontSize: "0.78rem",
+                    fontWeight: 600,
+                    padding: "2px 8px",
+                    borderRadius: 6,
+                    background: "#EFF6FF",
+                    color: "#2563EB",
+                  }}
+                >
+                  {cat.count}
+                </span>
+                <div
+                  style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: 12,
+                    background: "#EFF6FF",
+                    color: "#2563EB",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginTop: 6,
+                  }}
+                >
+                  <Icon size={24} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: "0.95rem", ...khmerFont }}>{catLabel(cat.name)}</div>
+                  {isKm && CATEGORY_KM[cat.name] && (
+                    <div style={{ fontSize: "0.78rem", color: "var(--muted)", marginTop: "0.2rem" }}>{cat.name}</div>
+                  )}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // Category -> List of Companies offering positions in this category
+  if (view.kind === "category-companies") {
+    const matchingCompanies = companies
+      .map((comp) => ({
+        ...comp,
+        matchingJobs: comp.jobs.filter((j) => (j.category?.trim() || "Other") === view.category),
+      }))
+      .filter((comp) => comp.matchingJobs.length > 0)
+      .sort((a, b) => b.matchingJobs.length - a.matchingJobs.length);
+
+    const totalPositions = matchingCompanies.reduce((acc, c) => acc + c.matchingJobs.length, 0);
+
+    return (
+      <div style={{ display: "grid", gap: "1.25rem" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <Button variant="ghost" onClick={() => setView({ kind: "home" })}>
+            <ArrowLeft size={16} /> {isKm ? "ត្រឡប់ក្រោយ" : "Back"}
+          </Button>
+          <Badge tone="blue">
+            {matchingCompanies.length} companies · {totalPositions} positions
+          </Badge>
+        </div>
+
+        <Card style={{ padding: "1.5rem", ...khmerFont }}>
+          <h2 style={{ margin: "0 0 0.35rem" }}>{catLabel(view.category)}</h2>
+          <p style={{ margin: 0, color: "var(--muted)" }}>
+            {isKm
+              ? "ជ្រើសរើសក្រុមហ៊ុនខាងក្រោម ដើម្បីមើលព័ត៌មានលម្អិតអំពីការងារ និងក្រុមហ៊ុន។"
+              : <>Choose a company below to view its <strong>Jobs</strong> requirements and <strong>About</strong> details.</>}
+          </p>
+        </Card>
+
+        <div style={{ display: "grid", gap: "0.95rem" }}>
+          {matchingCompanies.map((comp) => {
+            const profile = COMPANY_PROFILES[comp.name];
+            return comp.matchingJobs.map((job) => (
+              <Card
+                key={job.id}
+                style={{
+                  padding: "1.25rem",
+                  display: "grid",
+                  gap: "0.75rem",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "1rem" }}>
+                  <div
+                    style={{ flex: 1, minWidth: 0, cursor: "pointer" }}
+                    onClick={() =>
+                      openCompany(
+                        comp.name,
+                        { kind: "category-companies", category: view.category },
+                        view.category,
+                        job.id,
+                      )
+                    }
+                  >
+                    <div style={{ fontWeight: 700, fontSize: "1.12rem", color: "var(--ink)" }}>
+                      {job.title}
+                    </div>
+                    <div style={{ fontWeight: 500, color: "var(--ink-2)", marginTop: 2 }}>
+                      {comp.name}
+                    </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "0.9rem",
+                        marginTop: "0.5rem",
+                        fontSize: "0.88rem",
+                        color: "var(--muted)",
+                      }}
+                    >
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "#2563EB", fontWeight: 600 }}>
+                        <Banknote size={14} /> {job.salary || "Negotiable"}
+                      </span>
+                      <span>1 Post</span>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                        <MapPin size={14} /> {job.location || profile?.address || "Phnom Penh"}
+                      </span>
+                      <span>{job.workType || "Full-time"}</span>
+                    </div>
+                  </div>
+                  <div
+                    style={{ cursor: "pointer" }}
+                    onClick={() =>
+                      openCompany(
+                        comp.name,
+                        { kind: "category-companies", category: view.category },
+                        view.category,
+                        job.id,
+                      )
+                    }
+                  >
+                    <CompanyLogo name={comp.name} size={60} />
+                  </div>
+                </div>
+
+                <ul style={{ margin: 0, paddingLeft: "1.2rem", color: "var(--ink-2)", fontSize: "0.9rem", display: "grid", gap: "0.25rem" }}>
+                  <li>
+                    <strong>Benefits:</strong>{" "}
+                    {(job.benefits || "Standard labour law benefits & NSSF").slice(0, 120)}
+                  </li>
+                  {profile?.workingConditions && (
+                    <li>
+                      <strong>Working Hours:</strong>{" "}
+                      {profile.workingConditions.slice(0, 120)}
+                    </li>
+                  )}
+                  <li>
+                    <strong>Overview:</strong>{" "}
+                    {(job.responsibilities || job.summary || `Open ${job.title} role at ${comp.name}.`).slice(0, 140)}
+                  </li>
+                </ul>
+
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "0.75rem",
+                    flexWrap: "wrap",
+                    paddingTop: "0.65rem",
+                    borderTop: "1px solid var(--line)",
+                  }}
+                >
+                  <span style={{ fontSize: "0.84rem", color: "var(--muted)" }}>
+                    Job Function: <strong>{view.category}</strong> · {comp.matchingJobs.length} role(s) at this company
+                  </span>
+                  <div style={{ display: "flex", gap: "0.5rem" }}>
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        openCompany(
+                          comp.name,
+                          { kind: "category-companies", category: view.category },
+                          view.category,
+                          job.id,
+                        )
+                      }
+                    >
+                      Company & Jobs
+                    </Button>
+                    <Button variant="primary" onClick={() => onMatchJob(job)}>
+                      <Sparkles size={15} /> Job Matching
+                    </Button>
+                  </div>
+                </div>
+              </Card>
+            ));
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  if (view.kind === "all-companies") {
+    const q = search.trim().toLowerCase();
+    const visibleCompanies = q
+      ? companies.filter((c) => c.name.toLowerCase().includes(q))
+      : companies;
+
+    return (
+      <div style={{ display: "grid", gap: "1.25rem" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <Button variant="ghost" onClick={() => setView({ kind: "home" })}>
+            <ArrowLeft size={16} /> {isKm ? "ត្រឡប់ក្រោយ" : "Back"}
+          </Button>
+          <Badge tone="blue">{companies.length} Companies</Badge>
+        </div>
+
+        <Card style={{ padding: "1.5rem", display: "grid", gap: "0.9rem" }}>
+          <div>
+            <h2 style={{ margin: "0 0 0.3rem" }}>
+              {isKm ? "ស្វែងរកក្រុមហ៊ុនទាំងអស់" : "Discover Companies in Cambodia"}
+            </h2>
+            <p style={{ margin: 0, color: "var(--muted)" }}>
+              Click any company to view its open positions (Jobs tab) and company profile (About tab).
+            </p>
+          </div>
+          <div className="search-field">
+            <Search />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search company name..."
+            />
+          </div>
+        </Card>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fill, minmax(290px, 1fr))",
+            gap: "1rem",
+          }}
+        >
+          {visibleCompanies.map((comp) => (
+            <Card
+              key={comp.name}
+              style={{
+                padding: "1.1rem",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "0.85rem",
+              }}
+              onClick={() => openCompany(comp.name, "all-companies", "All", comp.jobs[0]?.id)}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "0.85rem", minWidth: 0 }}>
+                <CompanyLogo name={comp.name} size={48} />
+                <div style={{ minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontWeight: 600,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                    title={comp.name}
+                  >
+                    {comp.name}
+                  </div>
+                  <small style={{ color: "var(--muted)" }}>Total job: {comp.jobs.length}</small>
+                </div>
+              </div>
+              <ChevronRight size={18} color="var(--muted)" />
+            </Card>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // Company Detail Page with Jobs Tab & About Tab
+  if (view.kind === "company-detail") {
+    const comp = companies.find((c) => c.name === view.company);
+    if (!comp) {
+      return (
+        <EmptyState
+          icon={<Building2 />}
+          title="Company not found"
+          text="No listings found for this company."
+          action={
+            <Button onClick={() => setView({ kind: "home" })}>
+              <ArrowLeft size={16} /> Back
+            </Button>
+          }
+        />
+      );
+    }
+
+    const profile = COMPANY_PROFILES[comp.name];
+    const compCategories = ["All", ...comp.categories];
+    const visibleJobs =
+      companyCategoryFilter === "All"
+        ? comp.jobs
+        : comp.jobs.filter((j) => (j.category || "Other") === companyCategoryFilter);
+
+    const activeJob =
+      visibleJobs.find((j) => j.id === view.selectedJobId) ?? visibleJobs[0] ?? comp.jobs[0];
+
+    const goBack = () => {
+      if (view.returnTo === "home") setView({ kind: "home" });
+      else if (view.returnTo === "all-companies") setView({ kind: "all-companies" });
+      else setView(view.returnTo);
+    };
+
+    return (
+      <div style={{ display: "grid", gap: "1.25rem" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <Button variant="ghost" onClick={goBack}>
+            <ArrowLeft size={16} /> {isKm ? "ត្រឡប់ក្រោយ" : "Back"}
+          </Button>
+          <Badge tone="blue">{comp.jobs.length} open positions</Badge>
+        </div>
+
+        {/* Company Header + Jobs / About Tabs */}
+        <Card style={{ padding: "1.5rem", display: "grid", gap: "1.1rem" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
+            <CompanyLogo name={comp.name} size={60} />
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <h2 style={{ margin: "0 0 0.3rem" }}>{comp.name}</h2>
+              <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", color: "var(--muted)", fontSize: "0.9rem" }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <MapPin size={14} /> {profile?.address || [...comp.locations].join(", ") || "Cambodia"}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: "0.5rem", borderTop: "1px solid var(--line)", paddingTop: "0.9rem" }}>
+            <Button
+              variant={view.tab === "jobs" ? "primary" : "ghost"}
+              onClick={() => setView({ ...view, tab: "jobs" })}
+            >
+              <BriefcaseBusiness size={16} /> {isKm ? "ការងារ" : `Jobs (${comp.jobs.length})`}
+            </Button>
+            <Button
+              variant={view.tab === "about" ? "primary" : "ghost"}
+              onClick={() => setView({ ...view, tab: "about" })}
+            >
+              <Info size={16} /> {isKm ? "អំពីក្រុមហ៊ុន" : "About"}
+            </Button>
+          </div>
+        </Card>
+
+        {view.tab === "about" ? (
+          <Card style={{ padding: "1.5rem", display: "grid", gap: "1.25rem" }}>
+            <div>
+              <h3 style={{ margin: "0 0 0.5rem" }}>{isKm ? "អំពីក្រុមហ៊ុន" : "Who We Are"}</h3>
+              <p style={{ margin: 0, color: "var(--ink-2)", lineHeight: 1.65, whiteSpace: "pre-line" }}>
+                {profile?.introduction ||
+                  `${comp.name} is an active employer in Cambodia recruiting across ${
+                    [...comp.categories].join(", ") || "multiple roles"
+                  }.`}
+              </p>
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+                gap: "1rem",
+                paddingTop: "0.75rem",
+                borderTop: "1px solid var(--line)",
+              }}
+            >
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, marginBottom: 4 }}>
+                  <MapPin size={15} /> Address
+                </div>
+                <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.92rem", whiteSpace: "pre-line" }}>
+                  {profile?.address || [...comp.locations].join(", ") || "Cambodia"}
+                </p>
+              </div>
+
+              {profile?.workingConditions && (
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, marginBottom: 4 }}>
+                    <Clock size={15} /> Working Conditions
+                  </div>
+                  <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.92rem", whiteSpace: "pre-line" }}>
+                    {profile.workingConditions}
+                  </p>
+                </div>
+              )}
+
+              {profile?.contact && (
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, marginBottom: 4 }}>
+                    <Phone size={15} /> Recruitment Contact
+                  </div>
+                  <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.92rem", whiteSpace: "pre-line" }}>
+                    {profile.contact}
+                  </p>
+                </div>
+              )}
+            </div>
+          </Card>
+        ) : (
+          <div style={{ display: "grid", gap: "1.1rem" }}>
+            {/* Category Filter Pills inside Company Jobs Tab */}
+            {compCategories.length > 2 && (
+              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                {compCategories.map((cat) => (
+                  <Button
+                    key={cat}
+                    variant={companyCategoryFilter === cat ? "primary" : "ghost"}
+                    onClick={() => setCompanyCategoryFilter(cat)}
+                  >
+                    {cat}
+                  </Button>
+                ))}
+              </div>
+            )}
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "minmax(260px, 1fr) minmax(0, 2fr)",
+                gap: "1.15rem",
+                alignItems: "start",
+              }}
+            >
+              {/* Left: Position selector list */}
+              <div style={{ display: "grid", gap: "0.65rem" }}>
+                {visibleJobs.map((job) => {
+                  const selected = activeJob?.id === job.id;
+                  return (
+                    <Card
+                      key={job.id}
+                      style={{
+                        padding: "0.95rem 1.05rem",
+                        cursor: "pointer",
+                        border: selected ? "2px solid var(--brand, #2563EB)" : undefined,
+                        background: selected ? "#EFF6FF" : undefined,
+                      }}
+                      onClick={() => setView({ ...view, selectedJobId: job.id })}
+                    >
+                      <div style={{ fontWeight: 600, marginBottom: 4 }}>{job.title}</div>
+                      <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+                        {job.category && <Badge tone="blue">{job.category}</Badge>}
+                        <Badge tone="neutral">{job.workType || "Full-time"}</Badge>
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+
+              {/* Right: Full Job Details (Position, Duty & Responsibility, Qualification, Skills, Salary, Benefit) */}
+              {activeJob && (
+                <Card style={{ padding: "1.5rem", display: "grid", gap: "1.15rem" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "1rem", flexWrap: "wrap" }}>
+                    <div>
+                      <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", marginBottom: 6 }}>
+                        {activeJob.category && <Badge tone="blue">{activeJob.category}</Badge>}
+                        <Badge tone="neutral">{activeJob.workType || "Full-time"}</Badge>
+                        <Badge tone="neutral">{activeJob.location || "Cambodia"}</Badge>
+                      </div>
+                      <h3 style={{ margin: 0, fontSize: "1.25rem" }}>{activeJob.title}</h3>
+                    </div>
+                    <Button variant="primary" onClick={() => onMatchJob(activeJob)}>
+                      <Sparkles size={16} /> {isKm ? "ផ្គូផ្គងការងារ" : "Job Matching"}
+                    </Button>
+                  </div>
+
+                  {/* Salary & Benefit highlight strip */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+                      gap: "0.85rem",
+                      padding: "0.9rem",
+                      borderRadius: 10,
+                      background: "#F8FAFC",
+                      border: "1px solid var(--line)",
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 5, fontWeight: 600, fontSize: "0.88rem" }}>
+                        <Banknote size={15} /> Salary
+                      </div>
+                      <div style={{ marginTop: 2 }}>{activeJob.salary || "Negotiable"}</div>
+                    </div>
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 5, fontWeight: 600, fontSize: "0.88rem" }}>
+                        <Gift size={15} /> Benefits
+                      </div>
+                      <div style={{ marginTop: 2, fontSize: "0.9rem", color: "var(--ink-2)" }}>
+                        {activeJob.benefits || "Standard labour law benefits & NSSF"}
+                      </div>
+                      {profile?.workingConditions && (
+                        <div style={{ marginTop: 6, fontSize: "0.84rem", color: "var(--muted)" }}>
+                          <strong>Working Hours:</strong> {profile.workingConditions}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Duty & Responsibility */}
+                  <div lang="km" style={{ fontFamily: 'var(--font-sans)' }}>
+                    <h4 style={{ margin: "0 0 0.4rem" }}>Duty & Responsibility</h4>
+                    <p style={{ margin: 0, whiteSpace: "pre-line", lineHeight: 1.8, color: "var(--ink-2)" }}>
+                      {activeJob.responsibilities || activeJob.summary || `Perform core ${activeJob.title} duties at ${activeJob.company}.`}
+                    </p>
+                  </div>
+
+                  {/* Qualification & Requirements */}
+                  <div lang="km" style={{ fontFamily: 'var(--font-sans)' }}>
+                    <h4 style={{ margin: "0 0 0.4rem" }}>Qualification & Requirements</h4>
+                    {activeJob.summary && activeJob.summary !== activeJob.responsibilities && (
+                      <p style={{ margin: "0 0 0.5rem", whiteSpace: "pre-line", lineHeight: 1.8, color: "var(--ink-2)" }}>
+                        {activeJob.summary}
+                      </p>
+                    )}
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+                      {activeJob.requirements.education.map((ed) => (
+                        <Badge key={ed} tone="neutral">Education: {ed}</Badge>
+                      ))}
+                      {activeJob.requirements.experience.map((ex) => (
+                        <Badge key={ex} tone="neutral">Experience: {ex}</Badge>
+                      ))}
+                      {activeJob.requirements.languages.map((lg) => (
+                        <Badge key={lg} tone="blue">Language: {lg}</Badge>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Skills */}
+                  <div>
+                    <h4 style={{ margin: "0 0 0.4rem" }}>Skills Needed</h4>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+                      {activeJob.requirements.skills.map((skill) => (
+                        <Badge key={skill} tone="blue">{skill}</Badge>
+                      ))}
+                    </div>
+                  </div>
+
+                  {activeJob.sourceFile && (
+                    <div style={{ fontSize: "0.82rem", color: "var(--muted)", display: "flex", alignItems: "center", gap: 6, borderTop: "1px solid var(--line)", paddingTop: "0.75rem" }}>
+                      <FileText size={14} /> Source Document: {activeJob.sourceFile}
+                    </div>
+                  )}
+                </Card>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Default Home View (Banner + 3-column Job by category grid + Company job available)
+  return (
+    <div style={{ display: "grid", gap: "1.5rem", ...khmerFont }}>
+      <Card
+        style={{
+          padding: "1.75rem",
+          background: "linear-gradient(135deg, #EFF6FF 0%, #FFFFFF 100%)",
+          border: "1px solid #BFDBFE",
+          display: "grid",
+          gap: "1rem",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
+          <div>
+            <h2 style={{ margin: "0 0 0.35rem", fontSize: "1.5rem" }}>
+              {isKm ? "ស្វែងរកការងារនៅកម្ពុជា" : "Discover job in Cambodia"}
+            </h2>
+            <p style={{ margin: 0, color: "var(--muted)" }}>
+              {companies.length} companies · {catalogJobs.length} open positions ready for Job Matching
+            </p>
+          </div>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+            <Button variant="ghost" onClick={() => setView({ kind: "all-categories" })}>
+              {isKm ? "ការងារតាមប្រភេទ" : "Job by category"}
+            </Button>
+            <Button variant="primary" onClick={() => setView({ kind: "all-companies" })}>
+              <Building2 size={16} /> {isKm ? "ការងារតាមក្រុមហ៊ុន" : "Job by company"}
+            </Button>
+          </div>
+        </div>
+
+        <div className="search-field">
+          <Search />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search job title, company, or category..."
+          />
+        </div>
+      </Card>
+
+      {search.trim() !== "" && (
+        <div style={{ display: "grid", gap: "0.75rem" }}>
+          <h3 style={{ margin: 0 }}>Search Results ({filteredSearchJobs.length})</h3>
+          {filteredSearchJobs.length === 0 ? (
+            <EmptyState
+              icon={<Search />}
+              title="No matching jobs"
+              text="Try a different job title, company, or category."
+            />
+          ) : (
+            filteredSearchJobs.slice(0, 20).map((job) => (
+              <Card
+                key={job.id}
+                style={{
+                  padding: "1rem",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "1rem",
+                  flexWrap: "wrap",
+                }}
+              >
+                <div
+                  style={{ display: "flex", alignItems: "center", gap: "0.85rem", cursor: "pointer", flex: 1 }}
+                  onClick={() => openCompany(job.company, "home", job.category || "All", job.id)}
+                >
+                  <CompanyLogo name={job.company} size={42} />
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{job.title}</div>
+                    <small style={{ color: "var(--muted)" }}>
+                      {job.company} · {job.category} · {job.location}
+                    </small>
+                  </div>
+                </div>
+                <Button variant="primary" onClick={() => onMatchJob(job)}>
+                  <Sparkles size={15} /> Job Matching
+                </Button>
+              </Card>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* Section 1: Job by category (3-column grid) */}
+      <div style={{ display: "grid", gap: "0.9rem" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <h3 style={{ margin: 0, ...khmerFont }}>{isKm ? "ការងារតាមប្រភេទ" : "Job by category"}</h3>
+          <Button variant="ghost" onClick={() => setView({ kind: "all-categories" })}>
+            {isKm ? "បង្ហាញបន្ថែម" : "Show more"} <ArrowRight size={15} />
+          </Button>
+        </div>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+            gap: "0.9rem",
+          }}
+        >
+          {categories.map((cat) => {
+            const Icon = CATEGORY_ICONS[cat.name] ?? BriefcaseBusiness;
+            return (
+              <Card
+                key={cat.name}
+                style={{
+                  padding: "1.2rem 1rem",
+                  cursor: "pointer",
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  textAlign: "center",
+                  gap: "0.7rem",
+                  position: "relative",
+                }}
+                onClick={() => setView({ kind: "category-companies", category: cat.name })}
+              >
+                <span
+                  style={{
+                    position: "absolute",
+                    top: 10,
+                    right: 10,
+                    fontSize: "0.78rem",
+                    fontWeight: 600,
+                    padding: "2px 8px",
+                    borderRadius: 6,
+                    background: "#EFF6FF",
+                    color: "#2563EB",
+                  }}
+                >
+                  {cat.count}
+                </span>
+                <div
+                  style={{
+                    width: 46,
+                    height: 46,
+                    borderRadius: 12,
+                    background: "#EFF6FF",
+                    color: "#2563EB",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginTop: 6,
+                  }}
+                >
+                  <Icon size={23} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: "0.93rem", ...khmerFont }}>{catLabel(cat.name)}</div>
+                  {isKm && CATEGORY_KM[cat.name] && (
+                    <div style={{ fontSize: "0.78rem", color: "var(--muted)", marginTop: "0.2rem" }}>{cat.name}</div>
+                  )}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Section 2: Company job available */}
+      <div style={{ display: "grid", gap: "0.9rem", ...khmerFont }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <h3 style={{ margin: 0 }}>{isKm ? "ក្រុមហ៊ុនដែលមានការងារ" : "Company job available"}</h3>
+          <Button variant="ghost" onClick={() => setView({ kind: "all-companies" })}>
+            {isKm ? "បង្ហាញបន្ថែម" : "Show more"} <ArrowRight size={15} />
+          </Button>
+        </div>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
+            gap: "0.85rem",
+          }}
+        >
+          {companies.map((comp) => (
+            <Card
+              key={comp.name}
+              style={{
+                padding: "1.05rem 1.25rem",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "1rem",
+              }}
+              onClick={() => openCompany(comp.name, "home", "All", comp.jobs[0]?.id)}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "1rem", minWidth: 0 }}>
+                <CompanyLogo name={comp.name} size={48} />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: "1.02rem" }}>{comp.name}</div>
+                  <small style={{ color: "var(--muted)" }}>Total job: {comp.jobs.length}</small>
+                </div>
+              </div>
+              <ChevronRight size={18} color="var(--muted)" />
+            </Card>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -8,7 +8,17 @@ from pydantic import BaseModel, Field, field_validator
 
 Status = Literal["Draft", "Completed"]
 Template = Literal[
-    "modern", "classic", "purple", "slate", "navy", "sheet", "ribbon", "muth", "mono"
+    "modern",
+    "classic",
+    "purple",
+    "slate",
+    "navy",
+    "reference",
+    "sheet",
+    "ribbon",
+    "muth",
+    "mono",
+    "charcoal",
 ]
 ResultType = Literal["manual", "prototype", "ai", "unavailable"]
 DetailLevel = Literal["low", "medium", "high"]
@@ -216,6 +226,9 @@ class JobRequirements(BaseModel):
     languages: list[str] = Field(default_factory=list)
 
 
+JobLevel = Literal["entry", "mid", "senior", "unclassified"]
+
+
 class SuggestJobRequirementsIn(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     company: str = Field(default="", max_length=200)
@@ -237,6 +250,12 @@ class JobListingIn(BaseModel):
     location: str = ""
     work_type: str = ""
     summary: str = ""
+    category: str = ""
+    salary: str = ""
+    benefits: str = ""
+    responsibilities: str = ""
+    source_file: str = ""
+    level: JobLevel = "unclassified"
     requirements: JobRequirements = Field(default_factory=JobRequirements)
 
 
@@ -244,12 +263,18 @@ class JobListingCreate(JobListingIn):
     """Create payload may carry a stable client ID so network retries are safe."""
 
     client_id: str | None = Field(default=None, min_length=1, max_length=40)
+    # Only an administrator may create a shared company listing; volunteers
+    # keep the default and can never publish one.
+    source: Literal["volunteer", "company"] = "volunteer"
+    source_file: str = Field(default="", max_length=400)
 
 
 class JobListingOut(JobListingIn):
     id: str
-    source: Literal["demo", "volunteer"] = "volunteer"
+    source: Literal["demo", "volunteer", "company"] = "volunteer"
     is_demo: bool = False
+    is_shared: bool = False
+    source_file: str = ""
     active: bool = True
     created_at: str
     updated_at: str

@@ -72,6 +72,20 @@ export const TEMPLATES: TemplateMeta[] = [
       "Monochrome serif page with a wide portrait rail, a hairline divider and quiet ruled headings.",
     tag: "Monochrome",
   },
+  {
+    id: "reference",
+    name: "Reference CV",
+    description:
+      "Blue portrait rail, uppercase name, compact contact details and clean two-column resume sections.",
+    tag: "Photo rail",
+  },
+  {
+    id: "charcoal",
+    name: "Charcoal Navy",
+    description:
+      "Dark slate-navy sidebar with circular photo, work & education on the left, and 2-column references on the right.",
+    tag: "New",
+  },
 ];
 
 export const TEMPLATE_NAMES = Object.fromEntries(
@@ -83,12 +97,14 @@ export const ASIDE_PHOTO_TEMPLATES: ReadonlySet<TemplateId> = new Set<TemplateId
   "modern",
   "navy",
   "mono",
+  "reference",
 ]);
 
 /** Templates that draw a circular photo badge. */
 export const CIRCULAR_PHOTO_TEMPLATES: ReadonlySet<TemplateId> = new Set<TemplateId>([
   "navy",
   "mono",
+  "reference",
 ]);
 
 /** Templates that print a "Position applied for:" label above the role.

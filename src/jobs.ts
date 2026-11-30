@@ -106,6 +106,7 @@ function parseListing(value: unknown): JobListing | null {
     id: record.id,
     isDemo: false,
     source: "volunteer",
+    level: "unclassified",
     title: record.title,
     company: record.company,
     headcount:
@@ -164,6 +165,7 @@ export function emptyListing(): JobListing {
     id: "",
     isDemo: false,
     source: "volunteer",
+    level: "unclassified",
     title: "",
     company: "",
     headcount: null,

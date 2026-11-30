@@ -1,7 +1,9 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Inter:wght@400;500;600;700;800&family=Kantumruy+Pro:wght@300;400;500;600;700&family=Noto+Sans+Khmer:wght@400;500;600;700&family=Siemreap&display=swap");
 @import "tailwindcss";
 
 :root {
+  --font-sans: "Noto Sans Khmer", "Battambang", "Kantumruy Pro", "Siemreap", "Khmer UI", "Leelawadee UI", "Khmer OS Battambang", "Khmer OS Siemreap", "Khmer OS", Inter, system-ui, -apple-system, sans-serif;
+  --font-serif: Georgia, "Times New Roman", "Noto Sans Khmer", "Battambang", "Kantumruy Pro", "Siemreap", "Khmer UI", "Leelawadee UI", "Khmer OS Battambang", "Khmer OS Siemreap", "Khmer OS", serif;
   --navy: #102b50;
   --navy-dark: #081d38;
   --blue: #2563eb;
@@ -34,8 +36,14 @@
     min-height: 100vh;
     color: var(--text);
     background: var(--bg);
-    font-family: Inter, "Noto Sans Khmer", system-ui, sans-serif;
+    font-family: var(--font-sans);
     overflow-x: clip;
+  }
+  input,
+  textarea,
+  select,
+  button {
+    font-family: inherit;
   }
   button {
     cursor: pointer;
@@ -158,7 +166,7 @@
 }
 .sidebar nav b,
 .sidebar-footer b {
-  font-family: "Noto Sans Khmer", Inter, sans-serif;
+  font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 600;
 }
@@ -241,7 +249,7 @@
 }
 .topbar-title h1 {
   overflow: hidden;
-  font-family: "Noto Sans Khmer", Inter, sans-serif;
+  font-family: var(--font-sans);
   font-size: 18px;
   font-weight: 700;
   line-height: 1.2;
@@ -582,14 +590,14 @@
 }
 .page-heading h2 {
   color: var(--navy);
-  font-family: "Noto Sans Khmer", Inter, sans-serif;
+  font-family: var(--font-sans);
   font-size: 26px;
   font-weight: 800;
   letter-spacing: -0.5px;
 }
 .page-heading h2 span {
   color: var(--muted);
-  font-family: Inter, sans-serif;
+  font-family: var(--font-sans);
   font-size: 18px;
   font-weight: 600;
 }
@@ -637,7 +645,7 @@
 }
 .hero-copy h2 {
   max-width: 650px;
-  font-family: "Noto Sans Khmer", Inter, sans-serif;
+  font-family: var(--font-sans);
   font-size: 32px;
   font-weight: 800;
   letter-spacing: -0.8px;
@@ -676,7 +684,7 @@
   backdrop-filter: blur(7px);
 }
 .workflow-node span {
-  font-family: "Noto Sans Khmer", Inter, sans-serif;
+  font-family: var(--font-sans);
   font-size: 22px;
   font-weight: 800;
 }
@@ -771,13 +779,13 @@
 }
 .card-title-row h2 {
   color: var(--navy);
-  font-family: "Noto Sans Khmer", Inter, sans-serif;
+  font-family: var(--font-sans);
   font-size: 18px;
   font-weight: 700;
 }
 .card-title-row h2 span {
   color: var(--muted);
-  font: 600 13px Inter;
+  font: 600 13px/1.4 var(--font-sans);
 }
 .card-title-row p {
   margin-top: 3px;
@@ -954,19 +962,19 @@
   border-bottom: 1px solid var(--border);
 }
 .wizard-top h2 {
-  font-family: "Noto Sans Khmer", Inter, sans-serif;
+  font-family: var(--font-sans);
   color: var(--navy);
   font-size: 24px;
   font-weight: 800;
 }
 .wizard-top h2 span {
   color: var(--muted);
-  font: 600 16px Inter;
+  font: 600 16px/1.4 var(--font-sans);
 }
 .wizard-top p {
   margin-top: 5px;
   color: var(--muted);
-  font-family: "Noto Sans Khmer", Inter, sans-serif;
+  font-family: var(--font-sans);
   font-size: 11px;
 }
 .wizard-demo-label {
@@ -1035,8 +1043,7 @@
 .stepper b {
   display: block;
   font:
-    600 10px "Noto Sans Khmer",
-    Inter;
+    600 10px var(--font-sans);
   overflow-wrap: anywhere;
 }
 .stepper small {
@@ -1096,8 +1103,7 @@
 .section-heading h2 {
   color: var(--navy);
   font:
-    700 17px "Noto Sans Khmer",
-    Inter;
+    700 17px var(--font-sans);
 }
 .section-heading p {
   color: var(--muted);
@@ -1609,8 +1615,7 @@
 .field-label {
   color: #354258;
   font:
-    600 11px "Noto Sans Khmer",
-    Inter;
+    600 11px var(--font-sans);
 }
 .field-label b {
   color: var(--danger);
@@ -1632,8 +1637,7 @@
   color: var(--text);
   background: white;
   font:
-    500 12px "Noto Sans Khmer",
-    Inter;
+    500 12px var(--font-sans);
   transition:
     border 0.15s,
     box-shadow 0.15s;
@@ -2170,8 +2174,7 @@ input[type="checkbox"] {
   border-right: 1px solid var(--border);
   color: #49566a;
   font:
-    500 10px/1.6 "Noto Sans Khmer",
-    Inter;
+    500 10px/1.6 var(--font-sans);
   white-space: pre-wrap;
 }
 .review-cols .textarea {
@@ -2277,8 +2280,7 @@ input[type="checkbox"] {
 .review-result > p {
   color: #3d4b60;
   font:
-    500 10px/1.65 "Noto Sans Khmer",
-    Inter;
+    500 10px/1.65 var(--font-sans);
   white-space: pre-wrap;
 }
 .review-result em {
@@ -2845,7 +2847,7 @@ input[type="range"] {
   padding: 20px 32px;
 }
 .cv-slate .cv-head h1 {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-serif);
   font-size: calc(32px * var(--font-scale));
   font-weight: 700;
   letter-spacing: 1.2px;
@@ -2885,7 +2887,7 @@ input[type="range"] {
   border-bottom: 1px solid #b9bfc8;
   background: none;
   color: #1d2733;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-serif);
   font-size: calc(12.5px * var(--font-scale));
   font-weight: 700;
   letter-spacing: 0.9px;
@@ -4047,7 +4049,7 @@ input[type="range"] {
 .cv-mono {
   color: #111;
   background: #fff;
-  font-family: Cambria, Georgia, "Times New Roman", serif;
+  font-family: Cambria, var(--font-serif);
 }
 .cv-mono .cv-head {
   height: 154px;
@@ -4329,6 +4331,187 @@ input[type="range"] {
 }
 .mini-mono i:first-child {
   background: #111;
+}
+
+/* -----------------------------------------------------------------------------
+   Charcoal Navy (.cv-charcoal): dark slate-navy sidebar with circular portrait,
+   Contact / Work Experience / Education / Certificates / Language on the left;
+   uppercase name, Position Applied For, About Me, Skills and 2-col References
+   on the right.
+----------------------------------------------------------------------------- */
+.cv-charcoal {
+  display: grid;
+  grid-template-columns: 298px minmax(0, 1fr);
+  min-height: 1123px;
+  padding: 0;
+  background: #ffffff;
+  color: #1f242d;
+  font-family: var(--font-sans);
+}
+.cv-charcoal .charcoal-rail {
+  display: flex;
+  flex-direction: column;
+  padding: 32px 24px 36px;
+  background: #2b3648;
+  color: #ffffff;
+}
+.cv-charcoal .charcoal-photo {
+  width: 152px;
+  height: 152px;
+  margin: 0 auto 26px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #eef2f7;
+  flex-shrink: 0;
+}
+.cv-charcoal .charcoal-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+.cv-charcoal .charcoal-rail-body {
+  display: flex;
+  flex-direction: column;
+}
+.cv-charcoal .charcoal-rail-section h3 {
+  margin: 0 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.72);
+  font-size: calc(16.5px * var(--cv-font-scale, 1));
+  font-weight: 700;
+  color: #ffffff;
+}
+.cv-charcoal .charcoal-contact {
+  display: grid;
+  gap: 10px;
+}
+.cv-charcoal .charcoal-contact p {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  margin: 0;
+  font-size: calc(12px * var(--cv-font-scale, 1));
+  line-height: 1.45;
+  color: #f3f6fa;
+}
+.cv-charcoal .charcoal-contact svg {
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: #ffffff;
+}
+.cv-charcoal .charcoal-contact em {
+  font-style: normal;
+  opacity: 0.85;
+}
+.cv-charcoal .charcoal-rail-list {
+  margin: 0;
+  padding-left: 16px;
+  list-style: disc;
+  display: grid;
+  gap: 6px;
+}
+.cv-charcoal .charcoal-rail-list li {
+  font-size: calc(11.8px * var(--cv-font-scale, 1));
+  line-height: 1.42;
+  color: #f3f6fa;
+}
+.cv-charcoal .charcoal-languages {
+  display: grid;
+  gap: 8px;
+}
+.cv-charcoal .charcoal-languages p {
+  margin: 0;
+  font-size: calc(13px * var(--cv-font-scale, 1));
+  line-height: 1.45;
+  color: #ffffff;
+}
+.cv-charcoal .charcoal-main {
+  display: flex;
+  flex-direction: column;
+  padding: 58px 34px 36px 32px;
+  min-width: 0;
+}
+.cv-charcoal .charcoal-head h1 {
+  margin: 0 0 28px;
+  font-size: calc(33px * var(--cv-font-scale, 1));
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
+  text-transform: uppercase;
+  text-align: center;
+  color: #1f242d;
+}
+.cv-charcoal .charcoal-position-block h2 {
+  margin: 0 0 10px;
+  font-size: calc(15px * var(--cv-font-scale, 1));
+  font-weight: 700;
+  color: #1f242d;
+}
+.cv-charcoal .charcoal-position-block p {
+  margin: 0;
+  font-size: calc(13.2px * var(--cv-font-scale, 1));
+  line-height: 1.5;
+  color: #242933;
+}
+.cv-charcoal .charcoal-section h2 {
+  margin: 0 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #4a5568;
+  font-size: calc(16.5px * var(--cv-font-scale, 1));
+  font-weight: 700;
+  color: #1f242d;
+}
+.cv-charcoal .charcoal-text {
+  margin: 0;
+  font-size: calc(12.8px * var(--cv-font-scale, 1));
+  line-height: 1.58;
+  color: #242933;
+}
+.cv-charcoal .charcoal-skills {
+  margin: 0;
+  padding-left: 20px;
+  list-style: disc;
+  display: grid;
+  gap: 6px;
+}
+.cv-charcoal .charcoal-skills li {
+  font-size: calc(14px * var(--cv-font-scale, 1));
+  line-height: 1.5;
+  color: #1f242d;
+}
+.cv-charcoal .charcoal-skills-note {
+  margin-top: 10px;
+}
+.cv-charcoal .charcoal-refs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 24px;
+}
+.cv-charcoal .charcoal-ref b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: calc(13.5px * var(--cv-font-scale, 1));
+  font-weight: 700;
+  color: #1f242d;
+}
+.cv-charcoal .charcoal-ref span {
+  display: block;
+  margin-bottom: 4px;
+  font-size: calc(12.5px * var(--cv-font-scale, 1));
+  color: #242933;
+}
+.cv-charcoal .charcoal-ref p {
+  margin: 0;
+  font-size: calc(12.8px * var(--cv-font-scale, 1));
+  line-height: 1.45;
+  color: #242933;
+}
+.mini-charcoal i:first-child {
+  background: #2b3648;
 }
 
 .content-page,
@@ -5154,8 +5337,7 @@ input[type="range"] {
 .modal-header h2 {
   color: var(--navy);
   font:
-    700 16px "Noto Sans Khmer",
-    Inter;
+    700 16px var(--font-sans);
 }
 .dialog-body {
   padding: 24px;
@@ -5689,7 +5871,7 @@ input[type="range"] {
 }
 .matching-toolbar {
   display: grid;
-  grid-template-columns: minmax(240px, 1fr) auto;
+  grid-template-columns: minmax(240px, 1fr) minmax(130px, auto) auto;
   align-items: center;
   gap: 12px;
   margin-bottom: 16px;
@@ -7886,6 +8068,34 @@ input[type="range"] {
   margin-top: 1px;
 }
 
+/* ---------- matching page overview cards ---------- */
+.matching-stats .stat-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 900px) {
+  .matching-stats .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .matching-stats .stat-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+    margin: 12px 0;
+  }
+  .matching-stats .stat-card {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 13px;
+  }
+  .matching-stats .stat-card > div:last-child {
+    width: 100%;
+  }
+  .matching-stats .stat-card strong {
+    font-size: 24px;
+  }
+}
+
 /* ---------- archived CVs (server mode) ---------- */
 .archive-card {
   margin-top: 18px;
@@ -8266,104 +8476,5 @@ input[type="range"] {
   }
   .selection-actions .btn {
     flex: 1;
-  }
-}
-
-/* ---------- Temporary CV matching ---------- */
-.temporary-match-card {
-  display: grid;
-  gap: 13px;
-  margin-bottom: 14px;
-  padding: 15px;
-}
-.temporary-match-heading {
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 11px;
-}
-.temporary-match-heading > div:nth-child(2) {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-}
-.temporary-match-heading b {
-  color: var(--navy);
-  font-size: 12px;
-}
-.temporary-match-heading span {
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 10px;
-  line-height: 1.5;
-}
-.temporary-match-file-input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-.temporary-match-consent-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-}
-.temporary-match-consent {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 10px;
-  line-height: 1.5;
-  cursor: pointer;
-}
-.temporary-match-consent input {
-  flex: 0 0 auto;
-  margin: 2px 0 0;
-  accent-color: var(--blue);
-}
-.temporary-match-file-name,
-.temporary-match-notice,
-.temporary-match-error {
-  margin: 0;
-  color: var(--muted);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-.temporary-match-error {
-  color: #a3271f;
-}
-.temporary-match-result {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border-top: 1px solid var(--border);
-  padding-top: 10px;
-  color: #17613a;
-  font-size: 11px;
-}
-.temporary-match-only-label {
-  align-self: center;
-  color: var(--muted);
-  font-size: 10px;
-  text-align: center;
-}
-@media (max-width: 700px) {
-  .temporary-match-heading {
-    grid-template-columns: 38px minmax(0, 1fr);
-  }
-  .temporary-match-heading > .btn {
-    grid-column: 1 / -1;
-    width: 100%;
-  }
-  .temporary-match-consent-row {
-    grid-template-columns: 1fr;
-  }
-  .temporary-match-result {
-    align-items: flex-start;
-    flex-direction: column;
   }
 }
