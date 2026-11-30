@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getMatchingOverview } from "./matchingStats.ts";
+import { getCvMatchingStatus, getMatchingOverview } from "./matchingStats.ts";
 
 const cv = (overrides = {}) => ({
   status: "Completed",
@@ -43,4 +43,19 @@ test("stale suggestions to deleted listings do not count as matched", () => {
     ),
     { completed: 2, matched: 1, notMatched: 1 },
   );
+});
+
+test("a single CV reports matched, not matched, or not eligible", () => {
+  const liveJobIds = new Set(["job-1"]);
+  assert.equal(getCvMatchingStatus(cv({ suggestedJobIds: ["job-1"] }), liveJobIds), "matched");
+  assert.equal(getCvMatchingStatus(cv(), liveJobIds), "notMatched");
+  assert.equal(
+    getCvMatchingStatus(cv({ status: "Draft", suggestedJobIds: ["job-1"] }), liveJobIds),
+    "notEligible",
+  );
+  assert.equal(
+    getCvMatchingStatus(cv({ isDemo: true, suggestedJobIds: ["job-1"] }), liveJobIds),
+    "notEligible",
+  );
+  assert.equal(getCvMatchingStatus(cv({ archivedAt: "2026-01-01" }), liveJobIds), "notEligible");
 });

@@ -5,10 +5,10 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock3,
   FileCheck2,
   FileSpreadsheet,
-  FileUp,
   GraduationCap,
   Info,
   Languages,
@@ -26,11 +26,11 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api } from "../api";
-import { blankCandidate, uid } from "../data";
+import { uid } from "../data";
 import { emptyListing } from "../jobs";
 import { getMatchingOverview } from "../matchingStats";
 import { parseEmployerSheet } from "../jobImport";
-import type { Candidate, JobListing, Language, TemporaryMatchProfile } from "../types";
+import type { Candidate, JobListing, Language } from "../types";
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, Select, Textarea } from "./ui";
 import { LOCAL_API } from "../env";
 
@@ -60,6 +60,144 @@ type MatchResult = {
   missing: string[];
   categoryScores: CategoryScore[];
 };
+
+type CandidateOption = Pick<Candidate, "id" | "nameEn" | "nameKm" | "isDemo">;
+
+const candidateOptionLabel = (candidate: CandidateOption) => {
+  const name = candidate.nameEn || candidate.nameKm || "Unnamed candidate";
+  return candidate.isDemo ? `${name} — DEMO` : name;
+};
+
+/** A native <select> cannot host a search field, so use an ARIA combobox instead. */
+function CandidatePicker({
+  candidates,
+  value,
+  onChange,
+}: {
+  candidates: readonly CandidateOption[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const selected = candidates.find((item) => item.id === value);
+  const filtered = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    if (!needle) return candidates;
+    return candidates.filter((item) =>
+      [item.nameEn, item.nameKm].some((name) => name.toLowerCase().includes(needle)),
+    );
+  }, [candidates, search]);
+  const active = Math.min(activeIndex, Math.max(filtered.length - 1, 0));
+
+  useEffect(() => setActiveIndex(0), [search]);
+
+  useEffect(() => {
+    if (!open) return;
+    searchRef.current?.focus();
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+
+  const close = () => {
+    setOpen(false);
+    setSearch("");
+    triggerRef.current?.focus();
+  };
+  const pick = (id: string) => {
+    onChange(id);
+    setOpen(false);
+    setSearch("");
+    triggerRef.current?.focus();
+  };
+
+  return (
+    <div className="candidate-picker" ref={rootRef}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="input candidate-picker-trigger"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => {
+          setSearch("");
+          setActiveIndex(0);
+          setOpen((current) => !current);
+        }}
+      >
+        <span>{selected ? candidateOptionLabel(selected) : "Select a candidate"}</span>
+        <ChevronDown size={16} />
+      </button>
+      {open && (
+        <div className="candidate-picker-popover">
+          <div className="candidate-picker-search">
+            <Search size={15} />
+            <input
+              ref={searchRef}
+              className="input"
+              type="search"
+              role="combobox"
+              aria-label="Search candidate name"
+              aria-expanded="true"
+              aria-controls={filtered.length ? "candidate-picker-options" : undefined}
+              aria-activedescendant={
+                filtered.length ? `candidate-picker-option-${active}` : undefined
+              }
+              autoComplete="off"
+              placeholder="Search candidate name…"
+              value={search}
+              onChange={(event) => setSearch(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  setActiveIndex((current) =>
+                    Math.min(current + 1, Math.max(filtered.length - 1, 0)),
+                  );
+                } else if (event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setActiveIndex((current) => Math.max(current - 1, 0));
+                } else if (event.key === "Enter") {
+                  event.preventDefault();
+                  if (filtered[active]) pick(filtered[active].id);
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  close();
+                }
+              }}
+            />
+          </div>
+          {filtered.length === 0 ? (
+            <p className="candidate-picker-empty">No candidates found</p>
+          ) : (
+            <ul className="candidate-picker-options" id="candidate-picker-options" role="listbox">
+              {filtered.map((item, index) => (
+                <li
+                  key={item.id}
+                  id={`candidate-picker-option-${index}`}
+                  role="option"
+                  aria-selected={item.id === value}
+                  className={`candidate-picker-option ${index === active ? "is-active" : ""}`}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onClick={() => pick(item.id)}
+                >
+                  {candidateOptionLabel(item)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const normalize = (value: string) =>
   value
@@ -184,53 +322,6 @@ const levelLabel: Record<NonNullable<JobListing["level"]>, string> = {
   senior: "Senior",
   unclassified: "Level not reviewed",
 };
-
-function makeTemporaryCandidate(profile: TemporaryMatchProfile): Candidate {
-  const blank = blankCandidate();
-  return {
-    ...blank,
-    id: `temporary-${uid()}`,
-    isTemporary: true,
-    isDemo: false,
-    nameKm: "",
-    nameEn: "Temporary CV",
-    positionKm: "",
-    positionEn: "",
-    experiences: profile.experiences.map((item) => ({
-      id: uid(),
-      titleKm: item.titleKm,
-      titleEn: item.titleEn,
-      company: "",
-      location: "",
-      start: "",
-      end: "",
-      current: false,
-      descriptionKm: item.descriptionKm,
-      descriptionEn: item.descriptionEn,
-      approved: false,
-      resultType: "unavailable",
-    })),
-    education: profile.education.map((item) => ({
-      id: uid(),
-      institution: "",
-      level: item.level,
-      field: item.field,
-      start: "",
-      end: "",
-      description: item.description,
-    })),
-    skillsKm: [],
-    skillsEn: profile.skills,
-    languages: profile.languages.map((item) => ({
-      id: uid(),
-      name: item.name,
-      proficiency: item.proficiency,
-    })),
-    certificates: [],
-    references: [],
-    suggestedJobIds: [],
-  };
-}
 
 export function calculateJobMatch(candidate: Candidate, job: JobListing): MatchResult {
   // Deliberately limited to job-relevant fields. Age, gender, photo, address,
@@ -361,8 +452,14 @@ export function JobMatching({
   targetJobId?: string | null;
   onClearTargetJob?: () => void;
 }) {
+  // Only completed CVs can be reviewed by candidate. Records arrive after
+  // mount in server mode, so the selected id is repaired below as they load.
+  const reviewableCandidates = useMemo(
+    () => candidates.filter((item) => item.status === "Completed" && !item.archivedAt),
+    [candidates],
+  );
   const [view, setView] = useState<"candidate" | "position">("candidate");
-  const [candidateId, setCandidateId] = useState(candidates[0]?.id ?? "");
+  const [candidateId, setCandidateId] = useState(reviewableCandidates[0]?.id ?? "");
   const [query, setQuery] = useState("");
   const [levelFilter, setLevelFilter] = useState("all");
   const [suggestedOnly, setSuggestedOnly] = useState(false);
@@ -370,13 +467,6 @@ export function JobMatching({
   const [manageOpen, setManageOpen] = useState(false);
   const [editingListing, setEditingListing] = useState<JobListing | null>(null);
   const [calculating, setCalculating] = useState(true);
-  const [temporaryCandidate, setTemporaryCandidate] = useState<Candidate | null>(null);
-  const [temporaryFile, setTemporaryFile] = useState<File | null>(null);
-  const [temporaryConsent, setTemporaryConsent] = useState(false);
-  const [temporaryBusy, setTemporaryBusy] = useState(false);
-  const [temporaryError, setTemporaryError] = useState("");
-  const [temporaryStatus, setTemporaryStatus] = useState("");
-  const temporaryFileRef = useRef<HTMLInputElement>(null);
   // By-position view: one opening, every CV ranked against it.
   const [positionJobId, setPositionJobId] = useState(listings[0]?.id ?? "");
   const [positionQuery, setPositionQuery] = useState("");
@@ -390,9 +480,7 @@ export function JobMatching({
     text: "Checking whether AI requirement suggestions are configured.",
   });
   const candidate =
-    (temporaryCandidate?.id === candidateId ? temporaryCandidate : undefined) ??
-    candidates.find((item) => item.id === candidateId) ??
-    candidates[0];
+    reviewableCandidates.find((item) => item.id === candidateId) ?? reviewableCandidates[0];
   const suggested = candidate?.suggestedJobIds ?? [];
   const positionJob = listings.find((job) => job.id === positionJobId) ?? listings[0];
   const matchingOverview = useMemo(
@@ -430,6 +518,13 @@ export function JobMatching({
     const exists = listings.some((job) => job.id === positionJobId);
     if (!exists) setPositionJobId(listings[0]?.id ?? "");
   }, [listings, positionJobId]);
+
+  // A draft can be finished or a selected CV archived while this page is open.
+  useEffect(() => {
+    if (!reviewableCandidates.some((item) => item.id === candidateId)) {
+      setCandidateId(reviewableCandidates[0]?.id ?? "");
+    }
+  }, [reviewableCandidates, candidateId]);
 
   // Matches are recomputed whenever the candidate, search, or listings change.
   // The pending frame is real work, so the loading state is not decoration.
@@ -566,67 +661,6 @@ export function JobMatching({
     setManageOpen(true);
   };
 
-  const chooseTemporaryFile = (file: File | undefined) => {
-    if (!file) return;
-    setTemporaryConsent(false);
-    setTemporaryError("");
-    setTemporaryStatus("");
-    setTemporaryFile(null);
-    if (temporaryCandidate) {
-      setTemporaryCandidate(null);
-      if (candidateId === temporaryCandidate.id) setCandidateId(candidates[0]?.id ?? "");
-      setSuggestedOnly(false);
-      setOpenJobId(null);
-    }
-    const extension = file.name.split(".").pop()?.toLowerCase();
-    if (!["pdf", "docx", "pptx"].includes(extension ?? "")) {
-      setTemporaryError("Choose a PDF, Word (.docx), or PowerPoint (.pptx) CV.");
-      return;
-    }
-    if (file.size > 4 * 1024 * 1024) {
-      setTemporaryError("CV files must be 4 MB or smaller.");
-      return;
-    }
-    setTemporaryFile(file);
-  };
-
-  const matchTemporaryFile = async () => {
-    if (!temporaryFile || !temporaryConsent || temporaryBusy || !serverMode) return;
-    setTemporaryBusy(true);
-    setTemporaryError("");
-    setTemporaryStatus("");
-    try {
-      const profile = await api.matchTemporaryCv(temporaryFile);
-      const matchedCandidate = makeTemporaryCandidate(profile);
-      setTemporaryCandidate(matchedCandidate);
-      setCandidateId(matchedCandidate.id);
-      setSuggestedOnly(false);
-      setTemporaryFile(null);
-      if (temporaryFileRef.current) temporaryFileRef.current.value = "";
-      setTemporaryStatus(
-        `Temporary qualifications ready · ${profile.skills.length} skills extracted. No CV profile was saved.`,
-      );
-    } catch (error) {
-      setTemporaryError(
-        error instanceof Error ? error.message : "The CV could not be analyzed for matching.",
-      );
-    } finally {
-      setTemporaryBusy(false);
-    }
-  };
-
-  const clearTemporaryCandidate = () => {
-    const temporaryId = temporaryCandidate?.id;
-    setTemporaryCandidate(null);
-    setTemporaryFile(null);
-    setTemporaryConsent(false);
-    setTemporaryStatus("");
-    setTemporaryError("");
-    if (temporaryFileRef.current) temporaryFileRef.current.value = "";
-    if (candidateId === temporaryId) setCandidateId(candidates[0]?.id ?? "");
-    setOpenJobId(null);
-  };
-
   return (
     <div className="matching-page">
       <div className="page-heading">
@@ -741,30 +775,16 @@ export function JobMatching({
                 <UsersRound />
               </div>
               <div>
-                <b>{candidate?.isTemporary ? "Temporary CV · not saved" : "Candidate to review"}</b>
+                <b>Candidate to review</b>
                 <span>
-                  {candidate?.isTemporary
-                    ? "Only extracted qualifications are held in this page for matching."
-                    : "Only skills, experience, education, and languages are scored."}
+                  Only completed CVs · skills, experience, education, and languages are scored.
                 </span>
               </div>
-              <Select
+              <CandidatePicker
+                candidates={reviewableCandidates}
                 value={candidate?.id ?? ""}
-                onChange={(event) => {
-                  setCandidateId(event.target.value);
-                  if (event.target.value === temporaryCandidate?.id) setSuggestedOnly(false);
-                }}
-              >
-                {candidates.map((item) => (
-                  <option value={item.id} key={item.id}>
-                    {item.nameEn || item.nameKm || "Unnamed candidate"}
-                    {item.isDemo ? " — DEMO" : ""}
-                  </option>
-                ))}
-                {temporaryCandidate && (
-                  <option value={temporaryCandidate.id}>Temporary CV · not saved</option>
-                )}
-              </Select>
+                onChange={setCandidateId}
+              />
             </div>
             <div className="matching-summary">
               <div>
@@ -776,98 +796,10 @@ export function JobMatching({
                 <span>Highest current match</span>
               </div>
               <div>
-                <strong>{candidate?.isTemporary ? "—" : suggested.length}</strong>
-                <span>
-                  {candidate?.isTemporary ? "Suggestions not saved" : "Marked suggestions"}
-                </span>
+                <strong>{suggested.length}</strong>
+                <span>Marked suggestions</span>
               </div>
             </div>
-          </Card>
-
-          <Card className="temporary-match-card">
-            <div className="temporary-match-heading">
-              <div className="matching-panel-icon">
-                <FileUp />
-              </div>
-              <div>
-                <b>Match another volunteer’s CV temporarily</b>
-                <span>
-                  Extract job qualifications and compare them with listings. This does not create a
-                  profile in My CVs. AI extraction can miss details, so verify the result against
-                  the original CV.
-                </span>
-              </div>
-              <input
-                ref={temporaryFileRef}
-                className="temporary-match-file-input"
-                type="file"
-                accept=".pdf,.docx,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation"
-                aria-label="Choose a CV for temporary job matching"
-                onChange={(event) => chooseTemporaryFile(event.currentTarget.files?.[0])}
-              />
-              <Button
-                variant="secondary"
-                icon={<FileUp size={16} />}
-                disabled={!serverMode || temporaryBusy}
-                onClick={() => temporaryFileRef.current?.click()}
-              >
-                Choose CV
-              </Button>
-            </div>
-            <div className="temporary-match-consent-row">
-              <label className="temporary-match-consent">
-                <input
-                  type="checkbox"
-                  checked={temporaryConsent}
-                  disabled={temporaryBusy}
-                  onChange={(event) => setTemporaryConsent(event.currentTarget.checked)}
-                />
-                <span>
-                  I have permission to process this CV. Its text is sent to the configured AI
-                  provider; neither the original file nor the extracted profile is saved by this
-                  app.
-                </span>
-              </label>
-              {temporaryFile && (
-                <span className="temporary-match-file-name">
-                  {temporaryFile.name} · {(temporaryFile.size / 1024 / 1024).toFixed(2)} MB
-                </span>
-              )}
-              <Button
-                loading={temporaryBusy}
-                disabled={!serverMode || !temporaryFile || !temporaryConsent || temporaryBusy}
-                onClick={() => void matchTemporaryFile()}
-              >
-                {temporaryBusy ? "Analyzing CV…" : "Analyze and match"}
-              </Button>
-            </div>
-            {!serverMode && (
-              <p className="temporary-match-notice">
-                Connect to the server to use temporary CV analysis.
-              </p>
-            )}
-            {temporaryBusy && (
-              <p className="temporary-match-notice" role="status" aria-live="polite">
-                Extracting job-related qualifications. The original file is not saved.
-              </p>
-            )}
-            {temporaryError && (
-              <p className="temporary-match-error" role="alert">
-                {temporaryError}
-              </p>
-            )}
-            {temporaryStatus && temporaryCandidate && (
-              <div className="temporary-match-result" role="status">
-                <span>{temporaryStatus}</span>
-                <Button
-                  variant="ghost"
-                  icon={<Trash2 size={15} />}
-                  onClick={clearTemporaryCandidate}
-                >
-                  Clear temporary CV
-                </Button>
-              </div>
-            )}
           </Card>
 
           <Card className="matching-method">
@@ -937,7 +869,6 @@ export function JobMatching({
               <input
                 type="checkbox"
                 checked={suggestedOnly}
-                disabled={Boolean(candidate?.isTemporary)}
                 onChange={(event) => setSuggestedOnly(event.target.checked)}
               />
               Show suggested matches only
@@ -1098,20 +1029,14 @@ export function JobMatching({
                       <Button variant="secondary" onClick={() => setOpenJobId(result.job.id)}>
                         Open job <ArrowRight size={15} />
                       </Button>
-                      {!candidate?.isTemporary ? (
-                        <Button
-                          variant={isSuggested ? "success" : "primary"}
-                          icon={isSuggested ? <Check size={15} /> : <Target size={15} />}
-                          disabled={!candidate}
-                          onClick={() => candidate && onToggleSuggested(candidate, result.job.id)}
-                        >
-                          {isSuggested ? "Suggested match" : "Mark as suggested"}
-                        </Button>
-                      ) : (
-                        <span className="temporary-match-only-label">
-                          Temporary result · not saved
-                        </span>
-                      )}
+                      <Button
+                        variant={isSuggested ? "success" : "primary"}
+                        icon={isSuggested ? <Check size={15} /> : <Target size={15} />}
+                        disabled={!candidate}
+                        onClick={() => candidate && onToggleSuggested(candidate, result.job.id)}
+                      >
+                        {isSuggested ? "Suggested match" : "Mark as suggested"}
+                      </Button>
                     </div>
                   </Card>
                 );
@@ -1145,7 +1070,6 @@ export function JobMatching({
           result={openMatch}
           candidate={candidate}
           suggested={suggested.includes(openMatch.job.id)}
-          allowSuggestion={!candidate.isTemporary}
           onToggle={() => onToggleSuggested(candidate, openMatch.job.id)}
           onClose={() => setOpenJobId(null)}
         />
