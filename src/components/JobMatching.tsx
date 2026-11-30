@@ -1039,7 +1039,7 @@ export function JobMatching({
                         <BriefcaseBusiness /> {result.job.workType || "Work type not stated"}
                       </span>
                     </div>
-                    <p className="match-summary-copy">{result.job.summary}</p>
+                    <p className="match-summary-copy" lang="km">{result.job.summary}</p>
 
                     <div className="match-breakdown">
                       {result.categoryScores
@@ -1458,7 +1458,7 @@ function JobReviewDialog({
           </div>
         </div>
 
-        <p className="job-review-summary">{result.job.summary}</p>
+        <p className="job-review-summary" lang="km">{result.job.summary}</p>
         {result.job.sourceFile && (
           <p className="job-review-summary">
             Source document: <code>{result.job.sourceFile}</code>

@@ -133,6 +133,16 @@ _KHMER_SPACE_AFTER_COENG = re.compile(r"\u17d2[ \t]+([\u1780-\u17a2])")
 _KHMER_SPACE_BEFORE_KHAN = re.compile(r"[ \t]+(\u17d4)")
 _THAI_PAI_YAN_NOI = re.compile(r"(?<=[\u1780-\u17ff])\s*\u0e2f|\u0e2f(?=\s|$)")
 _THAI_MAI_YA_MOK = re.compile(r"(?<=[\u1780-\u17ff])\s*\u0e46")
+_THAI_LOOKALIKES_NEAR_KHMER = (
+    (re.compile(r"(?<=[\u1780-\u17ff])\u0e39|\u0e39(?=[\u1780-\u17ff])"), "\u17bc"),  # ู -> ូ
+    (re.compile(r"(?<=[\u1780-\u17ff])\u0e38|\u0e38(?=[\u1780-\u17ff])"), "\u17bb"),  # ุ -> ុ
+    (re.compile(r"(?<=[\u1780-\u17ff])\u0e34|\u0e34(?=[\u1780-\u17ff])"), "\u17b7"),  # ิ -> ិ
+    (re.compile(r"(?<=[\u1780-\u17ff])\u0e35|\u0e35(?=[\u1780-\u17ff])"), "\u17b8"),  # ี -> ី
+    (re.compile(r"(?<=[\u1780-\u17ff])\u0e36|\u0e36(?=[\u1780-\u17ff])"), "\u17b9"),  # ึ -> ឹ
+    (re.compile(r"(?<=[\u1780-\u17ff])\u0e37|\u0e37(?=[\u1780-\u17ff])"), "\u17ba"),  # ื -> ឺ
+    (re.compile(r"(?<=[\u1780-\u17ff])\u0e4d|\u0e4d(?=[\u1780-\u17ff])"), "\u17c6"),  # ํ -> ំ
+    (re.compile(r"(?<=[\u1780-\u17ff])\u0e1b(?=[\u1780-\u17ff])"), "\u1794"),  # ป -> ប
+)
 
 
 def clean_khmer_text(text: str) -> str:
@@ -142,6 +152,8 @@ def clean_khmer_text(text: str) -> str:
     cleaned = unicodedata.normalize("NFC", text)
     cleaned = _THAI_PAI_YAN_NOI.sub("។", cleaned)
     cleaned = _THAI_MAI_YA_MOK.sub("ៗ", cleaned)
+    for pat, repl in _THAI_LOOKALIKES_NEAR_KHMER:
+        cleaned = pat.sub(repl, cleaned)
     cleaned = _KHMER_SPACE_BEFORE_MARK.sub(r"\1", cleaned)
     cleaned = _KHMER_SPACE_AFTER_COENG.sub("\u17d2\\1", cleaned)
     cleaned = _KHMER_SPACE_BEFORE_KHAN.sub(r"\1", cleaned)

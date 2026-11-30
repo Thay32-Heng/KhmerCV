@@ -7,6 +7,9 @@ browser data.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -126,6 +129,55 @@ def seed_demo_jobs(session: Session) -> int:
             item.position = position + index * 10
     session.commit()
     return len(DEMO_JOBS)
+
+
+def seed_datasheet_jobs(session: Session, owner_id: str | None = None) -> int:
+    """Insert missing company job listings from src/data/datasheetJobs.json."""
+    catalog_path = Path(__file__).resolve().parents[2] / "src" / "data" / "datasheetJobs.json"
+    if not catalog_path.exists():
+        return 0
+    records = json.loads(catalog_path.read_text(encoding="utf-8"))
+    if not isinstance(records, list) or not records:
+        return 0
+
+    existing_ids = set(
+        session.scalars(select(JobListing.id).where(JobListing.id.like("ds-%"))).all()
+    )
+    now = utcnow_iso()
+    added = 0
+    for rec in records:
+        job_id = str(rec.get("id") or "").strip()
+        if not job_id or job_id in existing_ids:
+            continue
+        listing = JobListing(
+            id=job_id,
+            owner_id=owner_id,
+            source="volunteer",
+            is_demo=False,
+            company=str(rec.get("company") or "").strip(),
+            title=str(rec.get("title") or "").strip(),
+            headcount=1,
+            location=str(rec.get("location") or "").strip(),
+            work_type=str(rec.get("work_type") or "").strip(),
+            summary=str(rec.get("summary") or "").strip(),
+            category=str(rec.get("category") or "").strip(),
+            salary=str(rec.get("salary") or "").strip(),
+            benefits=str(rec.get("benefits") or "").strip(),
+            responsibilities=str(rec.get("responsibilities") or "").strip(),
+            source_file=str(rec.get("source_file") or "").strip(),
+            active=True,
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(listing)
+        session.flush()
+        replace_requirements(listing, JobRequirements.model_validate(rec.get("requirements") or {}))
+        existing_ids.add(job_id)
+        added += 1
+
+    if added:
+        session.commit()
+    return added
 
 
 def seed_demo_cv(session: Session) -> str:
