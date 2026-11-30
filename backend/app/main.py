@@ -41,7 +41,7 @@ async def lifespan(_app: FastAPI):
     with SessionLocal() as session:
         admin = seed_admin(session) if settings.auth_enabled else None
         seed_demo_jobs(session)
-        seed_datasheet_jobs(session, owner_id=admin.id if admin else None)
+        seed_datasheet_jobs(session)
         if admin is not None:
             adopt_orphan_rows(session, admin)
             # The seeded fictional CV belongs to the administrator so volunteers

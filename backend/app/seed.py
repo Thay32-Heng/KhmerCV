@@ -133,7 +133,7 @@ def seed_demo_jobs(session: Session) -> int:
     return len(DEMO_JOBS)
 
 
-def seed_datasheet_jobs(session: Session, owner_id: str | None = None) -> int:
+def seed_datasheet_jobs(session: Session) -> int:
     """Upsert clean company job listings from src/data/datasheetJobs.json."""
     catalog_path = Path(__file__).resolve().parents[2] / "src" / "data" / "datasheetJobs.json"
     if not catalog_path.exists():
@@ -163,9 +163,10 @@ def seed_datasheet_jobs(session: Session, owner_id: str | None = None) -> int:
         if existing is None:
             listing = JobListing(
                 id=job_id,
-                owner_id=owner_id,
-                source="volunteer",
+                owner_id=None,
+                source="company",
                 is_demo=False,
+                is_shared=True,
                 company=company,
                 title=title,
                 headcount=1,
@@ -186,6 +187,9 @@ def seed_datasheet_jobs(session: Session, owner_id: str | None = None) -> int:
             replace_requirements(listing, JobRequirements.model_validate(rec.get("requirements") or {}))
             upserted += 1
         else:
+            existing.owner_id = None
+            existing.source = "company"
+            existing.is_shared = True
             existing.company = company
             existing.title = title
             existing.location = str(rec.get("location") or "").strip()

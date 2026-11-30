@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app.auth import Principal
 from app.config import settings
 from app.db import SessionLocal
-from app.models import CV
+from app.models import CV, JobListing
 from app.routers import common, cvs
 
 
@@ -105,3 +105,39 @@ def test_user_cannot_bulk_archive_another_users_cv(
     assert response.json()["updated"] == []
     assert response.json()["skipped"] == [other_id]
     assert client.get(f"/api/cvs/{other_id}").json()["archived_at"] is None
+
+
+def test_user_can_suggest_jobs_for_another_users_cv_without_editing_it(
+    client: TestClient, monkeypatch
+) -> None:
+    from app.routers import jobs
+
+    cv_id = _create_owned_cv(client, "suggestion-owner", "Protected CV")
+    with SessionLocal() as session:
+        listing = session.query(JobListing).filter(JobListing.id.like("ds-%")).first()
+        assert listing is not None
+        assert listing.is_shared is True
+        job_id = listing.id
+
+    viewer = Principal(
+        id="suggestion-viewer",
+        email="viewer@example.org",
+        name="Viewer",
+        role="user",
+    )
+    authenticated_settings = replace(settings, auth_mode="local")
+    monkeypatch.setattr(jobs, "settings", authenticated_settings)
+    monkeypatch.setattr(jobs, "current_principal", lambda: viewer)
+    monkeypatch.setattr(common, "settings", authenticated_settings)
+    monkeypatch.setattr(common, "current_principal", lambda: viewer)
+
+    suggestion = client.post(f"/api/cvs/{cv_id}/suggestions/{job_id}")
+    assert suggestion.status_code == 200, suggestion.text
+    assert job_id in suggestion.json()["suggested_job_ids"]
+    assert suggestion.json()["can_edit"] is False
+
+    edit = client.put(f"/api/cvs/{cv_id}", json={"name_en": "Unauthorized edit"})
+    assert edit.status_code == 403
+    unchanged = client.get(f"/api/cvs/{cv_id}")
+    assert unchanged.status_code == 200
+    assert unchanged.json()["name_en"] == "Protected CV"

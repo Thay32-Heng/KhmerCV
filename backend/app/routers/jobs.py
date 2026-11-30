@@ -505,7 +505,9 @@ def toggle_suggestion(
     job_id: str,
     session: Session = Depends(get_session),
 ) -> CVOut:
-    cv = get_cv_or_404(session, cv_id, write=True)
+    # Suggestions are shared volunteer feedback, not edits to the CV itself.
+    # Any signed-in volunteer may mark a job for a CV they can view.
+    cv = get_cv_or_404(session, cv_id)
     _owned_listing(session, job_id)
 
     existing = next(

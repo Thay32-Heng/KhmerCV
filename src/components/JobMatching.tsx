@@ -553,7 +553,7 @@ export function JobMatching({
     () => candidates.filter((item) => item.status === "Completed" && !item.archivedAt),
     [candidates],
   );
-  const canToggleSuggestion = (candidate: Candidate) => !serverMode || candidate.canEdit === true;
+  const canToggleSuggestion = (_candidate: Candidate) => true;
   const [view, setView] = useState<"candidate" | "position" | "company">("candidate");
   const [candidateId, setCandidateId] = useState(reviewableCandidates[0]?.id ?? "");
   const [query, setQuery] = useState("");
@@ -1001,7 +1001,9 @@ export function JobMatching({
                         <BriefcaseBusiness /> {result.job.workType || "Work type not stated"}
                       </span>
                     </div>
-                    <p className="match-summary-copy" lang="km">{result.job.summary}</p>
+                    <p className="match-summary-copy" lang="km">
+                      {result.job.summary}
+                    </p>
 
                     <div className="match-breakdown">
                       {result.categoryScores
