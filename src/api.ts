@@ -14,7 +14,6 @@ import type {
   Certificate,
   JobListing,
   JobRequirements,
-  TemporaryMatchProfile,
   TemplateId,
   TranslationBinding,
 } from "./types";
@@ -368,25 +367,6 @@ export interface ApiCV {
   translations: Record<string, ApiTranslation>;
   review_approvals: Record<string, boolean>;
   suggested_job_ids: string[];
-}
-
-interface ApiTemporaryMatchProfile {
-  skills: string[];
-  experiences: {
-    title_km: string;
-    title_en: string;
-    description_km: string;
-    description_en: string;
-  }[];
-  education: {
-    level: string;
-    field: string;
-    description: string;
-  }[];
-  languages: {
-    name: string;
-    proficiency: string;
-  }[];
 }
 
 export interface ApiJob {
@@ -745,28 +725,6 @@ export const api = {
     }
   },
 
-  /** Extract qualifications for one-time matching; this never creates a CV row. */
-  matchTemporaryCv: async (file: File): Promise<TemporaryMatchProfile> => {
-    const body = new FormData();
-    body.append("file", file, file.name);
-    body.append("permission_confirmed", "true");
-    const profile = await request<ApiTemporaryMatchProfile>("POST", "/api/matching/temporary-cv", {
-      body,
-      timeoutMs: 60_000,
-    });
-    return {
-      skills: profile.skills,
-      experiences: profile.experiences.map((item) => ({
-        titleKm: item.title_km,
-        titleEn: item.title_en,
-        descriptionKm: item.description_km,
-        descriptionEn: item.description_en,
-      })),
-      education: profile.education,
-      languages: profile.languages,
-    };
-  },
-
   getCv: (id: string) => request<ApiCV>("GET", `/api/cvs/${id}`),
 
   getCvSourceFile: async (id: string): Promise<Blob> => {
@@ -1022,22 +980,6 @@ export const api = {
 
   listJobs: (includeArchived = false) =>
     request<ApiJob[]>("GET", `/api/jobs?include_archived=${includeArchived ? "true" : "false"}`),
-
-  suggestJobRequirements: (input: {
-    title: string;
-    company?: string;
-    workType?: string;
-    summary?: string;
-  }) =>
-    request<JobRequirements>("POST", "/api/jobs/suggest-requirements", {
-      json: {
-        title: input.title,
-        company: input.company ?? "",
-        work_type: input.workType ?? "",
-        summary: input.summary ?? "",
-      },
-      timeoutMs: 60_000,
-    }),
 
   createJob: (listing: JobListing) =>
     request<ApiJob>("POST", "/api/jobs", { json: jobPayload(listing, true) }),

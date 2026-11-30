@@ -5,9 +5,12 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  Clock3,
+  FileCheck2,
   FileSpreadsheet,
   FileUp,
   GraduationCap,
+  Info,
   Languages,
   LoaderCircle,
   MapPin,
@@ -25,8 +28,9 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { api } from "../api";
 import { blankCandidate, uid } from "../data";
 import { emptyListing } from "../jobs";
+import { getMatchingOverview } from "../matchingStats";
 import { parseEmployerSheet } from "../jobImport";
-import type { Candidate, JobListing, TemporaryMatchProfile } from "../types";
+import type { Candidate, JobListing, Language, TemporaryMatchProfile } from "../types";
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, Select, Textarea } from "./ui";
 import { LOCAL_API } from "../env";
 
@@ -331,6 +335,7 @@ export function JobMatching({
   candidates,
   listings,
   serverMode,
+  language,
   canManageSharedListings,
   jobsError,
   onSaveListing,
@@ -342,6 +347,7 @@ export function JobMatching({
   candidates: Candidate[];
   listings: JobListing[];
   serverMode: boolean;
+  language: Language;
   canManageSharedListings: boolean;
   jobsError: string;
   onSaveListing: (listing: JobListing) => boolean | Promise<boolean>;
@@ -385,6 +391,33 @@ export function JobMatching({
     candidates[0];
   const suggested = candidate?.suggestedJobIds ?? [];
   const positionJob = listings.find((job) => job.id === positionJobId) ?? listings[0];
+  const matchingOverview = useMemo(
+    () => getMatchingOverview(candidates, listings),
+    [candidates, listings],
+  );
+  const overviewStats = [
+    {
+      label: "Completed CVs",
+      km: "CV រួចរាល់",
+      value: matchingOverview.completed,
+      icon: FileCheck2,
+      tone: "blue",
+    },
+    {
+      label: "Matched CVs",
+      km: "CV ផ្គូផ្គងរួច",
+      value: matchingOverview.matched,
+      icon: CheckCircle2,
+      tone: "green",
+    },
+    {
+      label: "Not matched yet",
+      km: "CV មិនទាន់ផ្គូផ្គង",
+      value: matchingOverview.notMatched,
+      icon: Clock3,
+      tone: "amber",
+    },
+  ];
 
   // Listings can arrive after mount (server mode) or disappear when one is
   // deleted. The resolved `positionJob` already falls back, but the stored id
@@ -603,6 +636,34 @@ export function JobMatching({
           </Button>
         </div>
       </div>
+
+      <section className="matching-stats" aria-label="Matching overview">
+        <div className="stat-grid">
+          {overviewStats.map((stat) => {
+            const Icon = stat.icon;
+            return (
+              <Card className="stat-card" key={stat.label}>
+                <div className={`stat-icon ${stat.tone}`}>
+                  <Icon />
+                </div>
+                <div>
+                  <span>{language === "km" ? stat.km : stat.label}</span>
+                  <strong>{stat.value}</strong>
+                  <small>{language === "km" ? stat.label : stat.km}</small>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+        <p className="stat-note">
+          <Info size={14} />
+          <span>
+            {language === "km"
+              ? "រាប់តែ CV រួចរាល់ មិនមែន DEMO ឬ CV ដែលបានបិទទុកទេ។ CV ត្រូវបានចាត់ទុកថាផ្គូផ្គងរួច នៅពេលមានការងារដែលនៅបើកដំណើរយ៉ាងតិចមួយត្រូវបានជ្រើសរើសសម្រាប់ការណែនាំ។"
+              : "Counts cover completed, non-demo CVs only. A CV is matched when at least one live job has been marked for volunteer suggestion."}
+          </span>
+        </p>
+      </section>
 
       {/* Two toggle buttons, not an ARIA tablist: a tablist promises arrow-key
           navigation and a labelled tabpanel, and neither exists here. */}

@@ -9,6 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:job-import": "node --experimental-strip-types --test src/jobImport.test.mjs",
+    "test:matching-stats": "node --experimental-strip-types --test src/matchingStats.test.mjs",
     "format": "oxfmt"
   },
   "dependencies": {
