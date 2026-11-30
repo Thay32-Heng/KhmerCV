@@ -371,8 +371,11 @@ export interface ApiCV {
 
 export interface ApiJob {
   id: string;
-  source: "demo" | "volunteer";
+  source: "demo" | "volunteer" | "company";
   is_demo: boolean;
+  is_shared: boolean;
+  source_file: string;
+  level: "entry" | "mid" | "senior" | "unclassified";
   title: string;
   company: string;
   headcount: number | null;
@@ -587,6 +590,9 @@ export function jobFromApi(job: ApiJob): JobListing {
     id: job.id,
     isDemo: job.is_demo,
     source: job.source,
+    isShared: job.is_shared,
+    sourceFile: job.source_file,
+    level: job.level,
     title: job.title,
     company: job.company,
     headcount: job.headcount ?? null,
@@ -612,6 +618,7 @@ function jobPayload(listing: JobListing, includeClientId = false) {
     location: listing.location,
     work_type: listing.workType,
     summary: listing.summary,
+    level: listing.level ?? "unclassified",
     requirements: listing.requirements,
   };
 }
@@ -909,11 +916,15 @@ export const api = {
     ),
 
   /** Write About me (and the skills note) from the CV's own facts. */
-  enrichCv: (cvId: string, level: "low" | "medium" | "high" = "medium") =>
+  enrichCv: (
+    cvId: string,
+    level: "low" | "medium" | "high" = "medium",
+    skillsMode: "description" | "list" = "description",
+  ) =>
     request<{ available: boolean; message: string; cv: ApiCV | null }>(
       "POST",
       `/api/cvs/${cvId}/enrich`,
-      { json: { level }, timeoutMs: 60_000 },
+      { json: { level, skills_mode: skillsMode }, timeoutMs: 60_000 },
     ),
 
   /** Configuration only, unless `probe` asks for one tiny live call (cached 2 min). */

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+from fastapi import Response
+
 
 def test_job_listing_persists_a_per_position_headcount(client) -> None:
     payload = {
@@ -29,7 +31,7 @@ def test_job_listing_persists_a_per_position_headcount(client) -> None:
     assert response.status_code == 201
     assert response.json()["headcount"] == 8
     retried = client.post("/api/jobs", json=payload)
-    assert retried.status_code == 201
+    assert retried.status_code == 200
     assert retried.json()["id"] == response.json()["id"]
     assert (
         len(
@@ -196,3 +198,159 @@ def test_requirement_suggestions_fail_closed_on_provider_output(
 
     assert response.status_code == 502
     assert response.json()["error"]["code"] == "malformed_response"
+
+
+def _company_listing_payload(company: str) -> dict:
+    return {
+        "client_id": f"company-{uuid4().hex}",
+        "title": "Customer Service Officer",
+        "company": company,
+        "headcount": 2,
+        "location": "Phnom Penh",
+        "work_type": "Full-time",
+        "summary": "Answer client questions and keep loan files in order.",
+        "requirements": {
+            "skills": ["Communication"],
+            "experience": [],
+            "education": [],
+            "languages": ["Khmer", "English"],
+        },
+        "source": "company",
+        "source_file": "Prime MF Microfinace Plc,/Customer Service Officer - Lao Veasna.pdf",
+    }
+
+
+def test_company_listing_is_shared_and_traceable(client) -> None:
+    from app.db import SessionLocal
+    from app.models import JobListing
+
+    payload = _company_listing_payload(f"Shared Test {uuid4()}")
+    response = client.post("/api/jobs", json=payload)
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["source"] == "company"
+    assert body["is_shared"] is True
+    assert body["source_file"] == ""
+    assert body["level"] == "unclassified"
+    assert body["requirements"]["skills"] == ["Communication"]
+    with SessionLocal() as session:
+        stored = session.get(JobListing, body["id"])
+        assert stored is not None
+        assert stored.source_file == payload["source_file"]
+
+    listed = [
+        item for item in client.get("/api/jobs").json() if item["id"] == body["id"]
+    ]
+    assert len(listed) == 1
+    assert listed[0]["is_shared"] is True
+
+
+def test_volunteer_listing_stays_private_and_has_no_source_file(client) -> None:
+    response = client.post(
+        "/api/jobs",
+        json={
+            "title": "Shop Assistant",
+            "company": f"Private Test {uuid4()}",
+            "requirements": {
+                "skills": [],
+                "experience": [],
+                "education": [],
+                "languages": [],
+            },
+            "source_file": "ignored.pdf",
+        },
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["source"] == "volunteer"
+    assert body["is_shared"] is False
+    assert body["source_file"] == ""
+
+
+def test_only_an_admin_may_edit_a_shared_company_listing(monkeypatch) -> None:
+    from app import auth
+    from app.config import settings
+    from app.routers import jobs as jobs_router
+
+    monkeypatch.setattr(type(settings), "auth_enabled", property(lambda self: True))
+    listing = jobs_router.JobListing(
+        id="company-1",
+        owner_id=None,
+        source="company",
+        is_demo=False,
+        is_shared=True,
+        source_file="",
+        company="AEON",
+        title="Check out team",
+        headcount=None,
+        location="Phnom Penh",
+        work_type="",
+        summary="",
+        active=True,
+        created_at="2026-11-28T00:00:00Z",
+        updated_at="2026-11-28T00:00:00Z",
+        archived_at=None,
+    )
+
+    volunteer = auth.Principal(
+        id="user-1", email="v@example.com", name="V", role="user"
+    )
+    token = auth._principal.set(volunteer)
+    try:
+        try:
+            jobs_router._require_editable(listing)
+        except Exception as error:  # noqa: BLE001 - asserting the API error shape
+            assert getattr(error, "status_code", None) == 403
+            assert getattr(error, "code", "") == "company_listing_readonly"
+        else:
+            raise AssertionError("a volunteer must not edit a shared company listing")
+    finally:
+        auth._principal.reset(token)
+
+    admin = auth.Principal(id="admin-1", email="a@example.com", name="A", role="admin")
+    token = auth._principal.set(admin)
+    try:
+        jobs_router._require_editable(listing)
+    finally:
+        auth._principal.reset(token)
+
+
+def test_only_an_admin_may_create_a_shared_company_listing(monkeypatch) -> None:
+    from app import auth
+    from app.config import settings
+    from app.db import SessionLocal
+    from app.errors import ApiError
+    from app.routers import jobs as jobs_router
+    from app.schemas import JobListingCreate
+
+    monkeypatch.setattr(type(settings), "auth_enabled", property(lambda self: True))
+    payload = JobListingCreate(**_company_listing_payload(f"Admin Test {uuid4()}"))
+    volunteer = auth.Principal(
+        id="user-1", email="v@example.com", name="V", role="user"
+    )
+    token = auth._principal.set(volunteer)
+    try:
+        with SessionLocal() as session:
+            try:
+                jobs_router.create_job(payload, Response(), session)
+            except ApiError as error:
+                assert error.status_code == 403
+                assert error.code == "admin_only"
+            else:
+                raise AssertionError(
+                    "a volunteer must not publish a shared company listing"
+                )
+    finally:
+        auth._principal.reset(token)
+
+    admin = auth.Principal(id="admin-1", email="a@example.com", name="A", role="admin")
+    token = auth._principal.set(admin)
+    try:
+        with SessionLocal() as session:
+            created = jobs_router.create_job(payload, Response(), session)
+            assert created.is_shared is True
+            assert created.source_file == payload.source_file
+    finally:
+        auth._principal.reset(token)

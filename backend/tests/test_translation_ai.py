@@ -187,7 +187,7 @@ def test_provider_failure_is_reported_not_raised() -> None:
 
 
 def test_auth_error_says_so_without_leaking_the_key() -> None:
-    provider = FakeTranslator(code="auth_error")
+    provider = FakeTranslator(code="provider_http_401")
 
     result, message = generate_translation("experience:x", HOTEL_KHMER, translator=provider)
 
@@ -288,6 +288,19 @@ def test_a_schemeless_base_url_degrades_to_inert_instead_of_raising() -> None:
     assert status["detail"] == "provider_bad_base_url"
 
 
+def test_a_base_url_with_tracking_query_is_rejected_as_misconfigured() -> None:
+    configured = _configured(
+        ai_base_url="https://api.groq.com/openai/v1?utm_source=chatgpt.com"
+    )
+
+    translator = build_translator(configured)
+    status = translator_status(configured)
+
+    assert translator.name == "none"
+    assert status["configured"] is False
+    assert status["detail"] == "provider_bad_base_url"
+
+
 def test_a_broken_endpoint_returns_a_code_instead_of_raising() -> None:
     translator = OpenAICompatTranslator(
         name="deepseek",
@@ -304,6 +317,92 @@ def test_a_broken_endpoint_returns_a_code_instead_of_raising() -> None:
     assert "sk-live-test" not in result.code
 
 
+def test_provider_retries_one_temporary_503(monkeypatch) -> None:
+    translator = OpenAICompatTranslator(
+        name="gemini",
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+        api_key="test-key",
+        model="gemini-3.8-flash",
+        timeout=3,
+    )
+    calls = 0
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self) -> bytes:
+            content = json.dumps({"english": "Sok Dara"})
+            return json.dumps({"choices": [{"message": {"content": content}}]}).encode()
+
+    def fake_open(_request, timeout):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            body = json.dumps({"error": {"code": 503, "status": "UNAVAILABLE"}}).encode()
+            raise urllib.error.HTTPError(
+                translator.endpoint,
+                503,
+                "Service Unavailable",
+                {},
+                io.BytesIO(body),
+            )
+        return FakeResponse()
+
+    monkeypatch.setattr(provider_module._OPENER, "open", fake_open)
+    content, code = translator._post([{"role": "user", "content": "test"}])
+
+    assert code == ""
+    assert json.loads(content)["english"] == "Sok Dara"
+    assert calls == 2
+
+
+def test_groq_gpt_oss_uses_supported_request_shape(monkeypatch) -> None:
+    translator = OpenAICompatTranslator(
+        name="groq",
+        base_url="https://api.groq.com/openai/v1",
+        api_key="test-key",
+        model="openai/gpt-oss-120b",
+    )
+    seen: dict[str, object] = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self) -> bytes:
+            return json.dumps(
+                {"choices": [{"message": {"content": json.dumps({"english": "OK"})}}]}
+            ).encode()
+
+    def fake_open(request, timeout):
+        seen.update(json.loads(request.data.decode()))
+        return FakeResponse()
+
+    monkeypatch.setattr(provider_module._OPENER, "open", fake_open)
+    content, code = translator._post(
+        [
+            {"role": "system", "content": "Return JSON only."},
+            {"role": "user", "content": "Translate this."},
+        ],
+        max_tokens=123,
+    )
+
+    assert code == ""
+    assert json.loads(content)["english"] == "OK"
+    assert seen["max_completion_tokens"] == 123
+    assert "max_tokens" not in seen
+    assert seen["reasoning_effort"] == "low"
+    assert seen["include_reasoning"] is False
+    assert seen["messages"] == [{"role": "user", "content": "Return JSON only.\n\nTranslate this."}]
+
+
 def test_status_never_contains_the_api_key() -> None:
     configured = _configured()
 
@@ -311,6 +410,41 @@ def test_status_never_contains_the_api_key() -> None:
 
     assert "sk-live-test" not in payload
     assert "api_key" not in payload
+
+
+def test_opencode_go_sends_its_client_and_stable_session_headers(monkeypatch) -> None:
+    configured = replace(
+        _configured(),
+        ai_provider="opencode-go",
+        ai_base_url="https://opencode.ai/inference/go/openai/v1",
+        ai_model="glm-5.3-flash",
+    )
+    translator = build_translator(configured)
+    assert isinstance(translator, OpenAICompatTranslator)
+    seen: dict[str, str] = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self) -> bytes:
+            content = json.dumps({"english": "Production assistant"})
+            return json.dumps({"choices": [{"message": {"content": content}}]}).encode()
+
+    def fake_open(request, timeout):
+        seen.update({key.lower(): value for key, value in request.header_items()})
+        return FakeResponse()
+
+    monkeypatch.setattr(provider_module._OPENER, "open", fake_open)
+    content, code = translator._post([{"role": "user", "content": "test"}])
+
+    assert code == ""
+    assert json.loads(content)["english"] == "Production assistant"
+    assert seen["user-agent"].lower() == "khmercv/1.0"
+    assert seen["x-opencode-session"].startswith("ses_")
 
 
 class _ChatCompletionsHandler(http.server.BaseHTTPRequestHandler):
@@ -401,6 +535,112 @@ def test_the_row_budget_is_sent_as_max_tokens(monkeypatch) -> None:
 
     assert seen[0]["max_tokens"] == 2048
     assert seen[1]["max_tokens"] == 900
+
+
+def test_outgoing_provider_request_headers_and_url_and_key_strip(monkeypatch) -> None:
+    captured_req = []
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self) -> bytes:
+            content = json.dumps({"choices": [{"message": {"content": "ok"}}]})
+            return content.encode()
+
+    def fake_open(request, timeout):
+        captured_req.append(request)
+        return FakeResponse()
+
+    monkeypatch.setattr(provider_module._OPENER, "open", fake_open)
+
+    translator = OpenAICompatTranslator(
+        name="groq",
+        base_url="https://api.groq.com/openai/v1///",
+        api_key='  \n"gsk-secret-key"\n  ',
+        model="openai/gpt-oss-120b",
+        timeout=10,
+    )
+
+    assert translator.endpoint == "https://api.groq.com/openai/v1/chat/completions"
+    assert translator.api_key == "gsk-secret-key"
+
+    translator._post([{"role": "user", "content": "hello"}])
+
+    assert len(captured_req) == 1
+    req = captured_req[0]
+    assert req.full_url == "https://api.groq.com/openai/v1/chat/completions"
+    headers = {k.lower(): v for k, v in req.header_items()}
+    assert headers["user-agent"] == "KhmerCV/1.0"
+    assert headers["accept"] == "application/json"
+    assert headers["content-type"] == "application/json"
+    assert headers["authorization"] == "Bearer gsk-secret-key"
+
+
+def test_provider_http_error_handling_logs_and_returns_status_and_body_without_secret(
+    monkeypatch, caplog
+) -> None:
+    import logging
+    import io
+
+    api_key = "gsk-super-secret"
+    body_text = "Access denied by Cloudflare (error 1020)"
+
+    class FakeHTTPError(urllib.error.HTTPError):
+        def __init__(self):
+            super().__init__(
+                "https://api.groq.com/openai/v1/chat/completions",
+                403,
+                "Forbidden",
+                {},
+                io.BytesIO(f"{body_text} secret={api_key}".encode("utf-8")),
+            )
+
+    def fake_open_err(request, timeout):
+        raise FakeHTTPError()
+
+    monkeypatch.setattr(provider_module._OPENER, "open", fake_open_err)
+
+    translator = OpenAICompatTranslator(
+        name="groq",
+        base_url="https://api.groq.com/openai/v1",
+        api_key=api_key,
+        model="openai/gpt-oss-120b",
+        timeout=10,
+    )
+
+    with caplog.at_level(logging.ERROR):
+        content, code = translator._post([{"role": "user", "content": "hello"}])
+
+    assert content == ""
+    assert code.startswith("provider_http_403-")
+    assert body_text in code
+    assert api_key not in code
+    assert "[REDACTED]" in code
+
+    # Verify log output
+    log_text = caplog.text
+    assert "403" in log_text
+    assert body_text in log_text
+    assert api_key not in log_text
+    assert "Authorization" not in log_text
+
+    # Verify message_for in import_cv and translation
+    from app.import_cv import message_for as import_msg_for
+    from app.translation import _message_for as trans_msg_for
+
+    msg1 = import_msg_for(code)
+    assert "403" in msg1
+    assert body_text in msg1
+    assert api_key not in msg1
+
+    msg2 = trans_msg_for(code)
+    assert "403" in msg2
+    assert body_text in msg2
+    assert api_key not in msg2
 
 
 # --------------------------------------------------------------------------

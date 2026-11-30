@@ -619,9 +619,13 @@ export default function App() {
     }
   };
 
-  const enrichCandidate = async (id: string, level: DetailLevel) => {
+  const enrichCandidate = async (
+    id: string,
+    level: DetailLevel,
+    skillsMode: "description" | "list" = "description",
+  ) => {
     try {
-      const result = await api.enrichCv(id, level);
+      const result = await api.enrichCv(id, level, skillsMode);
       if (!result.available || !result.cv) {
         return { ok: false, message: result.message };
       }
@@ -1462,6 +1466,7 @@ export default function App() {
         listings={allListings}
         serverMode={serverMode}
         language={settings.language}
+        canManageSharedListings={session?.user.role === "admin"}
         jobsError={jobsError}
         onSaveListing={saveVolunteerJob}
         onDeleteListing={deleteVolunteerJob}
