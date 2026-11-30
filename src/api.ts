@@ -958,11 +958,15 @@ export const api = {
     ),
 
   /** Write About me (and the skills note) from the CV's own facts. */
-  enrichCv: (cvId: string, level: "low" | "medium" | "high" = "medium") =>
+  enrichCv: (
+    cvId: string,
+    level: "low" | "medium" | "high" = "medium",
+    skillsMode: "description" | "list" = "description",
+  ) =>
     request<{ available: boolean; message: string; cv: ApiCV | null }>(
       "POST",
       `/api/cvs/${cvId}/enrich`,
-      { json: { level }, timeoutMs: 60_000 },
+      { json: { level, skills_mode: skillsMode }, timeoutMs: 60_000 },
     ),
 
   /** Configuration only, unless `probe` asks for one tiny live call (cached 2 min). */

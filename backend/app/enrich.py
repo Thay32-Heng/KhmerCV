@@ -118,8 +118,21 @@ def _reject_reason(profile: str, note: str, facts_text: str) -> str:
     return ""
 
 
+_LIST_NOTE_RULE = (
+    "3 to 5 concise hard-skill items derived directly from the candidate's work "
+    "experience, role, and certificates in FACTS (for example: "
+    "'Structural Framework Construction', 'Electrical Wiring and Installation', "
+    "'GPS Navigation and Route Planning'). Separate each item with a newline (\\n). "
+    "No bullet symbols, no markdown, no numbering, and no trailing periods."
+)
+
+
 def generate(
-    cv: CVOut, level: str, translator: object | None = None
+    cv: CVOut,
+    level: str,
+    translator: object | None = None,
+    *,
+    skills_mode: str = "description",
 ) -> tuple[str, str, str]:
     """Return ``(profile, skills_note, error_code)``.
 
@@ -138,6 +151,8 @@ def generate(
         return "", "", "not_enough_facts"
 
     profile_rule, note_rule = _RULES[level]
+    if skills_mode == "list":
+        note_rule = _LIST_NOTE_RULE
     system = _SYSTEM.format(profile_rule=profile_rule, note_rule=note_rule)
     facts_text = json.dumps(facts, ensure_ascii=False)
     payload, code = provider.complete_json(
@@ -159,6 +174,13 @@ def generate(
     reason = _reject_reason(profile, note, facts_text)
     if reason:
         return "", "", reason
+    if skills_mode == "list" and note:
+        items = [
+            line.lstrip("•-* ").strip()
+            for line in note.splitlines()
+            if line.lstrip("•-* ").strip()
+        ]
+        note = "\n".join(f"• {item}" for item in items[:5])
     return profile, note, ""
 
 
