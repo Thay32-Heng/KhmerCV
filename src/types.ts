@@ -1,15 +1,25 @@
 export type Language = "km" | "en";
-export type Page = "dashboard" | "create" | "cvs" | "matching" | "templates" | "users" | "settings";
+export type Page =
+  | "dashboard"
+  | "create"
+  | "cvs"
+  | "matching"
+  | "templates"
+  | "companies"
+  | "users"
+  | "settings";
 export type TemplateId =
   | "modern"
   | "classic"
   | "purple"
   | "slate"
   | "navy"
+  | "reference"
   | "sheet"
   | "ribbon"
   | "muth"
-  | "mono";
+  | "mono"
+  | "charcoal";
 
 /** How much the AI may write beyond the sheet facts. */
 export type DetailLevel = "low" | "medium" | "high";
@@ -213,6 +223,11 @@ export interface JobListing {
   location: string;
   workType: string;
   summary: string;
+  category?: string;
+  salary?: string;
+  benefits?: string;
+  responsibilities?: string;
+  sourceFile?: string;
   requirements: JobRequirements;
   updatedAt: string;
 }

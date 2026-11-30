@@ -8,7 +8,17 @@ from pydantic import BaseModel, Field, field_validator
 
 Status = Literal["Draft", "Completed"]
 Template = Literal[
-    "modern", "classic", "purple", "slate", "navy", "sheet", "ribbon", "muth", "mono"
+    "modern",
+    "classic",
+    "purple",
+    "slate",
+    "navy",
+    "reference",
+    "sheet",
+    "ribbon",
+    "muth",
+    "mono",
+    "charcoal",
 ]
 ResultType = Literal["manual", "prototype", "ai", "unavailable"]
 DetailLevel = Literal["low", "medium", "high"]
@@ -237,6 +247,11 @@ class JobListingIn(BaseModel):
     location: str = ""
     work_type: str = ""
     summary: str = ""
+    category: str = ""
+    salary: str = ""
+    benefits: str = ""
+    responsibilities: str = ""
+    source_file: str = ""
     requirements: JobRequirements = Field(default_factory=JobRequirements)
 
 

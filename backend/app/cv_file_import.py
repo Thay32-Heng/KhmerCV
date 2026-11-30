@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import PurePosixPath
+import re
+import unicodedata
 from zipfile import BadZipFile, ZipFile
 
 from docx import Document
@@ -192,6 +194,17 @@ def _pdf_page_image(page) -> bytes | None:
     return best
 
 
+_KHMER_SPACE_BEFORE_MARK = re.compile(r"[ \t]+([\u17b6-\u17d3\u17dd])")
+_KHMER_SPACE_AFTER_COENG = re.compile(r"\u17d2[ \t]+([\u1780-\u17a2])")
+
+
+def _normalize_khmer_pdf_text(text: str) -> str:
+    """Repair spurious spaces inside Khmer clusters from PDF text extraction."""
+    normalized = unicodedata.normalize("NFC", text)
+    normalized = _KHMER_SPACE_BEFORE_MARK.sub(r"\1", normalized)
+    return _KHMER_SPACE_AFTER_COENG.sub("\u17d2\\1", normalized)
+
+
 def _extract(
     filename: str | None, data: bytes, *, keep_scanned: bool
 ) -> ExtractedDocument:
@@ -225,7 +238,7 @@ def _extract(
                         )
 
                 page_text = page.extract_text(visitor_text=guard_text) or ""
-                parts.append(page_text)
+                parts.append(_normalize_khmer_pdf_text(page_text))
                 if keep_scanned and not page_text.strip():
                     image = _pdf_page_image(page)
                     if image is not None:

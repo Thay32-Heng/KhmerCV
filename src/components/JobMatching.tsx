@@ -191,6 +191,8 @@ export function JobMatching({
   onDismissJobsError,
   onToggleSuggested,
   onOpenCv,
+  targetJobId,
+  onClearTargetJob,
 }: {
   candidates: Candidate[];
   listings: JobListing[];
@@ -202,6 +204,8 @@ export function JobMatching({
   onToggleSuggested: (candidate: Candidate, jobId: string) => void;
   /** Opens one candidate's CV in the wizard. */
   onOpenCv: (candidate: Candidate) => void;
+  targetJobId?: string | null;
+  onClearTargetJob?: () => void;
 }) {
   const [view, setView] = useState<"candidate" | "position">("candidate");
   const [candidateId, setCandidateId] = useState(candidates[0]?.id ?? "");
@@ -303,6 +307,7 @@ export function JobMatching({
       .map((job) => calculateJobMatch(candidate, job))
       .filter(
         (result) =>
+          (!targetJobId || result.job.id === targetJobId) &&
           (!query ||
             `${result.job.title} ${result.job.company} ${result.job.location}`
               .toLowerCase()
@@ -310,7 +315,15 @@ export function JobMatching({
           (!suggestedOnly || suggested.includes(result.job.id)),
       )
       .sort((a, b) => b.percentage - a.percentage);
-  }, [candidate, listings, query, suggestedOnly, suggested]);
+  }, [candidate, listings, query, suggestedOnly, suggested, targetJobId]);
+
+  useEffect(() => {
+    if (targetJobId) {
+      setPositionJobId(targetJobId);
+      setQuery("");
+      setSuggestedOnly(false);
+    }
+  }, [targetJobId]);
 
   const openMatch = matches.find((result) => result.job.id === openJobId);
   const topMatch = matches[0]?.percentage ?? 0;
@@ -653,6 +666,34 @@ export function JobMatching({
               </span>
             </div>
           </Card>
+
+          {targetJobId && (() => {
+            const focused = listings.find((item) => item.id === targetJobId);
+            if (!focused) return null;
+            return (
+              <Card
+                style={{
+                  padding: "0.9rem 1.15rem",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "1rem",
+                  flexWrap: "wrap",
+                  border: "1px solid #BFDBFE",
+                  background: "#EFF6FF",
+                }}
+              >
+                <span>
+                  <strong>Focused position:</strong> {focused.title} — {focused.company}
+                </span>
+                {onClearTargetJob && (
+                  <Button variant="ghost" onClick={onClearTargetJob}>
+                    Show all listings
+                  </Button>
+                )}
+              </Card>
+            );
+          })()}
 
           <Card className="matching-toolbar">
             <div className="search-field">
@@ -1334,6 +1375,9 @@ function ManageListingsDialog({
   const [sheetImportOpen, setSheetImportOpen] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
+  const [pdfParsing, setPdfParsing] = useState(false);
+  const [pdfError, setPdfError] = useState("");
+  const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const [suggestionMessage, setSuggestionMessage] = useState("");
   const [suggestionError, setSuggestionError] = useState("");
   const suggestionGeneration = useRef(0);
@@ -1349,6 +1393,29 @@ function ManageListingsDialog({
 
   const patch = (updates: Partial<typeof draft>) =>
     setDraft((current) => ({ ...current, ...updates }));
+
+  const handlePdfUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setPdfError("");
+    setPdfParsing(true);
+    try {
+      const { listing } = await api.parseJobPdf(file);
+      patch({
+        title: listing.title || draft.title,
+        company: listing.company || draft.company,
+        location: listing.location || draft.location,
+        workType: listing.work_type || draft.workType,
+        responsibilities: listing.responsibilities || draft.responsibilities,
+        summary: listing.summary || draft.summary,
+      });
+      setSuggestionMessage("PDF imported via Vision AI. Review and edit the fields before saving.");
+    } catch (error) {
+      setPdfError(error instanceof Error ? error.message : "Could not parse the PDF.");
+    } finally {
+      setPdfParsing(false);
+      if (pdfInputRef.current) pdfInputRef.current.value = "";
+    }
+  };
 
   const suggestRequirements = async () => {
     const generation = ++suggestionGeneration.current;
@@ -1554,12 +1621,35 @@ function ManageListingsDialog({
           <div className="listing-editor">
             <div className="listing-manager-head">
               <h3>{editing ? "Edit listing" : "New company listing"}</h3>
-              {editing && (
-                <Button variant="ghost" onClick={onCancelEdit}>
-                  Cancel edit
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <input
+                  ref={pdfInputRef}
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  style={{ display: "none" }}
+                  onChange={(event) => void handlePdfUpload(event.target.files?.[0])}
+                />
+                <Button
+                  variant="secondary"
+                  disabled={!serverMode || pdfParsing}
+                  loading={pdfParsing}
+                  onClick={() => pdfInputRef.current?.click()}
+                  title="Convert PDF pages to images and extract Khmer/English job details with Vision AI"
+                >
+                  {pdfParsing ? "Reading PDF..." : "Import from PDF"}
                 </Button>
-              )}
+                {editing && (
+                  <Button variant="ghost" onClick={onCancelEdit}>
+                    Cancel edit
+                  </Button>
+                )}
+              </div>
             </div>
+            {pdfError && (
+              <p className="field-error" style={{ marginBottom: 8 }}>
+                {pdfError}
+              </p>
+            )}
             <div className="listing-form">
               <Field required label="Job title">
                 <Input
@@ -1603,12 +1693,22 @@ function ManageListingsDialog({
                   placeholder="Full-time, part-time, contract..."
                 />
               </Field>
-              <Field label="Summary">
+              <Field label="Duty & Responsibility">
                 <Textarea
-                  rows={2}
+                  rows={4}
+                  lang="km"
+                  value={draft.responsibilities}
+                  onChange={(event) => patch({ responsibilities: event.target.value })}
+                  placeholder="One bullet per line"
+                />
+              </Field>
+              <Field label="Qualification & Requirements">
+                <Textarea
+                  rows={3}
+                  lang="km"
                   value={draft.summary}
                   onChange={(event) => patch({ summary: event.target.value })}
-                  placeholder="Short description of the role"
+                  placeholder="Qualifications and requirements, one bullet per line"
                 />
               </Field>
               <div className="requirement-suggestion">
@@ -1697,6 +1797,7 @@ function ManageListingsDialog({
                     headcount: draft.headcount ? Number(draft.headcount) : null,
                     location: draft.location.trim(),
                     workType: draft.workType.trim(),
+                    responsibilities: draft.responsibilities.trim(),
                     summary: draft.summary.trim(),
                     requirements: {
                       skills: splitList(draft.skills),
@@ -2093,6 +2194,7 @@ type ListingDraft = {
   headcount: string;
   location: string;
   workType: string;
+  responsibilities: string;
   summary: string;
   skills: string;
   experience: string;
@@ -2106,6 +2208,7 @@ const emptyDraft = (): ListingDraft => ({
   headcount: "",
   location: "",
   workType: "",
+  responsibilities: "",
   summary: "",
   skills: "",
   experience: "",
@@ -2119,6 +2222,7 @@ const serializeDraft = (listing: JobListing): ListingDraft => ({
   headcount: listing.headcount == null ? "" : String(listing.headcount),
   location: listing.location,
   workType: listing.workType,
+  responsibilities: listing.responsibilities ?? "",
   summary: listing.summary,
   skills: listing.requirements.skills.join(", "),
   experience: listing.requirements.experience.join(", "),

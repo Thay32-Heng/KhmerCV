@@ -1,6 +1,7 @@
 import {
   Bell,
   BriefcaseBusiness,
+  Building2,
   Users,
   ChevronDown,
   FilePlus2,
@@ -25,6 +26,7 @@ const navItems: { id: Page; icon: typeof LayoutDashboard; en: string; km: string
   { id: "cvs", icon: Files, en: "My CVs", km: "CV របស់ខ្ញុំ" },
   { id: "matching", icon: BriefcaseBusiness, en: "Job Matching", km: "ផ្គូផ្គងការងារ" },
   { id: "templates", icon: Sparkles, en: "CV Templates", km: "គំរូ CV" },
+  { id: "companies", icon: Building2, en: "Company and Jobs", km: "ក្រុមហ៊ុន និងការងារ" },
   { id: "users", icon: Users, en: "Users", km: "អ្នកប្រើប្រាស់" },
   { id: "settings", icon: Settings, en: "Settings", km: "ការកំណត់" },
 ];

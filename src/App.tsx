@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CVPreview, PhotoPlaceholder } from "./components/CVPreview";
+import { CompanyAndJobs } from "./components/CompanyAndJobs";
 import { JobMatching } from "./components/JobMatching";
 import { AppLayout } from "./components/Layout";
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, Select } from "./components/ui";
@@ -262,6 +263,7 @@ function mergeGeneratedEnrichment(current: Candidate, enriched: Candidate): Cand
 
 export default function App() {
   const [page, setPage] = useState<Page>("dashboard");
+  const [matchingTargetJobId, setMatchingTargetJobId] = useState<string | null>(null);
   const [settings, setSettings] = useState<Settings>(readSettings);
   const serverMode = settings.storageMode === "server";
   const [session, setSession] = useState<Session | null>(() => {
@@ -1471,6 +1473,8 @@ export default function App() {
         onDismissJobsError={() => setJobsError("")}
         onToggleSuggested={toggleSuggestedJob}
         onOpenCv={openRecord}
+        targetJobId={matchingTargetJobId}
+        onClearTargetJob={() => setMatchingTargetJobId(null)}
       />
     ) : page === "templates" ? (
       <Templates
@@ -1481,6 +1485,15 @@ export default function App() {
         }}
         candidate={demoCandidate}
         startNew={startNew}
+      />
+    ) : page === "companies" ? (
+      <CompanyAndJobs
+        listings={allListings}
+        language={settings.language}
+        onMatchJob={(job) => {
+          setMatchingTargetJobId(job.id);
+          setPage("matching");
+        }}
       />
     ) : page === "users" && session?.user.role === "admin" ? (
       <UsersPage

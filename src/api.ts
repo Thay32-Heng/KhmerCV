@@ -399,6 +399,11 @@ export interface ApiJob {
   location: string;
   work_type: string;
   summary: string;
+  category?: string;
+  salary?: string;
+  benefits?: string;
+  responsibilities?: string;
+  source_file?: string;
   requirements: JobRequirements;
   active: boolean;
   created_at: string;
@@ -613,6 +618,11 @@ export function jobFromApi(job: ApiJob): JobListing {
     location: job.location,
     workType: job.work_type,
     summary: job.summary,
+    category: job.category || "",
+    salary: job.salary || "",
+    benefits: job.benefits || "",
+    responsibilities: job.responsibilities || "",
+    sourceFile: job.source_file || "",
     requirements: {
       skills: [...job.requirements.skills],
       experience: [...job.requirements.experience],
@@ -632,6 +642,11 @@ function jobPayload(listing: JobListing, includeClientId = false) {
     location: listing.location,
     work_type: listing.workType,
     summary: listing.summary,
+    category: listing.category ?? "",
+    salary: listing.salary ?? "",
+    benefits: listing.benefits ?? "",
+    responsibilities: listing.responsibilities ?? "",
+    source_file: listing.sourceFile ?? "",
     requirements: listing.requirements,
   };
 }
@@ -736,6 +751,30 @@ export const api = {
       }
       throw error;
     }
+  },
+
+  /** Parse a job-description PDF via page-to-JPG vision extraction (never text-layer). */
+  parseJobPdf: async (file: File) => {
+    const body = new FormData();
+    body.append("file", file, file.name);
+    return request<{
+      pages: number;
+      listing: {
+        company: string;
+        title: string;
+        location: string;
+        work_type: string;
+        salary: string;
+        benefits: string;
+        category: string;
+        responsibilities: string;
+        summary: string;
+        source_file: string;
+      };
+    }>("POST", "/api/jobs/parse-pdf", {
+      body,
+      timeoutMs: 90_000,
+    });
   },
 
   /** Extract qualifications for one-time matching; this never creates a CV row. */
