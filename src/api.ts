@@ -352,6 +352,7 @@ export interface ApiCV {
   photo_file_id: string | null;
   photo_url: string | null;
   source_file_name: string | null;
+  can_edit: boolean;
   owner_email: string | null;
   photo_position_y: number;
   photo_position_x: number;
@@ -529,6 +530,7 @@ export function candidateFromApi(cv: ApiCV, photo?: string): Candidate {
     createdAt: cv.created_at,
     archivedAt: cv.archived_at ?? undefined,
     ownerEmail: cv.owner_email ?? undefined,
+    canEdit: cv.can_edit,
   };
 }
 

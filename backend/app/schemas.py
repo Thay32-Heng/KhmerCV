@@ -165,6 +165,9 @@ class CVOut(CVBase):
     photo_file_id: str | None = None
     photo_url: str | None = None
     source_file_name: str | None = None
+    # Whether the current account may change this CV; regular users can still
+    # read CVs owned by other accounts.
+    can_edit: bool = False
     # Only filled for administrators, so oversight lists show whose CV it is.
     owner_email: str | None = None
 

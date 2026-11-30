@@ -97,16 +97,9 @@ def list_cvs(
     include_archived: bool = False,
     session: Session = Depends(get_session),
 ) -> list[CVOut]:
-    principal = current_principal() if settings.auth_enabled else None
     statement = select(CV).options(*CV_LOAD_OPTIONS).order_by(CV.updated_at.desc())
     if not include_archived:
         statement = statement.where(CV.archived_at.is_(None))
-    if principal is not None and not principal.is_admin:
-        # Shared demo rows stay visible; everyone else sees only their own CVs.
-        statement = statement.where(
-            (CV.owner_id == principal.id)
-            | (CV.owner_id.is_(None) & CV.is_demo.is_(True))
-        )
     return [cv_out(cv) for cv in session.scalars(statement)]
 
 
@@ -834,7 +827,8 @@ def restore_cv(cv_id: str, session: Session = Depends(get_session)) -> CVOut:
 
 @router.post("/{cv_id}/duplicate", response_model=CVOut, status_code=201)
 def duplicate_cv(cv_id: str, session: Session = Depends(get_session)) -> CVOut:
-    source = get_cv_or_404(session, cv_id)
+    # Duplicating another account's CV is an operation on that CV, not a read.
+    source = get_cv_or_404(session, cv_id, write=True)
     now = utcnow_iso()
     principal = current_principal() if settings.auth_enabled else None
     copy = CV(

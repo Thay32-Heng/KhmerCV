@@ -2604,6 +2604,26 @@ input[type="range"] {
   padding: 24px;
   overflow: auto;
 }
+
+.shared-cv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.shared-cv-preview {
+  overflow: hidden;
+}
+
+.shared-cv-preview .cv-stage {
+  min-height: auto;
+}
+
+@media (max-width: 720px) {
+  .shared-cv-actions {
+    width: 100%;
+  }
+}
 .cv-page-slot {
   position: relative;
   flex: 0 0 auto;

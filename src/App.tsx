@@ -280,6 +280,7 @@ export default function App() {
     settings.storageMode === "server" ? [] : readRecords(),
   );
   const [editing, setEditing] = useState<Candidate | null>(null);
+  const [viewing, setViewing] = useState<Candidate | null>(null);
   const [sourcePreview, setSourcePreview] = useState<Candidate | null>(null);
   const [toast, setToast] = useState("");
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -423,7 +424,10 @@ export default function App() {
     openToken.current += 1;
     setPage(next);
     if (next !== "create") setSourcePreview(null);
-    if (next !== "create") setEditing(null);
+    if (next !== "create") {
+      setEditing(null);
+      setViewing(null);
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   useEffect(() => {
@@ -695,6 +699,14 @@ export default function App() {
     setRecords((current) =>
       current.map((item) => (item.id === record.id ? { ...source, photo } : item)),
     );
+    if (serverMode && source.canEdit !== true) {
+      setEditing(null);
+      setSourcePreview(null);
+      setViewing({ ...structuredClone(source), photo });
+      setPage("create");
+      return;
+    }
+    setViewing(null);
     if (source.sourceFileName) {
       setEditing(null);
       setSourcePreview({ ...structuredClone(source), photo });
@@ -1361,10 +1373,31 @@ export default function App() {
         navigate={navigate}
       />
     ) : page === "create" ? (
-      sourcePreview ? (
+      viewing ? (
+        <ReadOnlyCVView
+          candidate={viewing}
+          onBack={() => navigate("cvs")}
+          onViewSource={
+            viewing.sourceFileName
+              ? () => {
+                  setSourcePreview(viewing);
+                  setViewing(null);
+                  setPage("create");
+                }
+              : undefined
+          }
+        />
+      ) : sourcePreview ? (
         <SourceCVPreview
           candidate={sourcePreview}
-          onBack={() => setSourcePreview(null)}
+          canEdit={!serverMode || sourcePreview.canEdit === true}
+          onBack={() => {
+            setSourcePreview(null);
+            if (serverMode && sourcePreview.canEdit !== true) {
+              setViewing(sourcePreview);
+              setPage("create");
+            }
+          }}
           onEdit={() => {
             // Opened from the editor: keep the unsaved work, just go back.
             setEditing((current) => current ?? structuredClone(sourcePreview));
@@ -1761,9 +1794,9 @@ function Dashboard({
               </>
             ) : (
               <>
-                <b>Account library</b> Candidate records are stored in this deployment&apos;s
-                database. Each account sees only its own CVs; demo records are excluded from
-                candidate statistics.
+                <b>Shared CV library</b> Candidate records are stored in this deployment&apos;s
+                database. Volunteers can view every CV and edit only their own; demo records are
+                excluded from candidate statistics.
               </>
             )
           ) : (
@@ -1962,6 +1995,8 @@ function RecentTable({
         </thead>
         <tbody>
           {records.map((record) => {
+            const canManage = !serverMode || record.canEdit === true;
+            const canSelect = selecting && canManage;
             const matchStatus = liveJobIds
               ? getCvMatchingStatus(record, liveJobIds)
               : "notEligible";
@@ -1979,9 +2014,9 @@ function RecentTable({
               <tr
                 key={record.id}
                 className={selected.includes(record.id) ? "is-selected" : ""}
-                onClick={() => selecting && onSelect?.(record.id)}
+                onClick={() => canSelect && onSelect?.(record.id)}
               >
-                {selecting && (
+                {canSelect && (
                   <td className="select-cell">
                     <input
                       type="checkbox"
@@ -2052,22 +2087,30 @@ function RecentTable({
                 <td onClick={(event) => event.stopPropagation()}>
                   <div className="row-actions">
                     <Button variant="secondary" onClick={() => openRecord(record)}>
-                      {record.status === "Draft" ? "Continue editing" : "View"}
+                      {serverMode && record.canEdit !== true
+                        ? "View"
+                        : record.status === "Draft"
+                          ? "Continue editing"
+                          : "View"}
                     </Button>
-                    <button
-                      className="icon-btn"
-                      title="Duplicate"
-                      onClick={() => duplicate(record)}
-                    >
-                      <Copy size={17} />
-                    </button>
-                    <button
-                      className="icon-btn danger"
-                      title={serverMode ? "Archive (recoverable)" : "Delete"}
-                      onClick={() => deleteRecord(record.id)}
-                    >
-                      <Trash2 size={17} />
-                    </button>
+                    {(!serverMode || record.canEdit === true) && (
+                      <>
+                        <button
+                          className="icon-btn"
+                          title="Duplicate"
+                          onClick={() => duplicate(record)}
+                        >
+                          <Copy size={17} />
+                        </button>
+                        <button
+                          className="icon-btn danger"
+                          title={serverMode ? "Archive (recoverable)" : "Delete"}
+                          onClick={() => deleteRecord(record.id)}
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -2079,12 +2122,49 @@ function RecentTable({
   );
 }
 
+function ReadOnlyCVView({
+  candidate,
+  onBack,
+  onViewSource,
+}: {
+  candidate: Candidate;
+  onBack: () => void;
+  onViewSource?: () => void;
+}) {
+  return (
+    <section className="content-page shared-cv-view">
+      <div className="page-heading">
+        <div>
+          <span className="eyebrow">READ-ONLY CV</span>
+          <h2>{candidate.nameEn || candidate.nameKm || "Candidate CV"}</h2>
+          <p>You can view this CV, but only its owner or an administrator can make changes.</p>
+        </div>
+        <div className="shared-cv-actions">
+          {onViewSource && (
+            <Button variant="secondary" onClick={onViewSource}>
+              View original CV
+            </Button>
+          )}
+          <Button variant="secondary" onClick={onBack}>
+            Back to CV library
+          </Button>
+        </div>
+      </div>
+      <Card className="shared-cv-preview">
+        <CVPreview candidate={candidate} fitWidth />
+      </Card>
+    </section>
+  );
+}
+
 function SourceCVPreview({
   candidate,
+  canEdit,
   onBack,
   onEdit,
 }: {
   candidate: Candidate;
+  canEdit: boolean;
   onBack: () => void;
   onEdit: () => void;
 }) {
@@ -2138,14 +2218,16 @@ function SourceCVPreview({
           <h2>{candidate.nameEn || candidate.nameKm || "Uploaded CV"}</h2>
           <p>
             This is the original file you uploaded. The website’s CV design has not replaced it.
-            Choose Edit only when you want to work with the extracted details.
+            {canEdit
+              ? " Choose Edit only when you want to work with the extracted details."
+              : " This CV is view-only because it belongs to another account."}
           </p>
-          {nameMissing && (
+          {canEdit && nameMissing && (
             <p className="source-cv-note">
               AI could not read the name from this file. Add it in Edit; nothing was invented.
             </p>
           )}
-          {unnamedScans > 0 && (
+          {canEdit && unnamedScans > 0 && (
             <p className="source-cv-note">
               {unnamedScans} scanned certificate page{unnamedScans === 1 ? " is" : "s are"} attached
               to this CV. Open Certificates and type each name so it also prints as text.
@@ -2156,9 +2238,11 @@ function SourceCVPreview({
           <Button variant="secondary" onClick={onBack}>
             Back
           </Button>
-          <Button icon={<Pencil size={17} />} onClick={onEdit}>
-            Edit extracted details
-          </Button>
+          {canEdit && (
+            <Button icon={<Pencil size={17} />} onClick={onEdit}>
+              Edit extracted details
+            </Button>
+          )}
         </div>
       </div>
       <Card className="source-cv-file-card">
@@ -2553,8 +2637,12 @@ function MyCVs({
     ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
   const toggleAll = (visible: string[], current: string[]) =>
     visible.every((id) => current.includes(id)) ? [] : [...visible];
-  const visibleIds = filtered.map((record) => record.id);
-  const archivedIds = archived.map((record) => record.id);
+  const visibleIds = filtered
+    .filter((record) => !serverMode || record.canEdit === true)
+    .map((record) => record.id);
+  const archivedIds = archived
+    .filter((record) => !serverMode || record.canEdit === true)
+    .map((record) => record.id);
   const allVisible = visibleIds.length > 0 && visibleIds.every((id) => selected.includes(id));
   const allArchived =
     archivedIds.length > 0 && archivedIds.every((id) => archivedSelected.includes(id));
@@ -2571,13 +2659,13 @@ function MyCVs({
               : "BROWSER-LOCAL LIBRARY"}
           </span>
           <h2>
-            CV របស់ខ្ញុំ <span>/ My CVs</span>
+            CV របស់ខ្ញុំ <span>/ CV Library</span>
           </h2>
           <p>
             {serverMode
               ? LOCAL_API
                 ? "Drafts are stored in the local SQLite database on this computer. Nothing is synchronized to the internet."
-                : "Drafts are stored in this deployment's database. Each account sees only its own CVs."
+                : "CVs are stored in this deployment's database. Volunteers can view every CV, but only edit their own."
               : "Drafts are stored only in this browser and are not synchronized. Clearing browser data may remove them."}
           </p>
         </div>
@@ -2590,8 +2678,8 @@ function MyCVs({
         <span>
           {serverMode ? (
             <>
-              <b>Accounts are enforced</b> Each volunteer sees only their own CVs. Administrators
-              can see every record on this server.
+              <b>Read-only sharing</b> Volunteers can view every candidate CV but can change only
+              their own. Administrators can manage every record.
             </>
           ) : (
             <>
@@ -2661,7 +2749,7 @@ function MyCVs({
                   onChange={() => setSelected(toggleAll(visibleIds, selected))}
                 />
                 <span>
-                  {allVisible ? "Clear all" : "Select all"} ({filtered.length})
+                  {allVisible ? "Clear all" : "Select all"} ({visibleIds.length})
                 </span>
               </label>
               <span className="selection-count">
@@ -2747,7 +2835,7 @@ function MyCVs({
               key={record.id}
               record={record}
               archiveMode={serverMode}
-              selecting={selecting}
+              selecting={selecting && (!serverMode || record.canEdit === true)}
               selected={selected.includes(record.id)}
               onSelect={() => setSelected(toggleId(selected, record.id))}
               open={() => openRecord(record)}
@@ -2794,7 +2882,7 @@ function MyCVs({
                     onChange={() => setArchivedSelected(toggleAll(archivedIds, archivedSelected))}
                   />
                   <span>
-                    {allArchived ? "Clear all" : "Select all"} ({archived.length})
+                    {allArchived ? "Clear all" : "Select all"} ({archivedIds.length})
                   </span>
                 </label>
                 <span className="selection-count">
@@ -2829,10 +2917,12 @@ function MyCVs({
                 }`}
                 key={record.id}
                 onClick={() =>
-                  archivedSelecting && setArchivedSelected(toggleId(archivedSelected, record.id))
+                  archivedSelecting &&
+                  record.canEdit === true &&
+                  setArchivedSelected(toggleId(archivedSelected, record.id))
                 }
               >
-                {archivedSelecting && (
+                {archivedSelecting && record.canEdit === true && (
                   <input
                     type="checkbox"
                     className="card-select"
@@ -2856,14 +2946,16 @@ function MyCVs({
                   <Badge tone={record.status === "Completed" ? "success" : "warning"}>
                     {record.status}
                   </Badge>
-                  <Button
-                    variant="secondary"
-                    icon={<RotateCcw size={15} />}
-                    onClick={() => onRestore(record)}
-                    aria-label={`Restore ${record.nameEn || record.nameKm || "this CV"}`}
-                  >
-                    Restore
-                  </Button>
+                  {record.canEdit === true && (
+                    <Button
+                      variant="secondary"
+                      icon={<RotateCcw size={15} />}
+                      onClick={() => onRestore(record)}
+                      aria-label={`Restore ${record.nameEn || record.nameKm || "this CV"}`}
+                    >
+                      Restore
+                    </Button>
+                  )}
                 </div>
               </div>
             ))}
@@ -2945,22 +3037,35 @@ function CandidateCard({
         {record.ownerEmail && <small className="owner-line">Owner · {record.ownerEmail}</small>}
       </div>
       <div className="candidate-card-actions" onClick={(event) => event.stopPropagation()}>
-        <Button onClick={open} icon={<Pencil size={15} />}>
-          {record.status === "Draft" ? "Continue" : "Open"}
-        </Button>
-        <button className="icon-btn" title="Export" onClick={exportRecord}>
-          <ArrowDownToLine />
-        </button>
-        <button className="icon-btn" title="Duplicate" onClick={duplicate}>
-          <Copy />
-        </button>
-        <button
-          className="icon-btn danger"
-          title={archiveMode ? "Archive (recoverable)" : "Delete"}
-          onClick={remove}
+        <Button
+          onClick={open}
+          icon={archiveMode && record.canEdit !== true ? undefined : <Pencil size={15} />}
         >
-          <Trash2 />
-        </button>
+          {archiveMode && record.canEdit !== true
+            ? "View"
+            : record.status === "Draft"
+              ? "Continue"
+              : "Open"}
+        </Button>
+        {(!archiveMode || record.canEdit === true) && (
+          <button className="icon-btn" title="Export" onClick={exportRecord}>
+            <ArrowDownToLine />
+          </button>
+        )}
+        {(!archiveMode || record.canEdit === true) && (
+          <>
+            <button className="icon-btn" title="Duplicate" onClick={duplicate}>
+              <Copy />
+            </button>
+            <button
+              className="icon-btn danger"
+              title={archiveMode ? "Archive (recoverable)" : "Delete"}
+              onClick={remove}
+            >
+              <Trash2 />
+            </button>
+          </>
+        )}
       </div>
     </Card>
   );
@@ -3490,8 +3595,8 @@ function SettingsPage({
             <p>
               {serverMode ? (
                 <>
-                  <b>Account-based access.</b> Sign-in is required. Volunteers see only their own
-                  CVs; administrators can see every record and manage accounts.
+                  <b>Account-based access.</b> Sign-in is required. Volunteers can view every CV but
+                  can edit only their own; administrators can manage every record and account.
                 </>
               ) : (
                 <>
