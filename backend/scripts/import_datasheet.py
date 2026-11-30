@@ -13,7 +13,8 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from docx import Document
-from pypdf import PdfReader
+from docx.table import Table
+from docx.text.paragraph import Paragraph
 from sqlalchemy import text
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
@@ -21,10 +22,21 @@ REPO_ROOT = BACKEND_ROOT.parent
 sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.db import SessionLocal, init_db  # noqa: E402
+from app.job_pdf_vision import (  # noqa: E402
+    VisionExtractionError,
+    extract_jd_from_images,
+    map_vision_jd_to_listing,
+    pdf_bytes_to_jpg_pages,
+)
+from app.khmer_detector import detect_garbled_khmer  # noqa: E402
+from app.keyword_extractor import extract_job_keywords  # noqa: E402
 from app.models import JobListing  # noqa: E402
 from app.schemas import JobRequirements  # noqa: E402
 from app.service import replace_requirements  # noqa: E402
 from app.util import utcnow_iso  # noqa: E402
+
+VISION_OUTPUT_DIR = REPO_ROOT / "datasheet_output"
+VISION_JPG_DIR = REPO_ROOT / "datasheet_jpg"
 
 DATASHEET_DIR = Path(r"C:\Users\ASUS\Downloads\datasheet")
 COMPANY_INFO_CSV = DATASHEET_DIR / "company_info.csv"
@@ -57,24 +69,85 @@ KNOWN_SKILLS = [
 KNOWN_LANGUAGES = ["Khmer", "English", "Chinese", "Korean", "Japanese", "Thai", "Vietnamese", "French"]
 
 
-def extract_pdf_text(path: Path) -> str:
-    try:
-        reader = PdfReader(str(path))
-        pages = [page.extract_text() or "" for page in reader.pages]
-        return "\n".join(pages)
-    except Exception:
-        return ""
+def _load_or_extract_vision_pdf(company: str, file_path: Path) -> list[dict]:
+    """Load clean Vision JSON from datasheet_output/ or run Gemini Vision (never text-layer)."""
+    multi_map = {
+        "Job_Descriptions_Robor HR.pdf": VISION_OUTPUT_DIR / "robor_multi.json",
+        "Job Description Sales.pdf": VISION_OUTPUT_DIR / "senghout_sales_multi.json",
+    }
+    if file_path.name in multi_map and multi_map[file_path.name].exists():
+        items = json.loads(multi_map[file_path.name].read_text(encoding="utf-8"))
+        if isinstance(items, list):
+            return items
+
+    candidates = [
+        VISION_OUTPUT_DIR / company / f"{file_path.stem}.json",
+        VISION_OUTPUT_DIR / "Unknown" / f"{file_path.stem}.json",
+    ]
+    parsed: dict | None = None
+    out_file = candidates[0]
+    for cand in candidates:
+        if cand.exists():
+            data = json.loads(cand.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                combined = "\n".join([
+                    str(data.get("job_title_km", "") or ""),
+                    str(data.get("job_title", "") or ""),
+                    "\n".join(str(x) for x in (data.get("duties_and_responsibilities") or [])),
+                    "\n".join(str(x) for x in (data.get("qualifications") or [])),
+                ])
+                if not detect_garbled_khmer(combined, expect_khmer=("khmer" in file_path.stem.lower())):
+                    parsed = data
+                    break
+
+    if parsed is None:
+        try:
+            images = pdf_bytes_to_jpg_pages(
+                file_path.read_bytes(),
+                dpi=280,
+                save_dir=VISION_JPG_DIR / company / file_path.stem,
+            )
+            parsed = extract_jd_from_images(images, timeout=90.0)
+            if not parsed.get("company"):
+                parsed["company"] = company
+            combined = "\n".join([
+                str(parsed.get("job_title_km", "") or ""),
+                str(parsed.get("job_title", "") or ""),
+                "\n".join(str(x) for x in (parsed.get("duties_and_responsibilities") or [])),
+                "\n".join(str(x) for x in (parsed.get("qualifications") or [])),
+            ])
+            if detect_garbled_khmer(combined, expect_khmer=("khmer" in file_path.stem.lower())):
+                print(f"NEEDS REVIEW (garbled after Vision): {company}/{file_path.name}")
+                return []
+            out_file.parent.mkdir(parents=True, exist_ok=True)
+            out_file.write_text(json.dumps(parsed, ensure_ascii=False, indent=2), encoding="utf-8")
+        except VisionExtractionError as exc:
+            print(f"NEEDS REVIEW (Vision failed): {company}/{file_path.name} -> {exc}")
+            return []
+
+    return [parsed]
 
 
 def extract_docx_text(path: Path) -> str:
     try:
         doc = Document(str(path))
-        parts: list[str] = [p.text for p in doc.paragraphs if p.text.strip()]
-        for table in doc.tables:
-            for row in table.rows:
-                row_text = " | ".join(cell.text.strip() for cell in row.cells if cell.text.strip())
-                if row_text:
-                    parts.append(row_text)
+        parts: list[str] = []
+        for child in doc.element.body.iterchildren():
+            tag = child.tag.rsplit("}", 1)[-1]
+            if tag == "p":
+                text = Paragraph(child, doc).text.strip()
+                if text:
+                    parts.append(text)
+            elif tag == "tbl":
+                table = Table(child, doc)
+                for row in table.rows:
+                    seen_cells: list[str] = []
+                    for cell in row.cells:
+                        cell_text = cell.text.strip()
+                        if cell_text and (not seen_cells or seen_cells[-1] != cell_text):
+                            seen_cells.append(cell_text)
+                    if seen_cells:
+                        parts.append(" | ".join(seen_cells))
         return "\n".join(parts)
     except Exception:
         return ""
@@ -96,16 +169,12 @@ def extract_xlsx_text(path: Path) -> str:
 
 def extract_text(path: Path) -> str:
     ext = path.suffix.lower()
-    if ext == ".pdf":
-        return extract_pdf_text(path)
     if ext == ".docx":
         return extract_docx_text(path)
     if ext == ".xlsx":
         return extract_xlsx_text(path)
     if ext == "":
         head = path.read_bytes()[:8]
-        if head.startswith(b"%PDF"):
-            return extract_pdf_text(path)
         if head.startswith(b"PK"):
             return extract_docx_text(path)
     return ""
@@ -154,12 +223,13 @@ def extract_section(text_body: str, headings: list[str], stop_headings: list[str
     total_len = 0
     for line in lines:
         low = line.lower().rstrip(":")
+        is_heading_candidate = len(line) < 60 and not line.endswith(".")
         if not capture:
-            if any(h in low and len(line) < 60 for h in headings):
+            if is_heading_candidate and any(h in low for h in headings):
                 capture = True
                 continue
         else:
-            if any(s in low and len(line) < 60 for s in stop_headings):
+            if is_heading_candidate and any(s in low for s in stop_headings):
                 break
             if total_len + len(line) + 1 > max_chars:
                 break
@@ -281,6 +351,44 @@ def build_records() -> list[dict]:
                     )
                 continue
 
+            is_pdf = file_path.suffix.lower() == ".pdf" or (
+                file_path.suffix == "" and file_path.read_bytes()[:4] == b"%PDF"
+            )
+            if is_pdf:
+                vision_items = _load_or_extract_vision_pdf(company, file_path)
+                email_rx = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+                for idx, parsed in enumerate(vision_items):
+                    mapped = map_vision_jd_to_listing(parsed, source_file=source_key)
+                    title = mapped["title"] or clean_title_from_filename(file_path.name, company)
+                    full_text = "\n".join([title, mapped["responsibilities"], mapped["summary"], mapped["benefits"]])
+                    category = mapped["category"] or classify_category(title, full_text, company)
+                    kw = extract_job_keywords(
+                        title=title,
+                        qualifications=mapped["summary"],
+                        responsibilities=mapped["responsibilities"],
+                        benefits=mapped["benefits"],
+                        category=category,
+                    )
+                    key = f"{company}/{file_path.name}#{idx}".encode("utf-8")
+                    job_id = "ds-" + hashlib.sha1(key).hexdigest()[:12]
+                    records.append(
+                        {
+                            "id": job_id,
+                            "company": company,
+                            "title": title[:160],
+                            "location": mapped["location"] or "Phnom Penh, Cambodia",
+                            "work_type": mapped["work_type"] or "Full-time",
+                            "salary": mapped["salary"] or "Negotiable",
+                            "benefits": email_rx.sub("[redacted]", mapped["benefits"][:1200]),
+                            "category": category,
+                            "summary": email_rx.sub("[redacted]", mapped["summary"][:3500]),
+                            "responsibilities": email_rx.sub("[redacted]", mapped["responsibilities"][:5000]),
+                            "source_file": source_key,
+                            "requirements": kw.as_requirements_dict(),
+                        }
+                    )
+                continue
+
             body = extract_text(file_path)
             raw_title = clean_title_from_filename(file_path.name, company)
             titles = split_multi_titles(raw_title)
@@ -290,14 +398,14 @@ def build_records() -> list[dict]:
             salary = extract_salary(body)
             job_purpose = extract_section(
                 body,
-                ["job purpose", "position summary", "role overview"],
-                ["key responsibilit", "responsibilit", "key duties", "qualification", "requirement"],
+                ["job purpose", "position summary", "role overview", "job summary"],
+                ["key responsibilit", "responsibilit", "duties", "key duties", "qualification", "requirement"],
                 max_chars=1200,
             )
             responsibilities = extract_section(
                 body,
                 ["responsibilit", "key duties", "job duties", "what you will do", "tasks"],
-                ["requirement", "qualification", "key performance", "decision authority", "benefit", "how to apply", "acknowledgement"],
+                ["requirement", "qualification", "key performance", "decision authority", "working condition", "benefit", "how to apply", "acknowledgement"],
                 max_chars=5000,
             )
             if job_purpose and responsibilities and job_purpose not in responsibilities:
@@ -307,13 +415,13 @@ def build_records() -> list[dict]:
             benefits = extract_section(
                 body,
                 ["benefit", "what we offer", "compensation", "allowance", "perks"],
-                ["how to apply", "contact", "requirement", "qualification", "responsibilit"],
+                ["how to apply", "contact", "requirement", "qualification", "responsibilit", "preferred skill", "preferred qualification", "key performance"],
                 max_chars=1200,
             )
             req_section = extract_section(
                 body,
                 ["qualification", "requirement", "experience needed", "core competenc"],
-                ["benefit", "salary", "how to apply", "contact", "responsibilit", "acknowledgement"],
+                ["working condition", "benefit", "salary", "how to apply", "contact", "responsibilit", "acknowledgement"],
                 max_chars=3500,
             )
             clean_lines = [ln.strip() for ln in body.splitlines() if len(ln.strip()) > 20]
@@ -321,9 +429,16 @@ def build_records() -> list[dict]:
             if not summary:
                 summary = f"Position at {company}. See attached document: {file_path.name}"
 
+            email_rx = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
             for idx, title in enumerate(titles):
                 category = classify_category(title, body, company)
-                reqs = extract_requirements(title, body, category)
+                kw = extract_job_keywords(
+                    title=title,
+                    qualifications=summary,
+                    responsibilities=responsibilities,
+                    benefits=benefits,
+                    category=category,
+                )
                 key = f"{company}/{file_path.name}#{idx}".encode("utf-8")
                 job_id = "ds-" + hashlib.sha1(key).hexdigest()[:12]
                 records.append(
@@ -334,12 +449,12 @@ def build_records() -> list[dict]:
                         "location": location,
                         "work_type": work_type,
                         "salary": salary,
-                        "benefits": benefits[:1200],
+                        "benefits": email_rx.sub("[redacted]", benefits[:1200]),
                         "category": category,
-                        "summary": summary[:3500],
-                        "responsibilities": responsibilities[:5000],
+                        "summary": email_rx.sub("[redacted]", summary[:3500]),
+                        "responsibilities": email_rx.sub("[redacted]", responsibilities[:5000]),
                         "source_file": f"{company}/{file_path.name}",
-                        "requirements": reqs.model_dump(),
+                        "requirements": kw.as_requirements_dict(),
                     }
                 )
     return records

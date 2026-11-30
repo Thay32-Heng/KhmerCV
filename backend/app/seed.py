@@ -7,8 +7,13 @@ browser data.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from .khmer_detector import detect_garbled_khmer
 
 from .models import (
     Certificate,
@@ -126,6 +131,78 @@ def seed_demo_jobs(session: Session) -> int:
             item.position = position + index * 10
     session.commit()
     return len(DEMO_JOBS)
+
+
+def seed_datasheet_jobs(session: Session, owner_id: str | None = None) -> int:
+    """Upsert clean company job listings from src/data/datasheetJobs.json."""
+    catalog_path = Path(__file__).resolve().parents[2] / "src" / "data" / "datasheetJobs.json"
+    if not catalog_path.exists():
+        return 0
+    records = json.loads(catalog_path.read_text(encoding="utf-8"))
+    if not isinstance(records, list) or not records:
+        return 0
+
+    now = utcnow_iso()
+    upserted = 0
+    for rec in records:
+        job_id = str(rec.get("id") or "").strip()
+        if not job_id:
+            continue
+        company = str(rec.get("company") or "").strip()
+        title = str(rec.get("title") or "").strip()
+        summary = str(rec.get("summary") or "").strip()
+        responsibilities = str(rec.get("responsibilities") or "").strip()
+        benefits = str(rec.get("benefits") or "").strip()
+        source_file = str(rec.get("source_file") or "").strip()
+
+        combined = "\n".join(x for x in (title, responsibilities, summary, benefits) if x)
+        if detect_garbled_khmer(combined, expect_khmer="khmer" in source_file.lower()):
+            continue
+
+        existing = session.get(JobListing, job_id)
+        if existing is None:
+            listing = JobListing(
+                id=job_id,
+                owner_id=owner_id,
+                source="volunteer",
+                is_demo=False,
+                company=company,
+                title=title,
+                headcount=1,
+                location=str(rec.get("location") or "").strip(),
+                work_type=str(rec.get("work_type") or "").strip(),
+                summary=summary,
+                category=str(rec.get("category") or "").strip(),
+                salary=str(rec.get("salary") or "").strip(),
+                benefits=benefits,
+                responsibilities=responsibilities,
+                source_file=source_file,
+                active=True,
+                created_at=now,
+                updated_at=now,
+            )
+            session.add(listing)
+            session.flush()
+            replace_requirements(listing, JobRequirements.model_validate(rec.get("requirements") or {}))
+            upserted += 1
+        else:
+            existing.company = company
+            existing.title = title
+            existing.location = str(rec.get("location") or "").strip()
+            existing.work_type = str(rec.get("work_type") or "").strip()
+            existing.summary = summary
+            existing.category = str(rec.get("category") or "").strip()
+            existing.salary = str(rec.get("salary") or "").strip()
+            existing.benefits = benefits
+            existing.responsibilities = responsibilities
+            existing.source_file = source_file
+            existing.updated_at = now
+            replace_requirements(existing, JobRequirements.model_validate(rec.get("requirements") or {}))
+            upserted += 1
+
+    if upserted:
+        session.commit()
+    return upserted
 
 
 def seed_demo_cv(session: Session) -> str:

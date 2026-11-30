@@ -176,17 +176,8 @@ class Listing:
 
 
 def read_pdf(path: Path) -> str:
-    try:
-        result = subprocess.run(
-            ["pdftotext", "-layout", str(path), "-"],
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    return result.stdout
+    """PDF text-layer extraction (pdftotext) is disabled; use Vision pipeline instead."""
+    return ""
 
 
 def read_docx(path: Path) -> str:

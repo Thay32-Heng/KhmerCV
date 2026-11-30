@@ -41,9 +41,13 @@ CATEGORY_ORDER: tuple[tuple[str, str, int], ...] = (
 #: ``skills`` field is treated as a hard skill and scored with Work experience.
 SOFT_SKILLS: tuple[str, ...] = (
     "communication",
+    "collaboration",
+    "collaborate",
     "teamwork",
     "team work",
     "team player",
+    "team leader",
+    "team lead",
     "time management",
     "attention to detail",
     "detail oriented",
@@ -52,6 +56,8 @@ SOFT_SKILLS: tuple[str, ...] = (
     "flexibility",
     "reliability",
     "responsibility",
+    "accountability",
+    "follow through",
     "leadership",
     "critical thinking",
     "negotiation",
@@ -62,7 +68,45 @@ SOFT_SKILLS: tuple[str, ...] = (
     "hardworking",
     "organisation",
     "organization",
+    "coaching",
+    "mentoring",
+    "conflict resolution",
+    "proactive",
+    "multitasking",
+    "patience",
+    "work ethic",
 )
+
+#: Equivalent terms / definitions so CVs written with different wording still match.
+SYNONYM_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("leadership", "team leader", "team lead", "lead a team", "led a team", "supervise", "supervisor", "staff supervision"),
+    ("collaboration", "collaborate", "teamwork", "team work", "team player", "across teams", "cross functional", "partner coordination"),
+    ("communication", "communicate", "interpersonal", "interpersonal skills", "ទំនាក់ទំនង"),
+    ("organization", "organisation", "organizing", "organize", "file management", "operational files"),
+    ("time management", "deadline", "deadlines", "on time", "turnaround", "punctual"),
+    ("attention to detail", "detail oriented", "accuracy", "accurate", "data quality"),
+    ("problem solving", "troubleshoot", "troubleshooting", "corrective actions", "corrective action", "resolve issues"),
+    ("accountability", "responsibility", "follow through", "follow up"),
+    ("spreadsheets", "spreadsheet", "excel", "microsoft excel", "ms excel", "google sheets"),
+    ("word", "ms word", "microsoft word"),
+    ("powerpoint", "ms powerpoint"),
+    ("data entry", "enter data", "input data", "record keeping"),
+    ("documentation", "documenting", "document control", "maintain records", "maintaining records", "compliance records"),
+    ("report writing", "kpi reporting", "kpi summaries", "daily qc reporting", "weekly report"),
+    ("kpi data collection", "kpi reporting", "kpi data", "kpi", "performance verification", "performance figures"),
+    ("incident logging", "fault tracking", "fault logs", "faults and incidents", "log faults", "issue tracking", "cms"),
+    ("complaint handling", "customer complaints", "customer feedback", "complaint closures"),
+    ("sop compliance", "sop audits", "sop", "sops", "standard operating procedure", "safety checks"),
+    ("roster attendance", "scheduling", "duty rosters", "attendance tracking", "shift schedule"),
+    ("refresher training", "coaching training", "coaching", "mentoring", "train staff"),
+    ("station readiness", "station operations", "pre dispatch checks", "technician dispatch", "dispatch"),
+    ("operations coordination", "coordinate", "service delivery", "administrative support"),
+    ("khmer", "ខ្មែរ"),
+    ("english", "អង់គ្លេស"),
+    ("chinese", "mandarin", "ចិន"),
+)
+
+_STOP_WORDS = frozenset({"and", "or", "the", "of", "in", "for", "to", "with", "from", "skills", "skill"})
 
 #: Ordered education ladder; a CV rank satisfies a requirement at or below it.
 _EDUCATION_LADDER: tuple[tuple[int, tuple[str, ...]], ...] = (
@@ -181,6 +225,19 @@ def _haystacks(cv: CVOut) -> dict[str, str]:
     }
 
 
+def _matches_synonym_or_definition(normalized: str, haystack: str) -> bool:
+    if normalized in haystack:
+        return True
+    for group in SYNONYM_GROUPS:
+        if any(term == normalized or term in normalized or normalized in term for term in group):
+            if any(term in haystack for term in group):
+                return True
+    tokens = [t for t in normalized.split() if len(t) >= 4 and t not in _STOP_WORDS]
+    if len(tokens) >= 2 and all(t in haystack for t in tokens):
+        return True
+    return False
+
+
 def _matches(
     key: str,
     requirement: str,
@@ -201,7 +258,7 @@ def _matches(
         if needed is not None:
             found = f"{years:.1f}".rstrip("0").rstrip(".")
             return years >= needed, f"{requirement} ({found} years on CV)"
-    return normalized in haystack, requirement
+    return _matches_synonym_or_definition(normalized, haystack), requirement
 
 
 def calculate_match(
@@ -213,10 +270,20 @@ def calculate_match(
 
     # A listing's `skills` field carries hard and soft skills together; split it
     # so hard skills are scored where they belong, inside Work experience.
+    # Duty keywords also represent concrete work duties scored in Work experience.
     soft = [item for item in job.requirements.skills if is_soft_skill(item)]
     hard = [item for item in job.requirements.skills if not is_soft_skill(item)]
+    duty_kws = list(getattr(job.requirements, "duty_keywords", []) or [])
+    exp_items: list[str] = []
+    seen_exp: set[str] = set()
+    for item in [*job.requirements.experience, *hard, *duty_kws]:
+        norm = normalize(item)
+        if norm and norm not in seen_exp:
+            seen_exp.add(norm)
+            exp_items.append(item)
+
     requirements = {
-        "experience": [*job.requirements.experience, *hard],
+        "experience": exp_items,
         "languages": job.requirements.languages,
         "education": job.requirements.education,
         "skills": soft,

@@ -50,3 +50,7 @@ Thumbs.db
 AGENTS.md
 CLAUDE.md
 .figma/
+
+# Vision PDF intermediate renders & raw dumps (catalog lives in src/data/datasheetJobs.json)
+datasheet_jpg/
+datasheet_output/

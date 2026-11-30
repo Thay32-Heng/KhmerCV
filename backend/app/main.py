@@ -24,7 +24,7 @@ from .routers import ai as ai_routes
 from .routers import auth as auth_routes
 from .routers import canva as canva_routes
 from .routers import cvs, enrich, files, jobs, translate, translation
-from .seed import seed_demo_jobs
+from .seed import seed_datasheet_jobs, seed_demo_jobs
 from .util import utcnow_iso
 
 APP_VERSION = "1.0.0"
@@ -41,6 +41,7 @@ async def lifespan(_app: FastAPI):
     with SessionLocal() as session:
         admin = seed_admin(session) if settings.auth_enabled else None
         seed_demo_jobs(session)
+        seed_datasheet_jobs(session, owner_id=admin.id if admin else None)
         if admin is not None:
             adopt_orphan_rows(session, admin)
             # The seeded fictional CV belongs to the administrator so volunteers

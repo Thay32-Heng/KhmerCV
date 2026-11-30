@@ -227,6 +227,8 @@ class JobRequirements(BaseModel):
     experience: list[str] = Field(default_factory=list)
     education: list[str] = Field(default_factory=list)
     languages: list[str] = Field(default_factory=list)
+    duty_keywords: list[str] = Field(default_factory=list)
+    education_fields: list[str] = Field(default_factory=list)
 
 
 JobLevel = Literal["entry", "mid", "senior", "unclassified"]
@@ -240,7 +242,7 @@ class SuggestJobRequirementsIn(BaseModel):
 
 
 class SuggestedJobRequirements(BaseModel):
-    skills: list[str] = Field(default_factory=list, max_length=12)
+    skills: list[str] = Field(default_factory=list, max_length=18)
     experience: list[str] = Field(default_factory=list, max_length=12)
     education: list[str] = Field(default_factory=list, max_length=12)
     languages: list[str] = Field(default_factory=list, max_length=12)

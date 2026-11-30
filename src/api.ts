@@ -634,6 +634,12 @@ export function jobFromApi(job: ApiJob): JobListing {
       experience: [...job.requirements.experience],
       languages: [...job.requirements.languages],
       education: [...job.requirements.education],
+      ...(job.requirements.duty_keywords?.length
+        ? { duty_keywords: [...job.requirements.duty_keywords] }
+        : {}),
+      ...(job.requirements.education_fields?.length
+        ? { education_fields: [...job.requirements.education_fields] }
+        : {}),
     },
     updatedAt: job.updated_at,
   };
@@ -778,6 +784,8 @@ export const api = {
         summary: string;
         source_file: string;
       };
+      needs_review?: boolean;
+      warnings?: string[];
     }>("POST", "/api/jobs/parse-pdf", {
       body,
       timeoutMs: 90_000,

@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import companyProfilesRaw from "../data/companyProfiles.json";
+import { collectJobHardSkills, collectJobSoftSkills, DATASHEET_BY_ID, toEnglishRequirement } from "../jobKeywords";
 import { mergeDatasheetCatalog } from "../jobs";
 import type { JobListing, Language } from "../types";
 import { Badge, Button, Card, EmptyState, Input } from "./ui";
@@ -161,7 +162,7 @@ export function CompanyAndJobs({
   const catLabel = (name: string) => (isKm ? (CATEGORY_KM[name] ?? name) : name);
   const khmerFont = {
     fontFamily:
-      '"Kantumruy Pro", "Khmer OS Siemreap", "Siemreap", "Khmer OS Battambang", "Battambang", Inter, system-ui, sans-serif',
+      '"Noto Sans Khmer", "Kantumruy Pro", "Battambang", "Siemreap", Inter, system-ui, sans-serif',
   };
 
   const catalogJobs = useMemo(() => {
@@ -934,7 +935,7 @@ export function CompanyAndJobs({
                   </div>
 
                   {/* Duty & Responsibility */}
-                  <div lang="km" style={{ fontFamily: "var(--font-sans)" }}>
+                  <div lang="km" style={{ fontFamily: '"Noto Sans Khmer", var(--font-sans)' }}>
                     <h4 style={{ margin: "0 0 0.4rem" }}>Duty & Responsibility</h4>
                     <p
                       style={{
@@ -951,7 +952,7 @@ export function CompanyAndJobs({
                   </div>
 
                   {/* Qualification & Requirements */}
-                  <div lang="km" style={{ fontFamily: "var(--font-sans)" }}>
+                  <div lang="km" style={{ fontFamily: '"Noto Sans Khmer", var(--font-sans)' }}>
                     <h4 style={{ margin: "0 0 0.4rem" }}>Qualification & Requirements</h4>
                     {activeJob.summary && activeJob.summary !== activeJob.responsibilities && (
                       <p
@@ -965,36 +966,81 @@ export function CompanyAndJobs({
                         {activeJob.summary}
                       </p>
                     )}
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
-                      {activeJob.requirements.education.map((ed) => (
-                        <Badge key={ed} tone="neutral">
-                          Education: {ed}
-                        </Badge>
-                      ))}
-                      {activeJob.requirements.experience.map((ex) => (
-                        <Badge key={ex} tone="neutral">
-                          Experience: {ex}
-                        </Badge>
-                      ))}
-                      {activeJob.requirements.languages.map((lg) => (
-                        <Badge key={lg} tone="blue">
-                          Language: {lg}
-                        </Badge>
-                      ))}
-                    </div>
+                    {DATASHEET_BY_ID.get(activeJob.id)?.requirements?.inferred_note && (
+                      <p style={{ margin: "0.35rem 0 0", fontSize: "0.82rem", color: "var(--muted)" }}>
+                        {DATASHEET_BY_ID.get(activeJob.id)?.requirements?.inferred_note}
+                      </p>
+                    )}
                   </div>
 
-                  {/* Skills */}
-                  <div>
-                    <h4 style={{ margin: "0 0 0.4rem" }}>Skills Needed</h4>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
-                      {activeJob.requirements.skills.map((skill) => (
-                        <Badge key={skill} tone="blue">
-                          {skill}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
+                  {/* 4 Clear Job Matching Categories below description */}
+                  {(() => {
+                    const meta = DATASHEET_BY_ID.get(activeJob.id)?.requirements;
+                    const hardSkills = collectJobHardSkills(activeJob);
+                    const dutyKeywords =
+                      activeJob.requirements.duty_keywords && activeJob.requirements.duty_keywords.length > 0
+                        ? activeJob.requirements.duty_keywords
+                        : (meta?.duty_keywords ?? []);
+                    const softSkills = collectJobSoftSkills(activeJob);
+                    const educationFields =
+                      activeJob.requirements.education_fields && activeJob.requirements.education_fields.length > 0
+                        ? activeJob.requirements.education_fields
+                        : (meta?.education_fields ?? []);
+
+                    const workItems = Array.from(
+                      new Set(
+                        [
+                          ...activeJob.requirements.experience,
+                          ...hardSkills,
+                          ...dutyKeywords,
+                        ].map(toEnglishRequirement),
+                      ),
+                    );
+
+                    return (
+                      <div style={{ display: "grid", gap: "0.75rem" }}>
+                        {/* Education, Experience & Language summary chips */}
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+                          {activeJob.requirements.education.map(toEnglishRequirement).map((ed) => (
+                            <Badge key={`ed-${ed}`} tone="neutral">Education: {ed}</Badge>
+                          ))}
+                          {educationFields.map(toEnglishRequirement).map((ef) => (
+                            <Badge key={`ef-${ef}`} tone="neutral">Study: {ef}</Badge>
+                          ))}
+                          {activeJob.requirements.experience.map(toEnglishRequirement).map((ex) => (
+                            <Badge key={`ex-${ex}`} tone="neutral">Experience: {ex}</Badge>
+                          ))}
+                          {activeJob.requirements.languages.map(toEnglishRequirement).map((lg) => (
+                            <Badge key={`lg-${lg}`} tone="blue">Language: {lg}</Badge>
+                          ))}
+                        </div>
+
+                        {/* Work Experience (Hard Skills, Training Course, Role & Duties) */}
+                        {workItems.length > 0 && (
+                          <div>
+                            <h4 style={{ margin: "0 0 0.4rem" }}>Work Experience (Hard Skills, Role & Duties)</h4>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+                              {workItems.map((item) => (
+                                <Badge key={item} tone="neutral">{item}</Badge>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Soft Skills */}
+                        {softSkills.length > 0 && (
+                          <div>
+                            <h4 style={{ margin: "0 0 0.4rem" }}>Soft Skills</h4>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+                              {softSkills.map((skill) => (
+                                <Badge key={skill} tone="blue">{skill}</Badge>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {activeJob.sourceFile && (
                     <div
