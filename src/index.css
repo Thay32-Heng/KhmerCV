@@ -766,8 +766,41 @@
   color: #9aa6b7;
   font-size: 9px;
 }
+.stat-card-button {
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.16s ease;
+}
+.stat-card-button:hover {
+  transform: translateY(-2px);
+  border-color: #adc0d8;
+  box-shadow: 0 8px 20px rgba(16, 43, 80, 0.1);
+}
+.stat-card-button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.stat-card-button.is-active,
+.stat-card-button[aria-pressed="true"] {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+}
+.dashboard .stat-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .recent-card {
   overflow: hidden;
+}
+.recent-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .card-title-row {
   display: flex;
@@ -5840,10 +5873,80 @@ input[type="range"] {
   color: var(--navy);
   font-size: 11px;
 }
-.matching-candidate-select span {
+.matching-candidate-select > div:nth-child(2) span {
   margin-top: 3px;
   color: var(--muted);
   font-size: 8px;
+}
+.candidate-picker {
+  position: relative;
+  min-width: 0;
+}
+.candidate-picker-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+.candidate-picker-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.candidate-picker-trigger svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+.candidate-picker-popover {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: white;
+  box-shadow: 0 12px 30px rgba(16, 43, 80, 0.16);
+}
+.candidate-picker-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.candidate-picker-search svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+.candidate-picker-search .input {
+  min-height: 34px;
+  padding: 6px 8px;
+  font-size: 11px;
+}
+.candidate-picker-options {
+  max-height: 220px;
+  overflow-y: auto;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.candidate-picker-option {
+  padding: 8px 9px;
+  border-radius: 7px;
+  color: #4a586d;
+  font-size: 11px;
+  cursor: pointer;
+}
+.candidate-picker-option:hover,
+.candidate-picker-option.is-active {
+  color: var(--navy);
+  background: #eaf1ff;
+}
+.candidate-picker-empty {
+  margin: 9px 2px 3px;
+  color: var(--muted);
+  font-size: 10px;
 }
 .matching-summary {
   display: grid;
@@ -7121,6 +7224,9 @@ input[type="range"] {
   .stat-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+  .dashboard .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .cv-card-grid {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -7320,6 +7426,11 @@ input[type="range"] {
     gap: 9px;
     margin: 12px 0;
   }
+  .dashboard .stat-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+    margin: 12px 0;
+  }
   .stat-card {
     flex-direction: column;
     align-items: flex-start;
@@ -7336,6 +7447,9 @@ input[type="range"] {
   }
   .card-title-row .btn {
     display: none;
+  }
+  .recent-card-actions .btn {
+    display: inline-flex;
   }
   .data-table th,
   .data-table td {

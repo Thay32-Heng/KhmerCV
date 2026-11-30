@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BriefcaseBusiness,
   Check,
+  CheckCircle2,
   ChevronDown,
   CircleAlert,
   Clock3,
@@ -55,6 +56,7 @@ import { LOCKED_STORAGE_MODE, LOCAL_API } from "./env";
 import { PPTX_TEMPLATES, TEMPLATES, TEMPLATE_NAMES } from "./templates";
 import { formatSavedAt, relativeDate } from "./format";
 import { demoJobs, mergeDatasheetCatalog, readVolunteerJobs, writeVolunteerJobs } from "./jobs";
+import { getCvMatchingStatus, getMatchingOverview } from "./matchingStats";
 import type {
   Candidate,
   DetailLevel,
@@ -1347,6 +1349,7 @@ export default function App() {
     page === "dashboard" ? (
       <Dashboard
         records={records}
+        listings={allListings}
         archivedCount={archivedRecords.length}
         archivedCandidateCount={archivedRecords.filter((record) => !record.isDemo).length}
         serverMode={serverMode}
@@ -1607,8 +1610,11 @@ export default function App() {
   );
 }
 
+type DashboardFilter = "all" | "draft" | "completed" | "today" | "matched" | "notMatched";
+
 function Dashboard({
   records,
+  listings,
   archivedCount,
   archivedCandidateCount,
   serverMode,
@@ -1620,6 +1626,7 @@ function Dashboard({
   navigate,
 }: {
   records: Candidate[];
+  listings: JobListing[];
   archivedCount: number;
   /** Archived records that are real candidates (demo excluded from the note). */
   archivedCandidateCount: number;
@@ -1631,14 +1638,44 @@ function Dashboard({
   deleteRecord: (id: string) => void;
   navigate: (p: Page) => void;
 }) {
+  const [filter, setFilter] = useState<DashboardFilter>("all");
   const t = i18n[language];
   const candidateRecords = records.filter((record) => !record.isDemo);
   const completed = candidateRecords.filter((record) => record.status === "Completed").length;
   const today = candidateRecords.filter(
     (record) => new Date(record.createdAt).toDateString() === new Date().toDateString(),
   ).length;
+  const matchingOverview = getMatchingOverview(candidateRecords, listings);
+  const liveJobIds = new Set(listings.map((job) => job.id));
+  const filteredRecords = records.filter((record) => {
+    switch (filter) {
+      case "draft":
+        return record.status === "Draft" && !record.isDemo;
+      case "completed":
+        return record.status === "Completed" && !record.isDemo;
+      case "today":
+        return (
+          !record.isDemo && new Date(record.createdAt).toDateString() === new Date().toDateString()
+        );
+      case "matched":
+        return getCvMatchingStatus(record, liveJobIds) === "matched";
+      case "notMatched":
+        return getCvMatchingStatus(record, liveJobIds) === "notMatched";
+      default:
+        return true;
+    }
+  });
+  const filterLabels: Record<DashboardFilter, string> = {
+    all: "all CVs",
+    draft: "draft CVs",
+    completed: "completed CVs",
+    today: "CVs created today",
+    matched: "matched CVs",
+    notMatched: "CVs not matched yet",
+  };
   const stats = [
     {
+      key: "all" as const,
       label: "Total CVs Created",
       km: "CV សរុប",
       value: candidateRecords.length,
@@ -1646,14 +1683,45 @@ function Dashboard({
       tone: "blue",
     },
     {
+      key: "draft" as const,
       label: "Draft CVs",
       km: "CV ព្រាង",
       value: candidateRecords.length - completed,
       icon: Clock3,
       tone: "amber",
     },
-    { label: "Completed CVs", km: "CV រួចរាល់", value: completed, icon: FileCheck2, tone: "green" },
-    { label: "Created Today", km: "បង្កើតថ្ងៃនេះ", value: today, icon: Sparkles, tone: "purple" },
+    {
+      key: "completed" as const,
+      label: "Completed CVs",
+      km: "CV រួចរាល់",
+      value: completed,
+      icon: FileCheck2,
+      tone: "green",
+    },
+    {
+      key: "today" as const,
+      label: "Created Today",
+      km: "បង្កើតថ្ងៃនេះ",
+      value: today,
+      icon: Sparkles,
+      tone: "purple",
+    },
+    {
+      key: "matched" as const,
+      label: "Matched CVs",
+      km: "CV ផ្គូផ្គងរួច",
+      value: matchingOverview.matched,
+      icon: CheckCircle2,
+      tone: "green",
+    },
+    {
+      key: "notMatched" as const,
+      label: "Not matched yet",
+      km: "CV មិនទាន់ផ្គូផ្គង",
+      value: matchingOverview.notMatched,
+      icon: Clock3,
+      tone: "amber",
+    },
   ];
   return (
     <div className="dashboard">
@@ -1709,8 +1777,16 @@ function Dashboard({
       <div className="stat-grid">
         {stats.map((stat) => {
           const Icon = stat.icon;
+          const active = filter === stat.key;
           return (
-            <Card className="stat-card" key={stat.label}>
+            <button
+              type="button"
+              className={`card stat-card stat-card-button${active ? " is-active" : ""}`}
+              key={stat.key}
+              aria-pressed={active}
+              aria-label={`${language === "km" ? stat.km : stat.label}: ${stat.value}. ${language === "km" ? stat.label : stat.km}`}
+              onClick={() => setFilter(active ? "all" : stat.key)}
+            >
               <div className={`stat-icon ${stat.tone}`}>
                 <Icon />
               </div>
@@ -1719,7 +1795,7 @@ function Dashboard({
                 <strong>{stat.value}</strong>
                 <small>{language === "km" ? stat.label : stat.km}</small>
               </div>
-            </Card>
+            </button>
           );
         })}
       </div>
@@ -1755,15 +1831,37 @@ function Dashboard({
             <h2>
               CV ថ្មីៗ <span>/ Recent CVs</span>
             </h2>
-            <p>Continue your latest candidate work.</p>
+            <p>
+              {filter === "all"
+                ? "Continue your latest candidate work."
+                : `Showing ${filterLabels[filter]} · ${filteredRecords.length} ${filteredRecords.length === 1 ? "CV" : "CVs"}`}
+            </p>
           </div>
-          {(records.length > 0 || archivedCount > 0) && (
-            <Button variant="ghost" onClick={() => navigate("cvs")}>
-              View all <ArrowRight size={16} />
-            </Button>
-          )}
+          <div className="recent-card-actions">
+            {filter !== "all" && (
+              <Button variant="ghost" onClick={() => setFilter("all")}>
+                Clear filter
+              </Button>
+            )}
+            {(records.length > 0 || archivedCount > 0) && (
+              <Button variant="ghost" onClick={() => navigate("cvs")}>
+                View all <ArrowRight size={16} />
+              </Button>
+            )}
+          </div>
         </div>
-        {records.length === 0 && archivedCount > 0 ? (
+        {filter !== "all" && filteredRecords.length === 0 ? (
+          <EmptyState
+            icon={<Info />}
+            title="No CVs in this category"
+            text={`There are no ${filterLabels[filter]} to show. Choose another counter or show all CVs.`}
+            action={
+              <Button variant="secondary" onClick={() => setFilter("all")}>
+                Show all CVs
+              </Button>
+            }
+          />
+        ) : records.length === 0 && archivedCount > 0 ? (
           <EmptyState
             icon={<RotateCcw />}
             title="No active CVs"
@@ -1798,11 +1896,13 @@ function Dashboard({
           />
         ) : (
           <RecentTable
-            records={records.slice(0, 5)}
+            records={filteredRecords}
             serverMode={serverMode}
             openRecord={openRecord}
             duplicate={duplicate}
             deleteRecord={deleteRecord}
+            showMatchingStatus
+            liveJobIds={liveJobIds}
           />
         )}
       </Card>
@@ -1821,6 +1921,8 @@ function RecentTable({
   onSelect,
   onSelectAll,
   allSelected = false,
+  showMatchingStatus = false,
+  liveJobIds,
 }: {
   records: Candidate[];
   serverMode: boolean;
@@ -1832,6 +1934,8 @@ function RecentTable({
   onSelect?: (id: string) => void;
   onSelectAll?: () => void;
   allSelected?: boolean;
+  showMatchingStatus?: boolean;
+  liveJobIds?: ReadonlySet<string>;
 }) {
   return (
     <div className="table-scroll">
@@ -1852,88 +1956,123 @@ function RecentTable({
             <th>Position applied for</th>
             <th>Last updated</th>
             <th>Status</th>
+            {showMatchingStatus && <th>Matching status</th>}
             <th>Actions</th>
           </tr>
         </thead>
         <tbody>
-          {records.map((record) => (
-            <tr
-              key={record.id}
-              className={selected.includes(record.id) ? "is-selected" : ""}
-              onClick={() => selecting && onSelect?.(record.id)}
-            >
-              {selecting && (
-                <td className="select-cell">
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(record.id)}
-                    aria-label={`Select ${record.nameEn || record.nameKm || "unnamed candidate"}`}
-                    onClick={(event) => event.stopPropagation()}
-                    onChange={() => onSelect?.(record.id)}
-                  />
+          {records.map((record) => {
+            const matchStatus = liveJobIds
+              ? getCvMatchingStatus(record, liveJobIds)
+              : "notEligible";
+            const matchLabel =
+              matchStatus === "matched"
+                ? "Matched"
+                : matchStatus === "notMatched"
+                  ? "Not matched yet"
+                  : record.status === "Draft"
+                    ? "Draft · not scored"
+                    : record.isDemo
+                      ? "DEMO · not scored"
+                      : "Not scored";
+            return (
+              <tr
+                key={record.id}
+                className={selected.includes(record.id) ? "is-selected" : ""}
+                onClick={() => selecting && onSelect?.(record.id)}
+              >
+                {selecting && (
+                  <td className="select-cell">
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(record.id)}
+                      aria-label={`Select ${record.nameEn || record.nameKm || "unnamed candidate"}`}
+                      onClick={(event) => event.stopPropagation()}
+                      onChange={() => onSelect?.(record.id)}
+                    />
+                  </td>
+                )}
+                <td>
+                  <div className="candidate-cell">
+                    <div className="table-avatar">
+                      {record.photo ? (
+                        <img
+                          src={record.photo}
+                          style={{
+                            objectPosition: `${record.photoPositionX ?? 50}% ${record.photoPosition}%`,
+                            transform: `scale(${record.photoZoom ?? 1})`,
+                          }}
+                        />
+                      ) : (
+                        <PhotoPlaceholder name={record.nameEn} />
+                      )}
+                    </div>
+                    <div>
+                      <b>{record.nameEn || record.nameKm || "Unnamed candidate"}</b>
+                      <small>
+                        {record.isDemo
+                          ? "DEMO · fictional data"
+                          : [record.phone, record.ownerEmail && `Owner · ${record.ownerEmail}`]
+                              .filter(Boolean)
+                              .join(" · ") || "No phone added"}
+                      </small>
+                    </div>
+                  </div>
                 </td>
-              )}
-              <td>
-                <div className="candidate-cell">
-                  <div className="table-avatar">
-                    {record.photo ? (
-                      <img
-                        src={record.photo}
-                        style={{
-                          objectPosition: `${record.photoPositionX ?? 50}% ${record.photoPosition}%`,
-                          transform: `scale(${record.photoZoom ?? 1})`,
-                        }}
-                      />
-                    ) : (
-                      <PhotoPlaceholder name={record.nameEn} />
-                    )}
+                <td>{record.positionEn || record.positionKm || "Not specified"}</td>
+                <td>
+                  <div className="date-cell">
+                    <span>{formatSavedAt(record.updatedAt)}</span>
+                    <small>{relativeDate(record.updatedAt)}</small>
                   </div>
-                  <div>
-                    <b>{record.nameEn || record.nameKm || "Unnamed candidate"}</b>
-                    <small>
-                      {record.isDemo
-                        ? "DEMO · fictional data"
-                        : [record.phone, record.ownerEmail && `Owner · ${record.ownerEmail}`]
-                            .filter(Boolean)
-                            .join(" · ") || "No phone added"}
-                    </small>
+                </td>
+                <td>
+                  <div className="record-badges">
+                    {record.isDemo && <Badge tone="blue">DEMO</Badge>}
+                    <Badge tone={record.status === "Completed" ? "success" : "warning"}>
+                      {record.status}
+                    </Badge>
                   </div>
-                </div>
-              </td>
-              <td>{record.positionEn || record.positionKm || "Not specified"}</td>
-              <td>
-                <div className="date-cell">
-                  <span>{formatSavedAt(record.updatedAt)}</span>
-                  <small>{relativeDate(record.updatedAt)}</small>
-                </div>
-              </td>
-              <td>
-                <div className="record-badges">
-                  {record.isDemo && <Badge tone="blue">DEMO</Badge>}
-                  <Badge tone={record.status === "Completed" ? "success" : "warning"}>
-                    {record.status}
-                  </Badge>
-                </div>
-              </td>
-              <td onClick={(event) => event.stopPropagation()}>
-                <div className="row-actions">
-                  <Button variant="secondary" onClick={() => openRecord(record)}>
-                    {record.status === "Draft" ? "Continue editing" : "View"}
-                  </Button>
-                  <button className="icon-btn" title="Duplicate" onClick={() => duplicate(record)}>
-                    <Copy size={17} />
-                  </button>
-                  <button
-                    className="icon-btn danger"
-                    title={serverMode ? "Archive (recoverable)" : "Delete"}
-                    onClick={() => deleteRecord(record.id)}
-                  >
-                    <Trash2 size={17} />
-                  </button>
-                </div>
-              </td>
-            </tr>
-          ))}
+                </td>
+                {showMatchingStatus && (
+                  <td>
+                    <Badge
+                      tone={
+                        matchStatus === "matched"
+                          ? "success"
+                          : matchStatus === "notMatched"
+                            ? "warning"
+                            : "neutral"
+                      }
+                    >
+                      {matchLabel}
+                    </Badge>
+                  </td>
+                )}
+                <td onClick={(event) => event.stopPropagation()}>
+                  <div className="row-actions">
+                    <Button variant="secondary" onClick={() => openRecord(record)}>
+                      {record.status === "Draft" ? "Continue editing" : "View"}
+                    </Button>
+                    <button
+                      className="icon-btn"
+                      title="Duplicate"
+                      onClick={() => duplicate(record)}
+                    >
+                      <Copy size={17} />
+                    </button>
+                    <button
+                      className="icon-btn danger"
+                      title={serverMode ? "Archive (recoverable)" : "Delete"}
+                      onClick={() => deleteRecord(record.id)}
+                    >
+                      <Trash2 size={17} />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
