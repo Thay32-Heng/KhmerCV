@@ -184,3 +184,36 @@ def test_only_layers_with_requirements_are_counted() -> None:
 
     assert result.percentage == 100
     assert [item.total for item in result.category_scores] == [0, 1, 0, 0]
+
+
+def test_duty_keywords_and_synonyms_match_in_work_experience() -> None:
+    candidate = _cv(
+        skills_en=["Team Leader", "Collaborate", "Excel"],
+        experiences=[
+            Experience(
+                id="e1",
+                title_en="Station Assistant",
+                description_en="Logged faults in CMS and dispatched technicians to stations.",
+                start="2023",
+                end="2025",
+            )
+        ],
+    )
+    job = _job(
+        skills=["Spreadsheets", "Leadership", "Collaboration"],
+        duty_keywords=["Incident Logging", "Technician Dispatch"],
+    )
+    result = calculate_match(candidate, job)
+
+    exp = _category(result, "experience")
+    soft = _category(result, "skills")
+    assert (exp.matched, exp.total) == (3, 3)
+    assert (soft.matched, soft.total) == (2, 2)
+    assert result.percentage == 100
+
+
+def test_new_soft_skill_words_are_recognised() -> None:
+    assert is_soft_skill("Collaboration")
+    assert is_soft_skill("Team Leader")
+    assert is_soft_skill("Accountability")
+    assert is_soft_skill("Coaching & Training")

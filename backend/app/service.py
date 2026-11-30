@@ -766,7 +766,7 @@ def job_to_out(listing: JobListing, *, include_source_file: bool = False) -> Job
 def replace_requirements(listing: JobListing, requirements: JobRequirements) -> None:
     listing.requirements.clear()
     position = 0
-    for category in ("skills", "experience", "languages", "education"):
+    for category in ("skills", "experience", "languages", "education", "duty_keywords", "education_fields"):
         for value in getattr(requirements, category):
             if not value.strip():
                 continue

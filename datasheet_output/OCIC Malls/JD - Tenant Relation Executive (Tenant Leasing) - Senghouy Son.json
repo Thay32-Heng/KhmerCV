@@ -1,7 +1,7 @@
 {
-  "company": "SCS SHOPPING CENTER SORYA PLC.",
-  "job_title": "Tenant Relation Executive",
-  "job_title_km": "Tenant Relation Executive",
+  "company": "SHOPPING CENTER SORYA PLC.",
+  "job_title": "Tenant Relation Executive (Tenant Leasing)",
+  "job_title_km": "",
   "department_or_category": "Tenant Relations",
   "employment_type": "",
   "location": "",
@@ -13,8 +13,8 @@
     "Preparing leasing quotations and agreements",
     "Preparing related work for each site visit",
     "Working with other department to prepare documents for the meeting with brand representatives (Floor Plan, Introduction booklet, MEP plan.....)",
-    "Processing other documents upon management’s requests",
-    "Meeting with brand representatives upon management’s requests",
+    "Processing other documents upon management's requests",
+    "Meeting with brand representatives upon management's requests",
     "Managing to contact and making appointments with targeted brands",
     "Facilitating all the related processes and requirements of the tenants until the agreements are signed",
     "Submitting weekly report to Leasing Manager at the end of every week",
@@ -24,7 +24,9 @@
     "Completed bachelor of business related degrees",
     "Minimum 0-1 years experience in the same field.",
     "Able to work under pressure and within deadline",
-    "Possessing computer, English and Khmer language skills (Chinese language ability is a bonus)",
+    "Possessing computer, English and Khmer language skills (Chinese language ability is a bonus)"
+  ],
+  "other_requirements": [
     "Good at document filing;",
     "Good attitude and inter-personal skills;",
     "Teamwork and fast learner;",
@@ -35,7 +37,6 @@
     "Must be customer orientated, courteous and have a presentable disposition;",
     "Must have a pro-active attitude and be a team player."
   ],
-  "other_requirements": [],
   "contact_or_apply_info": "",
   "deadline": ""
 }

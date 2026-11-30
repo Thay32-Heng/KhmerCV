@@ -16,6 +16,9 @@ from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pypdf import PdfReader
 from starlette.responses import JSONResponse
 
+from .job_pdf_vision import pdf_bytes_to_jpg_pages
+from .khmer_detector import detect_garbled_khmer, pdf_contains_khmer_hint
+
 # Vercel Functions cap each request body at 4.5 MiB. Large browser uploads use
 # 2 MiB raw chunks; the direct multipart endpoints retain a 4 MiB file limit.
 MAX_CV_FILE_BYTES = 10 * 1024 * 1024
@@ -224,26 +227,40 @@ def _extract(
             reader = PdfReader(BytesIO(data), strict=False)
             if len(reader.pages) > 20:
                 raise CVFileRejected("CV files must have 20 pages or fewer.")
-            extracted_chars = 0
-            parts = []
-            for number, page in enumerate(reader.pages, start=1):
+            if pdf_contains_khmer_hint(pdf_bytes=data):
+                # Never trust PDF text-layer extraction for Khmer PDFs; render to JPG for Vision.
+                text = ""
+                if keep_scanned:
+                    for number, jpg_bytes in enumerate(pdf_bytes_to_jpg_pages(data, dpi=250, max_pages=20), start=1):
+                        scanned.append(ScannedPage(number, jpg_bytes))
+            else:
+                extracted_chars = 0
+                parts = []
+                for number, page in enumerate(reader.pages, start=1):
 
-                def guard_text(text_chunk: str, *_args) -> None:
-                    nonlocal extracted_chars
-                    extracted_chars += len(text_chunk)
-                    if extracted_chars > MAX_CV_TEXT_CHARS:
-                        raise CVFileRejected(
-                            "This CV contains more than 12,000 characters. "
-                            "Shorten it before importing."
-                        )
+                    def guard_text(text_chunk: str, *_args) -> None:
+                        nonlocal extracted_chars
+                        extracted_chars += len(text_chunk)
+                        if extracted_chars > MAX_CV_TEXT_CHARS:
+                            raise CVFileRejected(
+                                "This CV contains more than 12,000 characters. "
+                                "Shorten it before importing."
+                            )
 
-                page_text = page.extract_text(visitor_text=guard_text) or ""
-                parts.append(_normalize_khmer_pdf_text(page_text))
-                if keep_scanned and not page_text.strip():
-                    image = _pdf_page_image(page)
-                    if image is not None:
-                        scanned.append(ScannedPage(number, image))
-            text = "\n".join(parts)
+                    page_text = page.extract_text(visitor_text=guard_text) or ""
+                    normalized = _normalize_khmer_pdf_text(page_text)
+                    if detect_garbled_khmer(normalized):
+                        if keep_scanned:
+                            for jpg_bytes in pdf_bytes_to_jpg_pages(data, dpi=250, max_pages=20):
+                                scanned.append(ScannedPage(len(scanned) + 1, jpg_bytes))
+                        parts = []
+                        break
+                    parts.append(normalized)
+                    if keep_scanned and not page_text.strip():
+                        image = _pdf_page_image(page)
+                        if image is not None:
+                            scanned.append(ScannedPage(number, image))
+                text = "\n".join(parts)
         elif suffix == ".docx":
             _validate_office_archive(data, "word/document.xml")
             document = Document(BytesIO(data))

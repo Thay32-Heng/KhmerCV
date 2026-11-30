@@ -210,6 +210,8 @@ export interface JobRequirements {
   experience: string[];
   education: string[];
   languages: string[];
+  duty_keywords?: string[];
+  education_fields?: string[];
 }
 
 export interface JobListing {

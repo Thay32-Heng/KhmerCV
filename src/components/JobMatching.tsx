@@ -27,6 +27,13 @@ import {
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api } from "../api";
 import { blankCandidate, uid } from "../data";
+import {
+  collectJobHardSkills,
+  collectJobSoftSkills,
+  DATASHEET_BY_ID,
+  matchesSynonymOrDefinition,
+  normalizeKeyword as normalize,
+} from "../jobKeywords";
 import { emptyListing } from "../jobs";
 import { getMatchingOverview } from "../matchingStats";
 import { parseEmployerSheet } from "../jobImport";
@@ -61,51 +68,12 @@ type MatchResult = {
   categoryScores: CategoryScore[];
 };
 
-const normalize = (value: string) =>
-  value
-    .toLowerCase()
-    .replace(/[^a-z0-9\u1780-\u17ff]+/g, " ")
-    .trim();
-
 const CATEGORY_ORDER: { key: RequirementKey; label: string; weight: number }[] = [
   { key: "experience", label: "Work experience & hard skills", weight: 60 },
   { key: "languages", label: "Languages", weight: 20 },
   { key: "education", label: "Education", weight: 15 },
   { key: "skills", label: "Soft skills", weight: 5 },
 ];
-
-/** Phrases that make a requirement a soft skill. Anything else in a listing's
- * skills field is a hard skill and scores inside Work experience. Must match
- * SOFT_SKILLS in backend/app/matching.py. */
-const SOFT_SKILLS = [
-  "communication",
-  "teamwork",
-  "team work",
-  "team player",
-  "time management",
-  "attention to detail",
-  "detail oriented",
-  "problem solving",
-  "adaptability",
-  "flexibility",
-  "reliability",
-  "responsibility",
-  "leadership",
-  "critical thinking",
-  "negotiation",
-  "interpersonal",
-  "creativity",
-  "self motivated",
-  "willingness to learn",
-  "hardworking",
-  "organisation",
-  "organization",
-];
-
-const isSoftSkill = (value: string) => {
-  const text = normalize(value);
-  return Boolean(text) && SOFT_SKILLS.some((phrase) => text.includes(phrase));
-};
 
 /** Ordered education ladder; a CV rank satisfies a requirement at or below it. */
 const EDUCATION_LADDER: [number, string[]][] = [
@@ -261,10 +229,26 @@ export function calculateJobMatch(candidate: Candidate, job: JobListing): MatchR
 
   // A listing's skills field carries hard and soft skills together; split it so
   // hard skills are scored where they belong, inside Work experience.
-  const softSkills = job.requirements.skills.filter(isSoftSkill);
-  const hardSkills = job.requirements.skills.filter((item) => !isSoftSkill(item));
+  // Duty keywords also represent concrete work duties scored in Work experience.
+  const softSkills = collectJobSoftSkills(job);
+  const hardSkills = collectJobHardSkills(job);
+  const dutyKeywords =
+    job.requirements.duty_keywords && job.requirements.duty_keywords.length > 0
+      ? job.requirements.duty_keywords
+      : (DATASHEET_BY_ID.get(job.id)?.requirements?.duty_keywords ?? []);
+
+  const expItems: string[] = [];
+  const seenExp = new Set<string>();
+  for (const item of [...job.requirements.experience, ...hardSkills, ...dutyKeywords]) {
+    const norm = normalize(item);
+    if (norm && !seenExp.has(norm)) {
+      seenExp.add(norm);
+      expItems.push(item);
+    }
+  }
+
   const requirements: Record<RequirementKey, string[]> = {
-    experience: [...job.requirements.experience, ...hardSkills],
+    experience: expItems,
     languages: job.requirements.languages,
     education: job.requirements.education,
     skills: softSkills,
@@ -284,7 +268,7 @@ export function calculateJobMatch(candidate: Candidate, job: JobListing): MatchR
         return [years >= needed, `${requirement} (${found} years on CV)`];
       }
     }
-    return [haystacks[key].includes(normalized), requirement];
+    return [matchesSynonymOrDefinition(normalized, haystacks[key]), requirement];
   };
 
   const matched: string[] = [];
@@ -1446,7 +1430,7 @@ function JobReviewDialog({
         <div className="job-review-header">
           <div>
             <Badge tone={listingBadge(result.job).tone}>{listingBadge(result.job).label}</Badge>
-            <h2>{result.job.title}</h2>
+            <h2 lang="km" style={{ fontFamily: '"Noto Sans Khmer", var(--font-sans)' }}>{result.job.title}</h2>
             <p>
               {result.job.company}
               {result.job.location ? ` · ${result.job.location}` : ""}
@@ -1458,7 +1442,13 @@ function JobReviewDialog({
           </div>
         </div>
 
-        <p className="job-review-summary" lang="km">{result.job.summary}</p>
+        <p
+          className="job-review-summary"
+          lang="km"
+          style={{ fontFamily: '"Noto Sans Khmer", var(--font-sans)', lineHeight: 1.8, whiteSpace: "pre-line" }}
+        >
+          {result.job.summary}
+        </p>
         {result.job.sourceFile && (
           <p className="job-review-summary">
             Source document: <code>{result.job.sourceFile}</code>
@@ -1650,7 +1640,20 @@ function ManageListingsDialog({
     setPdfError("");
     setPdfParsing(true);
     try {
-      const { listing } = await api.parseJobPdf(file);
+      const { listing, needs_review: needsReview, warnings } = await api.parseJobPdf(file);
+      const combined = [listing.title, listing.responsibilities, listing.summary, listing.benefits]
+        .filter(Boolean)
+        .join("\n");
+      const clientGarbled =
+        /(?:^|[\s•\-\(\[\{"'/,.;:!?])[\u17b6-\u17d3\u17dd]/.test(combined) ||
+        /\u17d2(?![\u1780-\u17a2])/.test(combined);
+      if (needsReview || (warnings && warnings.length > 0) || clientGarbled) {
+        const detail = warnings && warnings.length > 0 ? warnings.join("; ") : "Garbled Khmer marks or missing Khmer detected.";
+        setPdfError(
+          `Needs manual review: ${detail} The form was not auto-filled.`,
+        );
+        return;
+      }
       patch({
         title: listing.title || draft.title,
         company: listing.company || draft.company,

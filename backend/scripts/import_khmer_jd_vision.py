@@ -22,6 +22,7 @@ from app.job_pdf_vision import (  # noqa: E402
     map_vision_jd_to_listing,
     pdf_bytes_to_jpg_pages,
 )
+from app.keyword_extractor import extract_job_keywords  # noqa: E402
 from app.models import JobListing  # noqa: E402
 from app.schemas import JobRequirements  # noqa: E402
 from app.service import replace_requirements  # noqa: E402
@@ -87,31 +88,14 @@ def process_pdf(
 
 
 def _extract_reqs(parsed: dict, mapped: dict) -> dict:
-    haystack = "\n".join(
-        [
-            mapped.get("title", ""),
-            mapped.get("responsibilities", ""),
-            mapped.get("summary", ""),
-            " ".join(str(x) for x in (parsed.get("other_requirements") or [])),
-        ]
+    kw = extract_job_keywords(
+        title=mapped.get("title", ""),
+        qualifications=mapped.get("summary", ""),
+        responsibilities=mapped.get("responsibilities", ""),
+        benefits=mapped.get("benefits", ""),
+        category=mapped.get("category", ""),
     )
-    low = haystack.lower()
-    skills = [s for s in _KNOWN_SKILLS if s.lower() in low][:8]
-    langs = [lg for lg in _KNOWN_LANGUAGES if lg.lower() in low]
-    if re.search(r"[\u1780-\u17ff]", haystack) and "Khmer" not in langs:
-        langs.insert(0, "Khmer")
-    exp = re.findall(r"\b\d+\s*(?:\+\s*)?(?:years?|yrs?)\b[^.\n]{0,30}", haystack, flags=re.I)[:3]
-    edu = []
-    if any(k in low for k in ("bachelor", "degree", "បរិញ្ញាបត្រ")):
-        edu.append("Bachelor's Degree")
-    elif any(k in low for k in ("associate", "បរិញ្ញាបត្ររង")):
-        edu.append("Associate Degree")
-    return {
-        "skills": skills,
-        "experience": exp,
-        "education": edu,
-        "languages": langs,
-    }
+    return kw.as_requirements_dict()
 
 
 def import_to_db_and_catalog(out_dir: Path) -> None:
