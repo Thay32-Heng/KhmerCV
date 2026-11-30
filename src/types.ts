@@ -168,6 +168,8 @@ export interface Candidate {
   archivedAt?: string;
   /** Administrator-only: which account owns this CV. */
   ownerEmail?: string;
+  /** Server permission: false means the CV is visible but read-only here. */
+  canEdit?: boolean;
   /** Optimistic-concurrency version from the local backend. */
   version?: number;
 }

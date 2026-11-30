@@ -38,12 +38,9 @@ def _visible(cv: CV, principal: Principal | None) -> bool:
         if settings.auth_enabled:
             raise ApiError(401, "not_signed_in", "Sign in to continue.")
         return True  # auth disabled (local experiments only)
-    if principal.is_admin:
-        return True
-    if cv.owner_id is None:
-        # Shared rows: the seeded fictional demo is readable by everyone.
-        return True
-    return cv.owner_id == principal.id
+    # Signed-in users may read every CV. The separate write check below keeps
+    # changes restricted to the owner and administrators.
+    return True
 
 
 def get_cv_or_404(session: Session, cv_id: str, *, write: bool = False) -> CV:
@@ -86,6 +83,13 @@ def cv_out(cv: CV) -> CVOut:
     url = f"/api/cvs/{cv.id}/photo" if cv.photo_file_id else None
     out = cv_to_out(cv, photo_url=url)
     principal = current_principal() if settings.auth_enabled else None
+    out.can_edit = (
+        not settings.auth_enabled
+        or (
+            principal is not None
+            and (principal.is_admin or cv.owner_id == principal.id)
+        )
+    )
     if principal is not None and principal.is_admin:
         # Administrators supervise every account, so the list says whose CV it is.
         out.owner_email = cv.owner.email if cv.owner is not None else None

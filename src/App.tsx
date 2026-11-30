@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BriefcaseBusiness,
   Check,
+  CheckCircle2,
   ChevronDown,
   CircleAlert,
   Clock3,
@@ -54,7 +55,8 @@ import {
 import { LOCKED_STORAGE_MODE, LOCAL_API } from "./env";
 import { PPTX_TEMPLATES, TEMPLATES, TEMPLATE_NAMES } from "./templates";
 import { formatSavedAt, relativeDate } from "./format";
-import { demoJobs, readVolunteerJobs, writeVolunteerJobs } from "./jobs";
+import { demoJobs, mergeDatasheetCatalog, readVolunteerJobs } from "./jobs";
+import { getCvMatchingStatus, getMatchingOverview } from "./matchingStats";
 import type {
   Candidate,
   DetailLevel,
@@ -278,6 +280,7 @@ export default function App() {
     settings.storageMode === "server" ? [] : readRecords(),
   );
   const [editing, setEditing] = useState<Candidate | null>(null);
+  const [viewing, setViewing] = useState<Candidate | null>(null);
   const [sourcePreview, setSourcePreview] = useState<Candidate | null>(null);
   const [toast, setToast] = useState("");
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -287,13 +290,11 @@ export default function App() {
   } | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [exporting, setExporting] = useState<Candidate | null>(null);
-  const [initialJobStore] = useState(() =>
-    settings.storageMode === "server" ? { jobs: [], error: "" } : readVolunteerJobs(),
+  const [volunteerJobs] = useState<JobListing[]>(() =>
+    settings.storageMode === "server" ? [] : readVolunteerJobs().jobs,
   );
-  const [volunteerJobs, setVolunteerJobs] = useState<JobListing[]>(initialJobStore.jobs);
   const [serverListings, setServerListings] = useState<JobListing[] | null>(null);
   const [archivedRecords, setArchivedRecords] = useState<Candidate[]>([]);
-  const [jobsError, setJobsError] = useState(initialJobStore.error);
   const [serverStatus, setServerStatus] = useState<"idle" | "loading" | "ready" | "error">(
     settings.storageMode === "server" ? "loading" : "idle",
   );
@@ -398,7 +399,7 @@ export default function App() {
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        setJobsError(
+        setToast(
           error instanceof ApiError ? error.message : "Company listings could not be loaded.",
         );
       });
@@ -421,7 +422,10 @@ export default function App() {
     openToken.current += 1;
     setPage(next);
     if (next !== "create") setSourcePreview(null);
-    if (next !== "create") setEditing(null);
+    if (next !== "create") {
+      setEditing(null);
+      setViewing(null);
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   useEffect(() => {
@@ -693,6 +697,14 @@ export default function App() {
     setRecords((current) =>
       current.map((item) => (item.id === record.id ? { ...source, photo } : item)),
     );
+    if (serverMode && source.canEdit !== true) {
+      setEditing(null);
+      setSourcePreview(null);
+      setViewing({ ...structuredClone(source), photo });
+      setPage("cvs");
+      return;
+    }
+    setViewing(null);
     if (source.sourceFileName) {
       setEditing(null);
       setSourcePreview({ ...structuredClone(source), photo });
@@ -1000,65 +1012,9 @@ export default function App() {
       }
       return { ...current, ...updates };
     });
-  const persistJobs = (next: JobListing[], message: string) => {
-    try {
-      writeVolunteerJobs(next);
-      setVolunteerJobs(next);
-      setJobsError("");
-      setToast(message);
-      return true;
-    } catch {
-      setJobsError("This browser refused to save the listing. Check available local storage.");
-      return false;
-    }
-  };
-  const saveVolunteerJob = async (listing: JobListing): Promise<boolean> => {
-    if (serverMode) {
-      try {
-        const known = serverListings ?? (await api.listJobs()).map(jobFromApi);
-        const exists = known.some((item) => item.id === listing.id);
-        const saved = exists ? await api.updateJob(listing) : await api.createJob(listing);
-        const mapped = jobFromApi(saved);
-        setServerListings((current) => {
-          const list = current ?? [];
-          return list.some((item) => item.id === mapped.id)
-            ? list.map((item) => (item.id === mapped.id ? mapped : item))
-            : [mapped, ...list];
-        });
-        setJobsError("");
-        setToast(`Company listing saved to the local server · ${formatSavedAt(mapped.updatedAt)}`);
-        return true;
-      } catch (error) {
-        setJobsError(error instanceof ApiError ? error.message : "The listing was not saved.");
-        return false;
-      }
-    }
-    const saved = { ...listing, updatedAt: new Date().toISOString() };
-    const next = volunteerJobs.some((item) => item.id === saved.id)
-      ? volunteerJobs.map((item) => (item.id === saved.id ? saved : item))
-      : [saved, ...volunteerJobs];
-    return persistJobs(next, `Company listing saved · ${formatSavedAt(saved.updatedAt)}`);
-  };
-  const deleteVolunteerJob = async (id: string) => {
-    if (serverMode) {
-      try {
-        await api.archiveJob(id);
-        setServerListings((current) => (current ?? []).filter((item) => item.id !== id));
-        setToast("Volunteer listing archived on the local server");
-      } catch (error) {
-        setJobsError(
-          error instanceof ApiError ? error.message : "The listing could not be archived.",
-        );
-      }
-      return;
-    }
-    persistJobs(
-      volunteerJobs.filter((item) => item.id !== id),
-      "Volunteer listing deleted",
-    );
-  };
   const allListings = useMemo(
-    () => (serverMode ? (serverListings ?? []) : [...demoJobs, ...volunteerJobs]),
+    () =>
+      mergeDatasheetCatalog(serverMode ? (serverListings ?? []) : [...demoJobs, ...volunteerJobs]),
     [serverMode, serverListings, volunteerJobs],
   );
   // The bell shows real library activity, not a decorative red dot.
@@ -1346,6 +1302,7 @@ export default function App() {
     page === "dashboard" ? (
       <Dashboard
         records={records}
+        listings={allListings}
         archivedCount={archivedRecords.length}
         archivedCandidateCount={archivedRecords.filter((record) => !record.isDemo).length}
         serverMode={serverMode}
@@ -1360,7 +1317,14 @@ export default function App() {
       sourcePreview ? (
         <SourceCVPreview
           candidate={sourcePreview}
-          onBack={() => setSourcePreview(null)}
+          canEdit={!serverMode || sourcePreview.canEdit === true}
+          onBack={() => {
+            setSourcePreview(null);
+            if (serverMode && sourcePreview.canEdit !== true) {
+              setViewing(sourcePreview);
+              setPage("cvs");
+            }
+          }}
           onEdit={() => {
             // Opened from the editor: keep the unsaved work, just go back.
             setEditing((current) => current ?? structuredClone(sourcePreview));
@@ -1448,31 +1412,42 @@ export default function App() {
         />
       )
     ) : page === "cvs" ? (
-      <MyCVs
-        records={records}
-        serverMode={serverMode}
-        archived={archivedRecords}
-        onRestore={restoreRecord}
-        startNew={startNew}
-        openRecord={openRecord}
-        duplicate={duplicate}
-        deleteRecord={setDeleteId}
-        exportRecord={setExporting}
-        onBulkArchive={(ids) => setBulkAction({ kind: "archive", ids })}
-        onBulkRestore={(ids) => setBulkAction({ kind: "restore", ids })}
-        onBulkDelete={(ids) => setBulkAction({ kind: "delete", ids })}
-      />
+      viewing ? (
+        <ReadOnlyCVView
+          candidate={viewing}
+          onBack={() => navigate("cvs")}
+          onViewSource={
+            viewing.sourceFileName
+              ? () => {
+                  setSourcePreview(viewing);
+                  setViewing(null);
+                  setPage("create");
+                }
+              : undefined
+          }
+        />
+      ) : (
+        <MyCVs
+          records={records}
+          serverMode={serverMode}
+          archived={archivedRecords}
+          onRestore={restoreRecord}
+          startNew={startNew}
+          openRecord={openRecord}
+          duplicate={duplicate}
+          deleteRecord={setDeleteId}
+          exportRecord={setExporting}
+          onBulkArchive={(ids) => setBulkAction({ kind: "archive", ids })}
+          onBulkRestore={(ids) => setBulkAction({ kind: "restore", ids })}
+          onBulkDelete={(ids) => setBulkAction({ kind: "delete", ids })}
+        />
+      )
     ) : page === "matching" ? (
       <JobMatching
         candidates={matchingCandidates}
         listings={allListings}
         serverMode={serverMode}
         language={settings.language}
-        canManageSharedListings={session?.user.role === "admin"}
-        jobsError={jobsError}
-        onSaveListing={saveVolunteerJob}
-        onDeleteListing={deleteVolunteerJob}
-        onDismissJobsError={() => setJobsError("")}
         onToggleSuggested={toggleSuggestedJob}
         onOpenCv={openRecord}
         targetJobId={matchingTargetJobId}
@@ -1606,8 +1581,11 @@ export default function App() {
   );
 }
 
+type DashboardFilter = "all" | "draft" | "completed" | "today" | "matched" | "notMatched";
+
 function Dashboard({
   records,
+  listings,
   archivedCount,
   archivedCandidateCount,
   serverMode,
@@ -1619,6 +1597,7 @@ function Dashboard({
   navigate,
 }: {
   records: Candidate[];
+  listings: JobListing[];
   archivedCount: number;
   /** Archived records that are real candidates (demo excluded from the note). */
   archivedCandidateCount: number;
@@ -1630,14 +1609,44 @@ function Dashboard({
   deleteRecord: (id: string) => void;
   navigate: (p: Page) => void;
 }) {
+  const [filter, setFilter] = useState<DashboardFilter>("all");
   const t = i18n[language];
   const candidateRecords = records.filter((record) => !record.isDemo);
   const completed = candidateRecords.filter((record) => record.status === "Completed").length;
   const today = candidateRecords.filter(
     (record) => new Date(record.createdAt).toDateString() === new Date().toDateString(),
   ).length;
+  const matchingOverview = getMatchingOverview(candidateRecords, listings);
+  const liveJobIds = new Set(listings.map((job) => job.id));
+  const filteredRecords = records.filter((record) => {
+    switch (filter) {
+      case "draft":
+        return record.status === "Draft" && !record.isDemo;
+      case "completed":
+        return record.status === "Completed" && !record.isDemo;
+      case "today":
+        return (
+          !record.isDemo && new Date(record.createdAt).toDateString() === new Date().toDateString()
+        );
+      case "matched":
+        return getCvMatchingStatus(record, liveJobIds) === "matched";
+      case "notMatched":
+        return getCvMatchingStatus(record, liveJobIds) === "notMatched";
+      default:
+        return true;
+    }
+  });
+  const filterLabels: Record<DashboardFilter, string> = {
+    all: "all CVs",
+    draft: "draft CVs",
+    completed: "completed CVs",
+    today: "CVs created today",
+    matched: "matched CVs",
+    notMatched: "CVs not matched yet",
+  };
   const stats = [
     {
+      key: "all" as const,
       label: "Total CVs Created",
       km: "CV សរុប",
       value: candidateRecords.length,
@@ -1645,14 +1654,45 @@ function Dashboard({
       tone: "blue",
     },
     {
+      key: "draft" as const,
       label: "Draft CVs",
       km: "CV ព្រាង",
       value: candidateRecords.length - completed,
       icon: Clock3,
       tone: "amber",
     },
-    { label: "Completed CVs", km: "CV រួចរាល់", value: completed, icon: FileCheck2, tone: "green" },
-    { label: "Created Today", km: "បង្កើតថ្ងៃនេះ", value: today, icon: Sparkles, tone: "purple" },
+    {
+      key: "completed" as const,
+      label: "Completed CVs",
+      km: "CV រួចរាល់",
+      value: completed,
+      icon: FileCheck2,
+      tone: "green",
+    },
+    {
+      key: "today" as const,
+      label: "Created Today",
+      km: "បង្កើតថ្ងៃនេះ",
+      value: today,
+      icon: Sparkles,
+      tone: "purple",
+    },
+    {
+      key: "matched" as const,
+      label: "Matched CVs",
+      km: "CV ផ្គូផ្គងរួច",
+      value: matchingOverview.matched,
+      icon: CheckCircle2,
+      tone: "green",
+    },
+    {
+      key: "notMatched" as const,
+      label: "Not matched yet",
+      km: "CV មិនទាន់ផ្គូផ្គង",
+      value: matchingOverview.notMatched,
+      icon: Clock3,
+      tone: "amber",
+    },
   ];
   return (
     <div className="dashboard">
@@ -1692,9 +1732,9 @@ function Dashboard({
               </>
             ) : (
               <>
-                <b>Account library</b> Candidate records are stored in this deployment&apos;s
-                database. Each account sees only its own CVs; demo records are excluded from
-                candidate statistics.
+                <b>Shared CV library</b> Candidate records are stored in this deployment&apos;s
+                database. Volunteers can view every CV and edit only their own; demo records are
+                excluded from candidate statistics.
               </>
             )
           ) : (
@@ -1708,8 +1748,16 @@ function Dashboard({
       <div className="stat-grid">
         {stats.map((stat) => {
           const Icon = stat.icon;
+          const active = filter === stat.key;
           return (
-            <Card className="stat-card" key={stat.label}>
+            <button
+              type="button"
+              className={`card stat-card stat-card-button${active ? " is-active" : ""}`}
+              key={stat.key}
+              aria-pressed={active}
+              aria-label={`${language === "km" ? stat.km : stat.label}: ${stat.value}. ${language === "km" ? stat.label : stat.km}`}
+              onClick={() => setFilter(active ? "all" : stat.key)}
+            >
               <div className={`stat-icon ${stat.tone}`}>
                 <Icon />
               </div>
@@ -1718,7 +1766,7 @@ function Dashboard({
                 <strong>{stat.value}</strong>
                 <small>{language === "km" ? stat.label : stat.km}</small>
               </div>
-            </Card>
+            </button>
           );
         })}
       </div>
@@ -1754,15 +1802,37 @@ function Dashboard({
             <h2>
               CV ថ្មីៗ <span>/ Recent CVs</span>
             </h2>
-            <p>Continue your latest candidate work.</p>
+            <p>
+              {filter === "all"
+                ? "Continue your latest candidate work."
+                : `Showing ${filterLabels[filter]} · ${filteredRecords.length} ${filteredRecords.length === 1 ? "CV" : "CVs"}`}
+            </p>
           </div>
-          {(records.length > 0 || archivedCount > 0) && (
-            <Button variant="ghost" onClick={() => navigate("cvs")}>
-              View all <ArrowRight size={16} />
-            </Button>
-          )}
+          <div className="recent-card-actions">
+            {filter !== "all" && (
+              <Button variant="ghost" onClick={() => setFilter("all")}>
+                Clear filter
+              </Button>
+            )}
+            {(records.length > 0 || archivedCount > 0) && (
+              <Button variant="ghost" onClick={() => navigate("cvs")}>
+                View all <ArrowRight size={16} />
+              </Button>
+            )}
+          </div>
         </div>
-        {records.length === 0 && archivedCount > 0 ? (
+        {filter !== "all" && filteredRecords.length === 0 ? (
+          <EmptyState
+            icon={<Info />}
+            title="No CVs in this category"
+            text={`There are no ${filterLabels[filter]} to show. Choose another counter or show all CVs.`}
+            action={
+              <Button variant="secondary" onClick={() => setFilter("all")}>
+                Show all CVs
+              </Button>
+            }
+          />
+        ) : records.length === 0 && archivedCount > 0 ? (
           <EmptyState
             icon={<RotateCcw />}
             title="No active CVs"
@@ -1797,11 +1867,13 @@ function Dashboard({
           />
         ) : (
           <RecentTable
-            records={records.slice(0, 5)}
+            records={filteredRecords}
             serverMode={serverMode}
             openRecord={openRecord}
             duplicate={duplicate}
             deleteRecord={deleteRecord}
+            showMatchingStatus
+            liveJobIds={liveJobIds}
           />
         )}
       </Card>
@@ -1820,6 +1892,8 @@ function RecentTable({
   onSelect,
   onSelectAll,
   allSelected = false,
+  showMatchingStatus = false,
+  liveJobIds,
 }: {
   records: Candidate[];
   serverMode: boolean;
@@ -1831,6 +1905,8 @@ function RecentTable({
   onSelect?: (id: string) => void;
   onSelectAll?: () => void;
   allSelected?: boolean;
+  showMatchingStatus?: boolean;
+  liveJobIds?: ReadonlySet<string>;
 }) {
   return (
     <div className="table-scroll">
@@ -1851,100 +1927,182 @@ function RecentTable({
             <th>Position applied for</th>
             <th>Last updated</th>
             <th>Status</th>
+            {showMatchingStatus && <th>Matching status</th>}
             <th>Actions</th>
           </tr>
         </thead>
         <tbody>
-          {records.map((record) => (
-            <tr
-              key={record.id}
-              className={selected.includes(record.id) ? "is-selected" : ""}
-              onClick={() => selecting && onSelect?.(record.id)}
-            >
-              {selecting && (
-                <td className="select-cell">
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(record.id)}
-                    aria-label={`Select ${record.nameEn || record.nameKm || "unnamed candidate"}`}
-                    onClick={(event) => event.stopPropagation()}
-                    onChange={() => onSelect?.(record.id)}
-                  />
+          {records.map((record) => {
+            const canManage = !serverMode || record.canEdit === true;
+            const canSelect = selecting && canManage;
+            const matchStatus = liveJobIds
+              ? getCvMatchingStatus(record, liveJobIds)
+              : "notEligible";
+            const matchLabel =
+              matchStatus === "matched"
+                ? "Matched"
+                : matchStatus === "notMatched"
+                  ? "Not matched yet"
+                  : record.status === "Draft"
+                    ? "Draft · not scored"
+                    : record.isDemo
+                      ? "DEMO · not scored"
+                      : "Not scored";
+            return (
+              <tr
+                key={record.id}
+                className={selected.includes(record.id) ? "is-selected" : ""}
+                onClick={() => canSelect && onSelect?.(record.id)}
+              >
+                {canSelect && (
+                  <td className="select-cell">
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(record.id)}
+                      aria-label={`Select ${record.nameEn || record.nameKm || "unnamed candidate"}`}
+                      onClick={(event) => event.stopPropagation()}
+                      onChange={() => onSelect?.(record.id)}
+                    />
+                  </td>
+                )}
+                <td>
+                  <div className="candidate-cell">
+                    <div className="table-avatar">
+                      {record.photo ? (
+                        <img
+                          src={record.photo}
+                          style={{
+                            objectPosition: `${record.photoPositionX ?? 50}% ${record.photoPosition}%`,
+                            transform: `scale(${record.photoZoom ?? 1})`,
+                          }}
+                        />
+                      ) : (
+                        <PhotoPlaceholder name={record.nameEn} />
+                      )}
+                    </div>
+                    <div>
+                      <b>{record.nameEn || record.nameKm || "Unnamed candidate"}</b>
+                      <small>
+                        {record.isDemo
+                          ? "DEMO · fictional data"
+                          : [record.phone, record.ownerEmail && `Owner · ${record.ownerEmail}`]
+                              .filter(Boolean)
+                              .join(" · ") || "No phone added"}
+                      </small>
+                    </div>
+                  </div>
                 </td>
-              )}
-              <td>
-                <div className="candidate-cell">
-                  <div className="table-avatar">
-                    {record.photo ? (
-                      <img
-                        src={record.photo}
-                        style={{
-                          objectPosition: `${record.photoPositionX ?? 50}% ${record.photoPosition}%`,
-                          transform: `scale(${record.photoZoom ?? 1})`,
-                        }}
-                      />
-                    ) : (
-                      <PhotoPlaceholder name={record.nameEn} />
+                <td>{record.positionEn || record.positionKm || "Not specified"}</td>
+                <td>
+                  <div className="date-cell">
+                    <span>{formatSavedAt(record.updatedAt)}</span>
+                    <small>{relativeDate(record.updatedAt)}</small>
+                  </div>
+                </td>
+                <td>
+                  <div className="record-badges">
+                    {record.isDemo && <Badge tone="blue">DEMO</Badge>}
+                    <Badge tone={record.status === "Completed" ? "success" : "warning"}>
+                      {record.status}
+                    </Badge>
+                  </div>
+                </td>
+                {showMatchingStatus && (
+                  <td>
+                    <Badge
+                      tone={
+                        matchStatus === "matched"
+                          ? "success"
+                          : matchStatus === "notMatched"
+                            ? "warning"
+                            : "neutral"
+                      }
+                    >
+                      {matchLabel}
+                    </Badge>
+                  </td>
+                )}
+                <td onClick={(event) => event.stopPropagation()}>
+                  <div className="row-actions">
+                    <Button variant="secondary" onClick={() => openRecord(record)}>
+                      {serverMode && record.canEdit !== true
+                        ? "View"
+                        : record.status === "Draft"
+                          ? "Continue editing"
+                          : "View"}
+                    </Button>
+                    {(!serverMode || record.canEdit === true) && (
+                      <>
+                        <button
+                          className="icon-btn"
+                          title="Duplicate"
+                          onClick={() => duplicate(record)}
+                        >
+                          <Copy size={17} />
+                        </button>
+                        <button
+                          className="icon-btn danger"
+                          title={serverMode ? "Archive (recoverable)" : "Delete"}
+                          onClick={() => deleteRecord(record.id)}
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      </>
                     )}
                   </div>
-                  <div>
-                    <b>{record.nameEn || record.nameKm || "Unnamed candidate"}</b>
-                    <small>
-                      {record.isDemo
-                        ? "DEMO · fictional data"
-                        : [record.phone, record.ownerEmail && `Owner · ${record.ownerEmail}`]
-                            .filter(Boolean)
-                            .join(" · ") || "No phone added"}
-                    </small>
-                  </div>
-                </div>
-              </td>
-              <td>{record.positionEn || record.positionKm || "Not specified"}</td>
-              <td>
-                <div className="date-cell">
-                  <span>{formatSavedAt(record.updatedAt)}</span>
-                  <small>{relativeDate(record.updatedAt)}</small>
-                </div>
-              </td>
-              <td>
-                <div className="record-badges">
-                  {record.isDemo && <Badge tone="blue">DEMO</Badge>}
-                  <Badge tone={record.status === "Completed" ? "success" : "warning"}>
-                    {record.status}
-                  </Badge>
-                </div>
-              </td>
-              <td onClick={(event) => event.stopPropagation()}>
-                <div className="row-actions">
-                  <Button variant="secondary" onClick={() => openRecord(record)}>
-                    {record.status === "Draft" ? "Continue editing" : "View"}
-                  </Button>
-                  <button className="icon-btn" title="Duplicate" onClick={() => duplicate(record)}>
-                    <Copy size={17} />
-                  </button>
-                  <button
-                    className="icon-btn danger"
-                    title={serverMode ? "Archive (recoverable)" : "Delete"}
-                    onClick={() => deleteRecord(record.id)}
-                  >
-                    <Trash2 size={17} />
-                  </button>
-                </div>
-              </td>
-            </tr>
-          ))}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
   );
 }
 
+function ReadOnlyCVView({
+  candidate,
+  onBack,
+  onViewSource,
+}: {
+  candidate: Candidate;
+  onBack: () => void;
+  onViewSource?: () => void;
+}) {
+  return (
+    <section className="content-page shared-cv-view">
+      <div className="page-heading">
+        <div>
+          <span className="eyebrow">READ-ONLY CV</span>
+          <h2>{candidate.nameEn || candidate.nameKm || "Candidate CV"}</h2>
+          <p>You can view this CV, but only its owner or an administrator can make changes.</p>
+        </div>
+        <div className="shared-cv-actions">
+          {onViewSource && (
+            <Button variant="secondary" onClick={onViewSource}>
+              View original CV
+            </Button>
+          )}
+          <Button variant="secondary" onClick={onBack}>
+            Back to CV library
+          </Button>
+        </div>
+      </div>
+      <Card className="shared-cv-preview">
+        <CVPreview candidate={candidate} fitWidth />
+      </Card>
+    </section>
+  );
+}
+
 function SourceCVPreview({
   candidate,
+  canEdit,
   onBack,
   onEdit,
 }: {
   candidate: Candidate;
+  canEdit: boolean;
   onBack: () => void;
   onEdit: () => void;
 }) {
@@ -1998,14 +2156,16 @@ function SourceCVPreview({
           <h2>{candidate.nameEn || candidate.nameKm || "Uploaded CV"}</h2>
           <p>
             This is the original file you uploaded. The website’s CV design has not replaced it.
-            Choose Edit only when you want to work with the extracted details.
+            {canEdit
+              ? " Choose Edit only when you want to work with the extracted details."
+              : " This CV is view-only because it belongs to another account."}
           </p>
-          {nameMissing && (
+          {canEdit && nameMissing && (
             <p className="source-cv-note">
               AI could not read the name from this file. Add it in Edit; nothing was invented.
             </p>
           )}
-          {unnamedScans > 0 && (
+          {canEdit && unnamedScans > 0 && (
             <p className="source-cv-note">
               {unnamedScans} scanned certificate page{unnamedScans === 1 ? " is" : "s are"} attached
               to this CV. Open Certificates and type each name so it also prints as text.
@@ -2016,9 +2176,11 @@ function SourceCVPreview({
           <Button variant="secondary" onClick={onBack}>
             Back
           </Button>
-          <Button icon={<Pencil size={17} />} onClick={onEdit}>
-            Edit extracted details
-          </Button>
+          {canEdit && (
+            <Button icon={<Pencil size={17} />} onClick={onEdit}>
+              Edit extracted details
+            </Button>
+          )}
         </div>
       </div>
       <Card className="source-cv-file-card">
@@ -2413,8 +2575,12 @@ function MyCVs({
     ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
   const toggleAll = (visible: string[], current: string[]) =>
     visible.every((id) => current.includes(id)) ? [] : [...visible];
-  const visibleIds = filtered.map((record) => record.id);
-  const archivedIds = archived.map((record) => record.id);
+  const visibleIds = filtered
+    .filter((record) => !serverMode || record.canEdit === true)
+    .map((record) => record.id);
+  const archivedIds = archived
+    .filter((record) => !serverMode || record.canEdit === true)
+    .map((record) => record.id);
   const allVisible = visibleIds.length > 0 && visibleIds.every((id) => selected.includes(id));
   const allArchived =
     archivedIds.length > 0 && archivedIds.every((id) => archivedSelected.includes(id));
@@ -2431,13 +2597,13 @@ function MyCVs({
               : "BROWSER-LOCAL LIBRARY"}
           </span>
           <h2>
-            CV របស់ខ្ញុំ <span>/ My CVs</span>
+            CV របស់ខ្ញុំ <span>/ CV Library</span>
           </h2>
           <p>
             {serverMode
               ? LOCAL_API
                 ? "Drafts are stored in the local SQLite database on this computer. Nothing is synchronized to the internet."
-                : "Drafts are stored in this deployment's database. Each account sees only its own CVs."
+                : "CVs are stored in this deployment's database. Volunteers can view every CV, but only edit their own."
               : "Drafts are stored only in this browser and are not synchronized. Clearing browser data may remove them."}
           </p>
         </div>
@@ -2450,8 +2616,8 @@ function MyCVs({
         <span>
           {serverMode ? (
             <>
-              <b>Accounts are enforced</b> Each volunteer sees only their own CVs. Administrators
-              can see every record on this server.
+              <b>Read-only sharing</b> Volunteers can view every candidate CV but can change only
+              their own. Administrators can manage every record.
             </>
           ) : (
             <>
@@ -2521,7 +2687,7 @@ function MyCVs({
                   onChange={() => setSelected(toggleAll(visibleIds, selected))}
                 />
                 <span>
-                  {allVisible ? "Clear all" : "Select all"} ({filtered.length})
+                  {allVisible ? "Clear all" : "Select all"} ({visibleIds.length})
                 </span>
               </label>
               <span className="selection-count">
@@ -2607,7 +2773,7 @@ function MyCVs({
               key={record.id}
               record={record}
               archiveMode={serverMode}
-              selecting={selecting}
+              selecting={selecting && (!serverMode || record.canEdit === true)}
               selected={selected.includes(record.id)}
               onSelect={() => setSelected(toggleId(selected, record.id))}
               open={() => openRecord(record)}
@@ -2654,7 +2820,7 @@ function MyCVs({
                     onChange={() => setArchivedSelected(toggleAll(archivedIds, archivedSelected))}
                   />
                   <span>
-                    {allArchived ? "Clear all" : "Select all"} ({archived.length})
+                    {allArchived ? "Clear all" : "Select all"} ({archivedIds.length})
                   </span>
                 </label>
                 <span className="selection-count">
@@ -2689,10 +2855,12 @@ function MyCVs({
                 }`}
                 key={record.id}
                 onClick={() =>
-                  archivedSelecting && setArchivedSelected(toggleId(archivedSelected, record.id))
+                  archivedSelecting &&
+                  record.canEdit === true &&
+                  setArchivedSelected(toggleId(archivedSelected, record.id))
                 }
               >
-                {archivedSelecting && (
+                {archivedSelecting && record.canEdit === true && (
                   <input
                     type="checkbox"
                     className="card-select"
@@ -2716,14 +2884,16 @@ function MyCVs({
                   <Badge tone={record.status === "Completed" ? "success" : "warning"}>
                     {record.status}
                   </Badge>
-                  <Button
-                    variant="secondary"
-                    icon={<RotateCcw size={15} />}
-                    onClick={() => onRestore(record)}
-                    aria-label={`Restore ${record.nameEn || record.nameKm || "this CV"}`}
-                  >
-                    Restore
-                  </Button>
+                  {record.canEdit === true && (
+                    <Button
+                      variant="secondary"
+                      icon={<RotateCcw size={15} />}
+                      onClick={() => onRestore(record)}
+                      aria-label={`Restore ${record.nameEn || record.nameKm || "this CV"}`}
+                    >
+                      Restore
+                    </Button>
+                  )}
                 </div>
               </div>
             ))}
@@ -2805,22 +2975,35 @@ function CandidateCard({
         {record.ownerEmail && <small className="owner-line">Owner · {record.ownerEmail}</small>}
       </div>
       <div className="candidate-card-actions" onClick={(event) => event.stopPropagation()}>
-        <Button onClick={open} icon={<Pencil size={15} />}>
-          {record.status === "Draft" ? "Continue" : "Open"}
-        </Button>
-        <button className="icon-btn" title="Export" onClick={exportRecord}>
-          <ArrowDownToLine />
-        </button>
-        <button className="icon-btn" title="Duplicate" onClick={duplicate}>
-          <Copy />
-        </button>
-        <button
-          className="icon-btn danger"
-          title={archiveMode ? "Archive (recoverable)" : "Delete"}
-          onClick={remove}
+        <Button
+          onClick={open}
+          icon={archiveMode && record.canEdit !== true ? undefined : <Pencil size={15} />}
         >
-          <Trash2 />
-        </button>
+          {archiveMode && record.canEdit !== true
+            ? "View"
+            : record.status === "Draft"
+              ? "Continue"
+              : "Open"}
+        </Button>
+        {(!archiveMode || record.canEdit === true) && (
+          <button className="icon-btn" title="Export" onClick={exportRecord}>
+            <ArrowDownToLine />
+          </button>
+        )}
+        {(!archiveMode || record.canEdit === true) && (
+          <>
+            <button className="icon-btn" title="Duplicate" onClick={duplicate}>
+              <Copy />
+            </button>
+            <button
+              className="icon-btn danger"
+              title={archiveMode ? "Archive (recoverable)" : "Delete"}
+              onClick={remove}
+            >
+              <Trash2 />
+            </button>
+          </>
+        )}
       </div>
     </Card>
   );
@@ -3350,8 +3533,8 @@ function SettingsPage({
             <p>
               {serverMode ? (
                 <>
-                  <b>Account-based access.</b> Sign-in is required. Volunteers see only their own
-                  CVs; administrators can see every record and manage accounts.
+                  <b>Account-based access.</b> Sign-in is required. Volunteers can view every CV but
+                  can edit only their own; administrators can manage every record and account.
                 </>
               ) : (
                 <>
