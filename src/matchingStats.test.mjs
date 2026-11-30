@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getCvMatchingStatus, getMatchingOverview } from "./matchingStats.ts";
+import {
+  getCompanyMatchSummaries,
+  getCvMatchingStatus,
+  getMatchingOverview,
+} from "./matchingStats.ts";
 
 const cv = (overrides = {}) => ({
+  id: "cv-1",
+  nameEn: "Candidate One",
+  nameKm: "",
   status: "Completed",
   isDemo: false,
   archivedAt: undefined,
@@ -58,4 +65,46 @@ test("a single CV reports matched, not matched, or not eligible", () => {
     "notEligible",
   );
   assert.equal(getCvMatchingStatus(cv({ archivedAt: "2026-01-01" }), liveJobIds), "notEligible");
+});
+
+test("company summaries count each CV once across that company's jobs", () => {
+  const listings = [
+    { id: "job-1", company: "Acme Ltd" },
+    { id: "job-2", company: "acme  ltd" },
+    { id: "job-3", company: "Other Co" },
+  ];
+  const [acme, other] = getCompanyMatchSummaries(
+    [
+      cv({ id: "cv-1", suggestedJobIds: ["job-1", "job-2"] }),
+      cv({ id: "cv-2", suggestedJobIds: ["job-2"] }),
+      cv({ id: "cv-3", suggestedJobIds: ["job-3"] }),
+    ],
+    listings,
+  );
+
+  assert.equal(acme.company, "Acme Ltd");
+  assert.equal(acme.count, 2);
+  assert.deepEqual(
+    acme.matches.map((match) => match.candidate.id),
+    ["cv-1", "cv-2"],
+  );
+  assert.equal(acme.matches[0].jobs.length, 2);
+  assert.equal(other.company, "Other Co");
+  assert.equal(other.count, 1);
+});
+
+test("company summaries ignore ineligible CVs and stale suggestions", () => {
+  const summaries = getCompanyMatchSummaries(
+    [
+      cv({ id: "cv-1", suggestedJobIds: ["deleted-job"] }),
+      cv({ id: "cv-2", status: "Draft", suggestedJobIds: ["job-1"] }),
+      cv({ id: "cv-3", isDemo: true, suggestedJobIds: ["job-1"] }),
+      cv({ id: "cv-4", archivedAt: "2026-01-01", suggestedJobIds: ["job-1"] }),
+      cv({ id: "cv-5", suggestedJobIds: ["job-1"] }),
+    ],
+    [{ id: "job-1", company: "Acme Ltd" }],
+  );
+
+  assert.equal(summaries[0].count, 1);
+  assert.equal(summaries[0].matches[0].candidate.id, "cv-5");
 });

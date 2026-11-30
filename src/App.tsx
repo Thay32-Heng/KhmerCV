@@ -55,7 +55,7 @@ import {
 import { LOCKED_STORAGE_MODE, LOCAL_API } from "./env";
 import { PPTX_TEMPLATES, TEMPLATES, TEMPLATE_NAMES } from "./templates";
 import { formatSavedAt, relativeDate } from "./format";
-import { demoJobs, mergeDatasheetCatalog, readVolunteerJobs, writeVolunteerJobs } from "./jobs";
+import { demoJobs, mergeDatasheetCatalog, readVolunteerJobs } from "./jobs";
 import { getCvMatchingStatus, getMatchingOverview } from "./matchingStats";
 import type {
   Candidate,
@@ -290,13 +290,11 @@ export default function App() {
   } | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [exporting, setExporting] = useState<Candidate | null>(null);
-  const [initialJobStore] = useState(() =>
-    settings.storageMode === "server" ? { jobs: [], error: "" } : readVolunteerJobs(),
+  const [volunteerJobs] = useState<JobListing[]>(() =>
+    settings.storageMode === "server" ? [] : readVolunteerJobs().jobs,
   );
-  const [volunteerJobs, setVolunteerJobs] = useState<JobListing[]>(initialJobStore.jobs);
   const [serverListings, setServerListings] = useState<JobListing[] | null>(null);
   const [archivedRecords, setArchivedRecords] = useState<Candidate[]>([]);
-  const [jobsError, setJobsError] = useState(initialJobStore.error);
   const [serverStatus, setServerStatus] = useState<"idle" | "loading" | "ready" | "error">(
     settings.storageMode === "server" ? "loading" : "idle",
   );
@@ -401,7 +399,7 @@ export default function App() {
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        setJobsError(
+        setToast(
           error instanceof ApiError ? error.message : "Company listings could not be loaded.",
         );
       });
@@ -703,7 +701,7 @@ export default function App() {
       setEditing(null);
       setSourcePreview(null);
       setViewing({ ...structuredClone(source), photo });
-      setPage("create");
+      setPage("cvs");
       return;
     }
     setViewing(null);
@@ -1014,63 +1012,6 @@ export default function App() {
       }
       return { ...current, ...updates };
     });
-  const persistJobs = (next: JobListing[], message: string) => {
-    try {
-      writeVolunteerJobs(next);
-      setVolunteerJobs(next);
-      setJobsError("");
-      setToast(message);
-      return true;
-    } catch {
-      setJobsError("This browser refused to save the listing. Check available local storage.");
-      return false;
-    }
-  };
-  const saveVolunteerJob = async (listing: JobListing): Promise<boolean> => {
-    if (serverMode) {
-      try {
-        const known = serverListings ?? (await api.listJobs()).map(jobFromApi);
-        const exists = known.some((item) => item.id === listing.id);
-        const saved = exists ? await api.updateJob(listing) : await api.createJob(listing);
-        const mapped = jobFromApi(saved);
-        setServerListings((current) => {
-          const list = current ?? [];
-          return list.some((item) => item.id === mapped.id)
-            ? list.map((item) => (item.id === mapped.id ? mapped : item))
-            : [mapped, ...list];
-        });
-        setJobsError("");
-        setToast(`Company listing saved to the local server · ${formatSavedAt(mapped.updatedAt)}`);
-        return true;
-      } catch (error) {
-        setJobsError(error instanceof ApiError ? error.message : "The listing was not saved.");
-        return false;
-      }
-    }
-    const saved = { ...listing, updatedAt: new Date().toISOString() };
-    const next = volunteerJobs.some((item) => item.id === saved.id)
-      ? volunteerJobs.map((item) => (item.id === saved.id ? saved : item))
-      : [saved, ...volunteerJobs];
-    return persistJobs(next, `Company listing saved · ${formatSavedAt(saved.updatedAt)}`);
-  };
-  const deleteVolunteerJob = async (id: string) => {
-    if (serverMode) {
-      try {
-        await api.archiveJob(id);
-        setServerListings((current) => (current ?? []).filter((item) => item.id !== id));
-        setToast("Volunteer listing archived on the local server");
-      } catch (error) {
-        setJobsError(
-          error instanceof ApiError ? error.message : "The listing could not be archived.",
-        );
-      }
-      return;
-    }
-    persistJobs(
-      volunteerJobs.filter((item) => item.id !== id),
-      "Volunteer listing deleted",
-    );
-  };
   const allListings = useMemo(
     () =>
       mergeDatasheetCatalog(serverMode ? (serverListings ?? []) : [...demoJobs, ...volunteerJobs]),
@@ -1373,21 +1314,7 @@ export default function App() {
         navigate={navigate}
       />
     ) : page === "create" ? (
-      viewing ? (
-        <ReadOnlyCVView
-          candidate={viewing}
-          onBack={() => navigate("cvs")}
-          onViewSource={
-            viewing.sourceFileName
-              ? () => {
-                  setSourcePreview(viewing);
-                  setViewing(null);
-                  setPage("create");
-                }
-              : undefined
-          }
-        />
-      ) : sourcePreview ? (
+      sourcePreview ? (
         <SourceCVPreview
           candidate={sourcePreview}
           canEdit={!serverMode || sourcePreview.canEdit === true}
@@ -1395,7 +1322,7 @@ export default function App() {
             setSourcePreview(null);
             if (serverMode && sourcePreview.canEdit !== true) {
               setViewing(sourcePreview);
-              setPage("create");
+              setPage("cvs");
             }
           }}
           onEdit={() => {
@@ -1485,31 +1412,42 @@ export default function App() {
         />
       )
     ) : page === "cvs" ? (
-      <MyCVs
-        records={records}
-        serverMode={serverMode}
-        archived={archivedRecords}
-        onRestore={restoreRecord}
-        startNew={startNew}
-        openRecord={openRecord}
-        duplicate={duplicate}
-        deleteRecord={setDeleteId}
-        exportRecord={setExporting}
-        onBulkArchive={(ids) => setBulkAction({ kind: "archive", ids })}
-        onBulkRestore={(ids) => setBulkAction({ kind: "restore", ids })}
-        onBulkDelete={(ids) => setBulkAction({ kind: "delete", ids })}
-      />
+      viewing ? (
+        <ReadOnlyCVView
+          candidate={viewing}
+          onBack={() => navigate("cvs")}
+          onViewSource={
+            viewing.sourceFileName
+              ? () => {
+                  setSourcePreview(viewing);
+                  setViewing(null);
+                  setPage("create");
+                }
+              : undefined
+          }
+        />
+      ) : (
+        <MyCVs
+          records={records}
+          serverMode={serverMode}
+          archived={archivedRecords}
+          onRestore={restoreRecord}
+          startNew={startNew}
+          openRecord={openRecord}
+          duplicate={duplicate}
+          deleteRecord={setDeleteId}
+          exportRecord={setExporting}
+          onBulkArchive={(ids) => setBulkAction({ kind: "archive", ids })}
+          onBulkRestore={(ids) => setBulkAction({ kind: "restore", ids })}
+          onBulkDelete={(ids) => setBulkAction({ kind: "delete", ids })}
+        />
+      )
     ) : page === "matching" ? (
       <JobMatching
         candidates={matchingCandidates}
         listings={allListings}
         serverMode={serverMode}
         language={settings.language}
-        canManageSharedListings={session?.user.role === "admin"}
-        jobsError={jobsError}
-        onSaveListing={saveVolunteerJob}
-        onDeleteListing={deleteVolunteerJob}
-        onDismissJobsError={() => setJobsError("")}
         onToggleSuggested={toggleSuggestedJob}
         onOpenCv={openRecord}
         targetJobId={matchingTargetJobId}
