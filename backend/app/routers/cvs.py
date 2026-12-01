@@ -150,6 +150,8 @@ def import_cv_draft(
             status = 503
         elif provider_code in {"provider_timeout", "provider_unreachable"}:
             status = 503
+        elif provider_code in {"auth_error", "provider_key_required"}:
+            status = 401
         raise ApiError(status, provider_code or "import_failed", message_for(code))
 
     now = utcnow_iso()

@@ -874,8 +874,10 @@ def message_for(code: str) -> str:
                 break
         detail_msg = f" ({detail})" if detail else ""
         return (
-            f"The AI provider returned HTTP 401{detail_msg}. Its API key was not accepted. "
-            "Check that the key belongs to the selected provider, then restart the backend."
+            f"The AI provider returned HTTP 401{detail_msg}. The provider rejected the "
+            "request, which is usually the API key but can also be the account or the "
+            "selected model. Check the provider's own message first, then "
+            "KHMERCV_AI_API_KEY, and restart the backend."
         )
     if code.startswith("provider_http_403"):
         detail = ""

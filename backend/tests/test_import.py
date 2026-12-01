@@ -201,7 +201,9 @@ def test_import_route_reports_a_provider_failure(client: TestClient, monkeypatch
 
     response = client.post("/api/cvs/import", json={"row": ROW})
 
-    assert response.status_code == 422
+    # An unreachable provider is a service problem, not a bad request, so the
+    # route answers 503 and keeps the machine-readable code for the UI.
+    assert response.status_code == 503
     assert response.json()["error"]["code"] == "provider_unreachable"
 
 

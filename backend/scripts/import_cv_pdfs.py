@@ -165,6 +165,11 @@ def parse_args() -> argparse.Namespace:
         default=20.0,
         help="Largest PDF accepted for this run (the API cap is 10 MB).",
     )
+    parser.add_argument(
+        "--no-pdftotext",
+        action="store_true",
+        help="Do not fall back to poppler when a PDF cannot be decoded in-process.",
+    )
     parser.add_argument("--retries", type=int, default=2)
     parser.add_argument("--sleep", type=float, default=0.5)
     parser.add_argument("--force", action="store_true", help="Ignore the SHA-256 skip.")
@@ -224,6 +229,88 @@ def sha256_of(path: Path) -> str:
         for block in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def pdftotext_extract(data: bytes) -> str:
+    """Read a PDF's text with poppler, used only when the in-process reader fails."""
+    import os
+    import subprocess
+    import tempfile
+
+    # delete=False: Windows cannot reopen a NamedTemporaryFile that is still open
+    # by the parent, which made the child read an empty file.
+    handle = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
+    try:
+        handle.write(data)
+        handle.flush()
+        handle.close()
+        try:
+            result = subprocess.run(
+                ["pdftotext", "-layout", "-enc", "UTF-8", handle.name, "-"],
+                capture_output=True,
+                check=False,
+                timeout=120,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return ""
+    finally:
+        try:
+            os.unlink(handle.name)
+        except OSError:
+            pass
+    if result.returncode != 0:
+        return ""
+    return result.stdout.decode("utf-8", "replace")
+
+
+# The app refuses a Khmer PDF's broken text layer on purpose (it renders the
+# pages for Vision instead). Only a reader *failure* may be recovered here.
+_UNREADABLE = "could not be read"
+
+
+def install_pdftotext_fallback() -> bool:
+    """Let a PDF whose text the in-process reader cannot decode still import.
+
+    A few Canva exports defeat pypdf's text extraction but read correctly with
+    poppler. ``pdftotext`` is only consulted after the normal path raises, so
+    files that already work are untouched. Returns False when poppler is absent.
+    """
+    import shutil
+
+    from app import cv_file_import
+    from app.cv_file_import import MAX_CV_TEXT_CHARS, CVFileRejected, ExtractedDocument
+    from app.routers import cvs as cvs_router
+
+    if shutil.which("pdftotext") is None:
+        return False
+
+    original = cvs_router.extract_cv_file_document
+
+    def with_fallback(filename: str | None, data: bytes) -> ExtractedDocument:
+        try:
+            return original(filename, data)
+        except CVFileRejected as rejected:
+            if not data.startswith(b"%PDF-") or _UNREADABLE not in str(rejected):
+                raise
+            text = pdftotext_extract(data)
+            cleaned = "\n".join(
+                line.strip() for line in text.splitlines() if line.strip()
+            )
+            if not cleaned:
+                raise
+            if len(cleaned) > MAX_CV_TEXT_CHARS:
+                raise CVFileRejected(
+                    "This CV contains more than 12,000 characters. "
+                    "Shorten it before importing."
+                ) from rejected
+            # No page images are available from a text-only read, so a certificate
+            # scan on an image-only page is not picked up in this path.
+            return ExtractedDocument(
+                text=cv_file_import._normalize_khmer_pdf_text(cleaned)
+            )
+
+    cvs_router.extract_cv_file_document = with_fallback
+    return True
 
 
 def report_path(args: argparse.Namespace) -> Path:
@@ -423,6 +510,9 @@ async def run(args: argparse.Namespace) -> int:
     from app.config import settings
     from app.db import SessionLocal
     from app.models import User
+
+    if not args.no_pdftotext and install_pdftotext_fallback():
+        print("PDF text fallback: poppler pdftotext enabled")
 
     provider = build_translator(settings)
     if isinstance(provider, NoopTranslator):
