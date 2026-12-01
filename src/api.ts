@@ -392,6 +392,7 @@ export interface ApiJob {
   benefits?: string;
   responsibilities?: string;
   requirements: JobRequirements;
+  requirements_reviewed_at: string | null;
   active: boolean;
   created_at: string;
   updated_at: string;
@@ -643,7 +644,9 @@ export function jobFromApi(job: ApiJob): JobListing {
       ...(job.requirements.education_fields?.length
         ? { education_fields: [...job.requirements.education_fields] }
         : {}),
+      priorities: [...(job.requirements.priorities ?? [])],
     },
+    requirementsReviewedAt: job.requirements_reviewed_at,
     updatedAt: job.updated_at,
   };
 }
@@ -1094,6 +1097,11 @@ export const api = {
 
   updateJob: (listing: JobListing) =>
     request<ApiJob>("PUT", `/api/jobs/${listing.id}`, { json: jobPayload(listing) }),
+
+  reviewJobRequirements: (id: string, requirements: JobRequirements) =>
+    request<ApiJob>("PUT", `/api/jobs/${id}/requirements-review`, {
+      json: { requirements },
+    }),
 
   archiveJob: (id: string) => request<ApiJob>("POST", `/api/jobs/${id}/archive`),
 

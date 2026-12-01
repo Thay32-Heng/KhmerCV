@@ -1,13 +1,13 @@
 # Job Matching — Behind the Scenes
 
-Status: scoring-row consistency fix implemented; the job-review workflow below is the proposed next design, not yet implemented.
+Status: admin job-profile review, Essential/Preferred priorities, review gating, and evidence labels implemented; broader CV validation remains pending.
 Last updated: 2026-12-01
 
 ## Purpose
 
 Job Matching compares job-relevant CV evidence with reviewed job requirements. It supports a volunteer's decision; it does not automatically reject or select a worker.
 
-## Proposed workflow
+## Implemented workflow
 
 ```mermaid
 flowchart TD
@@ -21,7 +21,7 @@ flowchart TD
   LA --> R
   ED --> R
   SS --> R
-  R --> A{"Volunteer/admin reviews and approves job profile"}
+  R --> A{"Admin reviews and approves job profile"}
   A -- "Edit" --> P
   A -- "Approved" --> M["Compare with eligible CV evidence"]
   CV["Completed candidate CV"] --> E["Read job-relevant fields only"]
@@ -66,20 +66,20 @@ For a long job description, group related duties into distinct competencies inst
 
 For the sample CV previously discussed, packaging quality checks and working with QA/supervisors are relevant evidence for quality and some coordination. KPI reporting, station dispatch, and duty-roster management are not shown. The result should explain that distinction and leave the final decision to a volunteer.
 
-## Current implementation versus proposed design
+## Current implementation and remaining validation
 
 | Area | Current implementation | Proposed behavior |
 |---|---|---|
 | Four layers | Uses the 60/20/15/5 nominal weights | Keep the four layers; review weights only after validation |
-| Requirements | Scores experience, hard skills, duty keywords, languages, education, and soft skills | Review, categorize, deduplicate, and group requirements before matching |
+| Requirements | Admin editor separates the four layers, removes exact duplicates, and allows editing/grouping before approval | Validate semantic grouping and deduplication across varied job descriptions |
 | Missing layer | Renormalizes the score over layers that have requirements | Show which layer weights were applicable so a partial job profile is transparent |
-| Requirement priority | No Essential/Preferred field yet | Require human review of Essential versus Preferred |
-| Match result | Binary matched/missing using keyword and synonym rules | Explain direct, transferable, not shown, and explicit-minimum outcomes with evidence |
+| Requirement priority | Admin marks each row Essential or Preferred; this does not alter layer weights or auto-reject | Validate labels with volunteers and workers |
+| Match result | Shows Direct for literal evidence, Transferable for synonym-rule matches, Not shown in CV, or Does not meet stated education/experience minimum | Validate heuristic labels against CV examples; they are not model-verified explanations |
 | Course status | Training/certificates can contribute to Work Experience evidence | Distinguish in-progress learning from completed qualifications |
-| Review | The result is a recommendation for volunteer review | Keep human review; do not auto-reject |
+| Review | New job profiles remain unavailable to matching until an admin approves them; changing requirements invalidates approval | Keep human review; do not auto-reject |
 | Breakdown display | The UI now renders the exact evaluated requirements used for its count | Keep the score, count, and visible rows on one canonical evaluated list |
 
-The frontend and backend currently contain separate matching calculations. Keep their behavior covered by parity tests or consolidate them before changing the scoring policy.
+The frontend and backend currently contain separate matching calculations. Keep their behavior covered by parity tests or consolidate them before changing the scoring policy. Existing listings migrated from older databases are marked `legacy` so they remain available; new listings require review.
 
 ## Validation before using the larger CV set
 

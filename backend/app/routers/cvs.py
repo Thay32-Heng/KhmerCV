@@ -354,7 +354,14 @@ async def _create_imported_cv(
     data: bytes,
     template_name: str,
     upload_session: CVImportUpload | None = None,
+    owner_id: str | None = None,
 ) -> ImportResult:
+    """Build one draft CV from an uploaded document.
+
+    ``owner_id`` lets a maintenance script import on behalf of an account that
+    is not the caller; the HTTP routes leave it unset so the signed-in account
+    stays the owner.
+    """
     document = await run_in_threadpool(extract_cv_file_document, filename, data)
     person, code = await run_in_threadpool(
         extract_cv_document, document.text, None, filename
@@ -385,7 +392,7 @@ async def _create_imported_cv(
     )
     cv = CV(
         id=new_id(),
-        owner_id=principal.id if principal else None,
+        owner_id=owner_id if owner_id is not None else (principal.id if principal else None),
         status="Draft",
         template=template,
         is_demo=False,

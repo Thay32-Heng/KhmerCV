@@ -32,6 +32,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CVPreview, PhotoPlaceholder } from "./components/CVPreview";
 import { CompanyAndJobs } from "./components/CompanyAndJobs";
+import { JobRequirementReviewDialog } from "./components/JobRequirementReviewDialog";
 import { JobMatching } from "./components/JobMatching";
 import { AppLayout } from "./components/Layout";
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, Select } from "./components/ui";
@@ -281,8 +282,10 @@ function mergeGeneratedEnrichment(current: Candidate, enriched: Candidate): Cand
 export default function App() {
   const [page, setPage] = useState<Page>("dashboard");
   const [matchingTargetJobId, setMatchingTargetJobId] = useState<string | null>(null);
+  const [jobUnderReview, setJobUnderReview] = useState<JobListing | null>(null);
   const [settings, setSettings] = useState<Settings>(readSettings);
   const serverMode = settings.storageMode === "server";
+  const [authEnabled, setAuthEnabled] = useState<boolean | null>(null);
   const [session, setSession] = useState<Session | null>(() => {
     const stored = settings.storageMode === "server" ? readSession() : null;
     // Set before the first effect so no request can go out unauthenticated.
@@ -328,6 +331,25 @@ export default function App() {
   const skipFirstWrite = useRef(recordsReadFailed);
 
   useEffect(() => {
+    if (!serverMode) {
+      setAuthEnabled(null);
+      return;
+    }
+    let cancelled = false;
+    api
+      .authConfig()
+      .then((config) => {
+        if (!cancelled) setAuthEnabled(config.enabled);
+      })
+      .catch(() => {
+        if (!cancelled) setAuthEnabled(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [serverMode]);
+
+  useEffect(() => {
     if (serverMode) return;
     if (skipFirstWrite.current) {
       skipFirstWrite.current = false;
@@ -361,8 +383,8 @@ export default function App() {
     return () => window.clearTimeout(timeout);
   }, [editing, page, settings.autosave, records, serverMode]);
   useEffect(() => {
-    if (!serverMode || !session) return;
-    setAuthToken(session.token);
+    if (!serverMode || (authEnabled !== false && !session)) return;
+    setAuthToken(session?.token ?? null);
     let cancelled = false;
     const loadStartedAt = new Date().toISOString();
     setServerStatus("loading");
@@ -423,9 +445,9 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [serverMode, serverRetry, session]);
+  }, [authEnabled, serverMode, serverRetry, session]);
   useEffect(() => {
-    if (!serverMode || !session) return;
+    if (!serverMode || (authEnabled !== false && !session)) return;
     let cancelled = false;
     api
       .listJobs()
@@ -441,7 +463,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [serverMode, session, serverRetry]);
+  }, [authEnabled, serverMode, session, serverRetry]);
   useEffect(() => {
     // Screen readers and Chrome's translate prompt read this attribute, so it
     // must follow the interface language, not the first-paint default.
@@ -1052,6 +1074,21 @@ export default function App() {
       mergeDatasheetCatalog(serverMode ? (serverListings ?? []) : [...demoJobs, ...volunteerJobs]),
     [serverMode, serverListings, volunteerJobs],
   );
+  const matchableListings = useMemo(
+    () =>
+      allListings.filter((job) => !serverMode || job.isDemo || Boolean(job.requirementsReviewedAt)),
+    [allListings, serverMode],
+  );
+  const saveJobRequirementsReview = async (
+    jobId: string,
+    requirements: JobListing["requirements"],
+  ) => {
+    const reviewed = jobFromApi(await api.reviewJobRequirements(jobId, requirements));
+    setServerListings((current) =>
+      current ? current.map((job) => (job.id === jobId ? reviewed : job)) : current,
+    );
+    setToast("Job profile approved for volunteer matching");
+  };
   // `LOCAL_API` only says the API runs on this machine; the database behind it
   // can still be a hosted Postgres. Storage wording must follow the backend's
   // own answer, never the URL the browser used.
@@ -1333,7 +1370,7 @@ export default function App() {
     updateSettings({ storageMode: "browser" });
   };
 
-  if (serverMode && !session) {
+  if (serverMode && authEnabled !== false && !session) {
     return <LoginScreen onSignedIn={handleSignedIn} notice={storageError || undefined} />;
   }
 
@@ -1486,7 +1523,7 @@ export default function App() {
     ) : page === "matching" ? (
       <JobMatching
         candidates={matchingCandidates}
-        listings={allListings}
+        listings={matchableListings}
         serverMode={serverMode}
         language={settings.language}
         onToggleSuggested={toggleSuggestedJob}
@@ -1508,7 +1545,11 @@ export default function App() {
       <CompanyAndJobs
         listings={allListings}
         language={settings.language}
+        reviewRequired={serverMode}
+        admin={serverMode && (authEnabled === false || session?.user.role === "admin")}
+        onReviewJob={setJobUnderReview}
         onMatchJob={(job) => {
+          if (serverMode && !job.isDemo && !job.requirementsReviewedAt) return;
           setMatchingTargetJobId(job.id);
           setPage("matching");
         }}
@@ -1587,6 +1628,14 @@ export default function App() {
             setEditing({ ...exporting, wizardStep: step });
             setPage("create");
           }}
+        />
+      )}
+      {jobUnderReview && (
+        <JobRequirementReviewDialog
+          key={jobUnderReview.id}
+          job={jobUnderReview}
+          onSave={saveJobRequirementsReview}
+          onClose={() => setJobUnderReview(null)}
         />
       )}
       {bulkAction && (
