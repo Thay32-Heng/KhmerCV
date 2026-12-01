@@ -40,6 +40,31 @@ export function Button({
   );
 }
 
+/**
+ * Neutral placeholder for data that is still loading. Purely decorative: the
+ * surrounding block owns the accessible "loading" announcement, so screen
+ * readers skip the bars instead of reading a wall of empty spans.
+ */
+export function Skeleton({
+  width = "100%",
+  height = 12,
+  radius = 6,
+  className = "",
+}: {
+  width?: number | string;
+  height?: number | string;
+  radius?: number | string;
+  className?: string;
+}) {
+  return (
+    <span
+      className={`skeleton ${className}`.trim()}
+      style={{ width, height, borderRadius: radius }}
+      aria-hidden="true"
+    />
+  );
+}
+
 export function Card({
   children,
   className = "",
