@@ -84,15 +84,18 @@ export function Field({
 }
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={`input ${props.className ?? ""}`} {...props} />;
+  // `className` is written AFTER the spread: spreading last would let the caller's
+  // className overwrite the `input` base class, and the control then renders with
+  // no height, padding or border at all.
+  return <input {...props} className={`input ${props.className ?? ""}`} />;
 }
 
 export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={`input textarea ${props.className ?? ""}`} {...props} />;
+  return <textarea {...props} className={`input textarea ${props.className ?? ""}`} />;
 }
 
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={`input ${props.className ?? ""}`} {...props} />;
+  return <select {...props} className={`input ${props.className ?? ""}`} />;
 }
 
 /**
@@ -115,6 +118,14 @@ export function OwnerFilter({
 }) {
   const owners = collectOwnerEmails(records);
   const total = records.length;
+  // A scope can outlive its last CV (delete the only CV of that owner). Without
+  // this option the select shows nothing selected while every list is still
+  // filtered to that email — three empty pages and no visible reason.
+  const orphanScope =
+    value !== "" &&
+    value !== ALL_OWNERS &&
+    value !== UNASSIGNED_OWNER &&
+    !owners.some((owner) => owner.email === value);
   return (
     <Select
       className={`owner-filter ${className}`}
@@ -123,6 +134,7 @@ export function OwnerFilter({
       onChange={(event) => onChange(event.target.value)}
     >
       <option value={ALL_OWNERS}>All owners ({total})</option>
+      {orphanScope ? <option value={value}>{value} (no CVs)</option> : null}
       {owners.map((owner) => (
         <option key={owner.email} value={owner.email}>
           {owner.email} ({owner.count})

@@ -36,11 +36,20 @@ export const LOCAL_API = /^(https?:\/\/)?(127\.0\.0\.1|localhost)([:/]|$)/i.test
  */
 function stringList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return value
-    .filter((item) => item !== null && item !== undefined)
-    .map((item) => (typeof item === "string" ? item : String(item)))
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0);
+  const out: string[] = [];
+  for (const item of value) {
+    // Only primitives that a human could have typed. An object would become
+    // "[object Object]" and then be scored as a real requirement, which turns
+    // corrupt data into a confident-looking match percentage instead of a
+    // visible gap.
+    if (typeof item === "string") {
+      const text = item.trim();
+      if (text) out.push(text);
+    } else if (typeof item === "number" && Number.isFinite(item)) {
+      out.push(String(item));
+    }
+  }
+  return out;
 }
 
 /** A hosted function that never answers must surface as an error, not a spinner. */

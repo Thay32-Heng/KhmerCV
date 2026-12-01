@@ -26,8 +26,14 @@ for arg in "$@"; do
 done
 
 case "$target" in
-  api) dir="backend"; path="backend"; url="https://khmercv-volunteer-api.vercel.app/api/health" ;;
-  web) dir="."; path="src"; url="https://khmercv-volunteer-app.vercel.app/" ;;
+  api) dir="backend"; paths=("backend"); url="https://khmercv-volunteer-api.vercel.app/api/health" ;;
+  # The web build consumes all of these, so all of them are guarded: a dirty
+  # package.json or vite.config.ts changes the bundle as surely as src/ does.
+  web)
+    dir="."
+    paths=("src" "package.json" "package-lock.json" "index.html" "vite.config.ts" "tsconfig.json" "vercel.json" "public")
+    url="https://khmercv-volunteer-app.vercel.app/"
+    ;;
   *)
     echo "usage: scripts/deploy.sh <api|web> [--allow-dirty]" >&2
     exit 2
@@ -35,7 +41,7 @@ case "$target" in
 esac
 
 # Untracked-but-deployed files matter too: `git status --porcelain` covers both.
-dirty="$(git status --porcelain -- "$path" | sed 's/^/  /')"
+dirty="$(git status --porcelain -- "${paths[@]}" | sed 's/^/  /')"
 if [[ -n "$dirty" ]]; then
   if [[ "$allow_dirty" == false ]]; then
     echo "refusing to deploy '$target': these files are not committed —" >&2
