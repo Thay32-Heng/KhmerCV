@@ -10,6 +10,7 @@ The important behaviours live here so every entry point obeys the same rules:
 
 from __future__ import annotations
 
+from typing import cast
 from sqlalchemy.orm import Session, object_session
 
 from .models import (
@@ -41,6 +42,9 @@ from .schemas import (
     Experience,
     JobListingOut,
     JobRequirements,
+    RequirementCategory,
+    RequirementPriority,
+    RequirementPriorityValue,
     Language,
     PhotoConsent,
     Reference,
@@ -736,6 +740,13 @@ def job_to_out(listing: JobListing, *, include_source_file: bool = False) -> Job
         bucket = getattr(requirements, requirement.category, None)
         if bucket is not None:
             bucket.append(requirement.value)
+            requirements.priorities.append(
+                RequirementPriority(
+                    category=cast(RequirementCategory, requirement.category),
+                    value=requirement.value,
+                    priority=cast(RequirementPriorityValue, requirement.priority),
+                )
+            )
     return JobListingOut(
         id=listing.id,
         source=listing.source,  # type: ignore[arg-type]
@@ -757,6 +768,7 @@ def job_to_out(listing: JobListing, *, include_source_file: bool = False) -> Job
         responsibilities=listing.responsibilities,
         requirements=requirements,
         active=listing.active,
+        requirements_reviewed_at=listing.requirements_reviewed_at,
         created_at=listing.created_at,
         updated_at=listing.updated_at,
         archived_at=listing.archived_at,
@@ -764,22 +776,44 @@ def job_to_out(listing: JobListing, *, include_source_file: bool = False) -> Job
 
 
 def replace_requirements(listing: JobListing, requirements: JobRequirements) -> None:
+    old_signature = sorted(
+        (item.category, item.value.strip().casefold())
+        for item in listing.requirements
+        if item.value.strip()
+    )
+    existing_priorities = {
+        (item.category, item.value.strip().casefold()): item.priority
+        for item in listing.requirements
+    }
+    supplied_priorities = {
+        (item.category, item.value.strip().casefold()): item.priority
+        for item in requirements.priorities
+    }
     listing.requirements.clear()
     position = 0
+    new_signature: list[tuple[str, str]] = []
     for category in ("skills", "experience", "languages", "education", "duty_keywords", "education_fields"):
         for value in getattr(requirements, category):
             if not value.strip():
                 continue
+            normalized_value = value.strip().casefold()
+            new_signature.append((category, normalized_value))
             listing.requirements.append(
                 JobRequirement(
                     id=new_id(),
                     listing_id=listing.id,
                     category=category,
                     value=value.strip(),
+                    priority=supplied_priorities.get(
+                        (category, normalized_value),
+                        existing_priorities.get((category, normalized_value), "preferred"),
+                    ),
                     position=position,
                 )
             )
             position += 1
+    if old_signature != sorted(new_signature):
+        listing.requirements_reviewed_at = None
 
 
 def finalize_asset_deletes(session) -> None:

@@ -194,6 +194,11 @@ def message_for(code: str) -> str:
         )
     if code == "provider_not_configured":
         return "No AI provider is configured. Fill the About me paragraph by hand."
+    if code == "auth_error":
+        return (
+            "The AI provider rejected the API key. Nothing was generated — an "
+            "administrator must check KHMERCV_AI_API_KEY."
+        )
     if code == "not_enough_facts":
         return "Add at least one job, school or skill before asking AI to write About me."
     if code == "provider_refused":

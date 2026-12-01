@@ -32,6 +32,7 @@ from ..schemas import (
     JobListingCreate,
     JobListingIn,
     JobListingOut,
+    JobRequirementsReviewIn,
     MatchResult,
     SuggestedJobRequirements,
     SuggestJobRequirementsIn,
@@ -461,6 +462,67 @@ def update_job(
     return job_to_out(listing, include_source_file=_can_view_source_file())
 
 
+@router.put("/jobs/{job_id}/requirements-review", response_model=JobListingOut)
+def review_job_requirements(
+    job_id: str,
+    payload: JobRequirementsReviewIn,
+    session: Session = Depends(get_session),
+) -> JobListingOut:
+    principal = current_principal() if settings.auth_enabled else None
+    if principal is not None and not principal.is_admin:
+        raise ApiError(
+            403,
+            "admin_only",
+            "Only an administrator can approve job requirements.",
+        )
+    listing = session.scalar(
+        select(JobListing)
+        .options(selectinload(JobListing.requirements))
+        .where(JobListing.id == job_id)
+    )
+    if listing is None:
+        raise ApiError(404, "job_not_found", "That listing does not exist.")
+
+    requirements = payload.requirements
+    listed_values = {
+        (category, value.strip().casefold())
+        for category in (
+            "skills",
+            "experience",
+            "education",
+            "languages",
+            "duty_keywords",
+            "education_fields",
+        )
+        for value in getattr(requirements, category)
+        if value.strip()
+    }
+    if not listed_values:
+        raise ApiError(
+            422,
+            "job_requirements_empty",
+            "Add at least one reviewed requirement before approval.",
+        )
+    for item in requirements.priorities:
+        if (item.category, item.value.strip().casefold()) not in listed_values:
+            raise ApiError(
+                422,
+                "invalid_requirement_priority",
+                "Every priority must refer to a listed requirement.",
+            )
+
+    replace_requirements(listing, requirements)
+    reviewed_at = utcnow_iso()
+    listing.requirements_reviewed_at = reviewed_at
+    listing.updated_at = reviewed_at
+    session.commit()
+    session.refresh(listing)
+    return job_to_out(
+        listing,
+        include_source_file=principal is not None and principal.is_admin,
+    )
+
+
 @router.post("/jobs/{job_id}/archive", response_model=JobListingOut)
 def archive_job(job_id: str, session: Session = Depends(get_session)) -> JobListingOut:
     listing = _owned_listing(session, job_id)
@@ -498,6 +560,10 @@ def matches_for_cv(
         select(JobListing)
         .options(selectinload(JobListing.requirements))
         .where(JobListing.archived_at.is_(None))
+        .where(
+            JobListing.requirements_reviewed_at.is_not(None)
+            | JobListing.is_demo.is_(True)
+        )
     )
     if principal is not None and not principal.is_admin:
         statement = statement.where(
@@ -533,7 +599,13 @@ def toggle_suggestion(
     # Any signed-in volunteer may mark a job for a CV they can view.
     # Lock before loading the CV: concurrent toggles for the same pair must see
     # the previous request's committed suggestion state after waiting here.
-    _owned_listing(session, job_id, for_update=True)
+    listing = _owned_listing(session, job_id, for_update=True)
+    if listing.requirements_reviewed_at is None and not listing.is_demo:
+        raise ApiError(
+            409,
+            "job_requirements_unreviewed",
+            "This job profile must be reviewed before it can be suggested.",
+        )
     cv = get_cv_or_404(session, cv_id)
 
     existing = next(

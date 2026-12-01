@@ -189,6 +189,25 @@ def test_category_items_are_the_same_requirements_used_for_the_count() -> None:
     ]
 
 
+def test_requirement_rows_distinguish_transferable_missing_and_minimum_evidence() -> None:
+    result = calculate_match(
+        _cv(),
+        _job(
+            skills=["Google Sheets"],
+            experience=["Forklift operation", "5 years of relevant experience"],
+        ),
+        current_year=2026,
+    )
+    work = _category(result, "experience")
+    evidence = {item.requirement: item.evidence for item in work.items}
+    assert evidence["Forklift operation"] == "not_shown"
+    assert (
+        evidence["5 years of relevant experience (4 years on CV)"]
+        == "does_not_meet_minimum"
+    )
+    assert evidence["Google Sheets"] == "transferable"
+
+
 def test_education_is_compared_on_a_ladder() -> None:
     degree = calculate_match(_cv(), _job(education=["Bachelor's Degree"]))
     assert _category(degree, "education").matched == 0

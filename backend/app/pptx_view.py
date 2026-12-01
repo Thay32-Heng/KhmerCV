@@ -516,11 +516,18 @@ def _certificate_slide(prs, images: Sequence[bytes], *, page: int, total: int,
 _ICON_DIR = Path(__file__).resolve().parent / "assets" / "icons"
 
 
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
 @lru_cache(maxsize=16)
 def _icon_png(name: str, white: bool = False) -> bytes | None:
     try:
         data = (_ICON_DIR / f"{name}.png").read_bytes()
     except OSError:  # pragma: no cover - asset stripped from the deploy
+        return None
+    # A file can exist and still be unreadable: an un-smudged Git LFS pointer or
+    # a truncated copy. PowerPoint export must lose the glyph, not the document.
+    if not data.startswith(_PNG_SIGNATURE):
         return None
     if not white:
         return data
@@ -542,9 +549,13 @@ def _icon(slide, name: str, *, left, top, size=12, white=False) -> bool:
     data = _icon_png(name, white)
     if data is None:
         return False
-    slide.shapes.add_picture(
-        io.BytesIO(data), _mm(left), _mm(top), _mm(size), _mm(size)
-    )
+    try:
+        slide.shapes.add_picture(
+            io.BytesIO(data), _mm(left), _mm(top), _mm(size), _mm(size)
+        )
+    except (UnidentifiedImageError, OSError, ValueError):
+        # Same rule as above: a damaged icon must not abort the whole export.
+        return False
     return True
 
 

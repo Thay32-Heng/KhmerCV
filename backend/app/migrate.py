@@ -32,6 +32,8 @@ _ADDITIONS = (
     ("job_listings", "is_shared", "BOOLEAN DEFAULT FALSE NOT NULL"),
     ("job_listings", "source_file", "TEXT DEFAULT '' NOT NULL"),
     ("job_listings", "level", "VARCHAR(16) DEFAULT 'unclassified' NOT NULL"),
+    ("job_listings", "requirements_reviewed_at", "VARCHAR(40)"),
+    ("job_requirements", "priority", "VARCHAR(16) DEFAULT 'preferred' NOT NULL"),
     ("users", "token_version", "INTEGER DEFAULT 0 NOT NULL"),
     ("file_assets", "data", "BYTEA"),
     ("canva_auth", "is_shared", "BOOLEAN DEFAULT FALSE NOT NULL"),
@@ -68,7 +70,13 @@ def _nullable(engine: Engine, table: str, column: str) -> bool | None:
 
 def ensure_schema(engine: Engine) -> None:
     is_sqlite = engine.dialect.name == "sqlite"
+    is_new_review_column = "requirements_reviewed_at" not in _columns(
+        engine, "job_listings"
+    )
+    tables = set(inspect(engine).get_table_names())
     for table, column, column_type in _ADDITIONS:
+        if table not in tables:
+            continue
         if column in _columns(engine, table):
             continue
         resolved = "BLOB" if is_sqlite and column_type == "BYTEA" else column_type
@@ -76,6 +84,17 @@ def ensure_schema(engine: Engine) -> None:
             # SQLite has no BYTEA; a BLOB column behaves the same for us.
             resolved = "BLOB"
         _apply(engine, f"ALTER TABLE {table} ADD COLUMN {column} {resolved}", table, column)
+
+    if is_new_review_column and "job_listings" in inspect(engine).get_table_names():
+        # Existing listings keep working as legacy-reviewed data. New listings
+        # start unreviewed and must pass through the review workflow.
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "UPDATE job_listings SET requirements_reviewed_at = 'legacy' "
+                    "WHERE requirements_reviewed_at IS NULL"
+                )
+            )
 
     if not is_sqlite and "file_assets" in inspect(engine).get_table_names():
         # Cloud storage keeps bytes on the row; the filename becomes optional.

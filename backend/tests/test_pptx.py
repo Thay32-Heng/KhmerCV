@@ -315,6 +315,58 @@ def test_slate_rail_portrait_is_a_circle() -> None:
     assert portrait._element.spPr.find(qn("a:blipFill")) is not None
 
 
+def test_a_corrupt_icon_asset_never_breaks_the_export(monkeypatch, tmp_path) -> None:
+    """A stripped asset costs the glyph, not the document.
+
+    The icons were once committed as 129-byte Git LFS pointers, and every PPTX
+    export answered 500 with ``PIL.UnidentifiedImageError``.
+    """
+    from app import pptx_view
+
+    (tmp_path / "phone.png").write_bytes(
+        b"version https://git-lfs.github.com/spec/v1\noid sha256:deadbeef\n"
+    )
+    monkeypatch.setattr(pptx_view, "_ICON_DIR", tmp_path)
+    pptx_view._icon_png.cache_clear()
+    try:
+        assert pptx_view._icon_png("phone") is None
+        cv = CVOut(
+            id="x",
+            created_at="",
+            updated_at="",
+            template="muth",
+            name_en="Sok Dara",
+            phone="012345678",
+        )
+        deck = Presentation(io.BytesIO(build_cv_pptx(cv, None, [], template="muth")))
+        assert deck.slides
+    finally:
+        pptx_view._icon_png.cache_clear()
+
+
+def test_a_truncated_icon_is_skipped_not_exported(monkeypatch, tmp_path) -> None:
+    """A file with a valid PNG signature but junk bytes fails inside pptx itself."""
+    from app import pptx_view
+
+    (tmp_path / "phone.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"not really a png")
+    monkeypatch.setattr(pptx_view, "_ICON_DIR", tmp_path)
+    pptx_view._icon_png.cache_clear()
+    try:
+        assert pptx_view._icon_png("phone") is not None  # passes the signature check
+        cv = CVOut(
+            id="x",
+            created_at="",
+            updated_at="",
+            template="muth",
+            name_en="Sok Dara",
+            phone="012345678",
+        )
+        deck = Presentation(io.BytesIO(build_cv_pptx(cv, None, [], template="muth")))
+        assert deck.slides
+    finally:
+        pptx_view._icon_png.cache_clear()
+
+
 def test_slate_rail_respects_the_about_me_toggle() -> None:
     cv = CVOut(
         id="x", created_at="", updated_at="", template="muth",

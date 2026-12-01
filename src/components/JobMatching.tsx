@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Clock3,
   FileCheck2,
+  FileSpreadsheet,
   GraduationCap,
   Info,
   Languages,
@@ -34,8 +35,38 @@ import {
   MAX_SUGGESTIONS_PER_JOB,
 } from "../matchingStats";
 import { matchesCandidateQuery } from "../candidateSearch";
-import type { Candidate, JobListing, Language } from "../types";
+import {
+  allCandidatesFileName,
+  allCompaniesFileName,
+  candidateFileName,
+  candidateSheetRows,
+  companyFileName,
+  companySheetRows,
+  MAX_POSITIONS_PER_CANDIDATE,
+  sheetName,
+  type CandidatePosition,
+  type SheetRow,
+} from "../exports/companyExport";
+import { downloadWorkbook, type ExportSheet } from "../exports/workbook";
+import type {
+  Candidate,
+  EvidenceStatus,
+  JobListing,
+  Language,
+  RequirementCategory,
+  RequirementPriority,
+} from "../types";
 import { Badge, Button, Card, EmptyState, Input, Modal, OwnerFilter, Select } from "./ui";
+
+/** Which export is running, so each button can show its own spinner. */
+type ExportTarget = "company" | "allCompanies" | "candidate" | "allCandidates";
+
+const COMPANY_COLUMN_WIDTHS = [34, 46, 12];
+const CANDIDATE_COLUMN_WIDTHS = [42, 46];
+
+/** The name a volunteer sees on screen, used as the sheet and file label. */
+const personName = (item: Candidate): string =>
+  (item.nameEn || item.nameKm || "Unnamed candidate").trim();
 
 type RequirementKey = "skills" | "experience" | "education" | "languages";
 
@@ -47,7 +78,12 @@ type CategoryScore = {
   total: number;
   matchedItems: string[];
   missingItems: string[];
-  items: { requirement: string; matched: boolean }[];
+  items: {
+    requirement: string;
+    matched: boolean;
+    priority: RequirementPriority;
+    evidence: EvidenceStatus;
+  }[];
 };
 
 type MatchResult = {
@@ -483,21 +519,38 @@ export function calculateJobMatch(candidate: Candidate, job: JobListing): MatchR
     skills: softSkills,
   };
 
-  const checkRequirement = (key: RequirementKey, requirement: string): [boolean, string] => {
+  const checkRequirement = (
+    key: RequirementKey,
+    requirement: string,
+  ): [boolean, string, EvidenceStatus] => {
     const normalized = normalize(requirement);
-    if (!normalized) return [false, requirement];
+    if (!normalized) return [false, requirement, "not_shown"];
     if (key === "education") {
       const rank = educationRank(normalized);
-      if (rank) return [cvEducationRank >= rank, requirement];
+      if (rank) {
+        const met = cvEducationRank >= rank;
+        return [met, requirement, met ? "direct" : "does_not_meet_minimum"];
+      }
     }
     if (key === "experience") {
       const needed = yearsRequired(requirement);
       if (needed !== null) {
         const found = String(Number(years.toFixed(1)));
-        return [years >= needed, `${requirement} (${found} years on CV)`];
+        const met = years >= needed;
+        return [
+          met,
+          `${requirement} (${found} years on CV)`,
+          met ? "direct" : "does_not_meet_minimum",
+        ];
       }
     }
-    return [matchesSynonymOrDefinition(normalized, haystacks[key]), requirement];
+    const matched = matchesSynonymOrDefinition(normalized, haystacks[key]);
+    if (!matched) return [false, requirement, "not_shown"];
+    return [
+      true,
+      requirement,
+      ` ${haystacks[key]} `.includes(` ${normalized} `) ? "direct" : "transferable",
+    ];
   };
 
   const matched: string[] = [];
@@ -511,8 +564,21 @@ export function calculateJobMatch(candidate: Candidate, job: JobListing): MatchR
     const missingItems: string[] = [];
     const scoredItems: CategoryScore["items"] = [];
     items.forEach((requirement) => {
-      const [ok, shown] = checkRequirement(category.key, requirement);
-      scoredItems.push({ requirement: shown, matched: ok });
+      const [ok, shown, evidence] = checkRequirement(category.key, requirement);
+      const priorityCategories: RequirementCategory[] =
+        category.key === "experience" ? ["experience", "skills", "duty_keywords"] : [category.key];
+      const priority =
+        priorityCategories
+          .map(
+            (sourceCategory) =>
+              job.requirements.priorities?.find(
+                (item) =>
+                  item.category === sourceCategory &&
+                  normalize(item.value) === normalize(requirement),
+              )?.priority,
+          )
+          .find((value): value is RequirementPriority => value !== undefined) ?? "preferred";
+      scoredItems.push({ requirement: shown, matched: ok, priority, evidence });
       const label = `${category.label}: ${shown}`;
       if (ok) {
         matchedItems.push(shown);
@@ -582,6 +648,13 @@ export function JobMatching({
     () => candidates.filter((item) => item.status === "Completed" && !item.archivedAt),
     [candidates],
   );
+  // The demo CV is a sample, not a person: it stays reviewable in the picker but
+  // never reaches a workbook and never inflates the tab count, which then agrees
+  // with the "Completed CVs" tile.
+  const exportableCandidates = useMemo(
+    () => reviewableCandidates.filter((item) => !item.isDemo),
+    [reviewableCandidates],
+  );
   const isSuggestionEligible = (item: Candidate) =>
     item.status === "Completed" && !item.isDemo && !item.archivedAt;
   const isSuggestionLimitReached = (item: Candidate, jobId: string) =>
@@ -612,6 +685,8 @@ export function JobMatching({
     candidateId: string;
     jobId: string;
   } | null>(null);
+  const [exporting, setExporting] = useState<ExportTarget | null>(null);
+  const [exportNote, setExportNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const candidate =
     reviewableCandidates.find((item) => item.id === candidateId) ?? reviewableCandidates[0];
   const suggested = candidate?.suggestedJobIds ?? [];
@@ -638,6 +713,167 @@ export function JobMatching({
     companyReviewCandidate && companyReviewJob
       ? calculateJobMatch(companyReviewCandidate, companyReviewJob)
       : null;
+
+  /**
+   * Every opening this person is suggested for, with the score the screen shows.
+   * The worker sheet keeps the five best, so the order here only has to be total.
+   */
+  const positionsForCandidate = (item: Candidate): CandidatePosition[] =>
+    companySummaries.flatMap((group) =>
+      group.listings
+        .filter((job) => (item.suggestedJobIds ?? []).includes(job.id))
+        .map((job) => ({
+          // `job.company`, not the grouped key: the sheet must say what the job
+          // card says, and grouping keeps the longest spelling seen.
+          company: job.company,
+          position: job.title,
+          score: calculateJobMatch(item, job).percentage,
+        })),
+    );
+
+  const peopleIn = (group: CompanyViewSummary) =>
+    group.matches.map(({ candidate: item, jobs }) => ({
+      name: personName(item),
+      positions: jobs.map((job) => job.title),
+    }));
+
+  /** One place for the busy flag, the error message and the file name. */
+  // Each export takes a ticket: a slow one that finishes after the volunteer has
+  // switched view or candidate must not write its message into the new context.
+  const exportTicket = useRef(0);
+
+  const runExport = async (
+    target: ExportTarget,
+    build: () => { sheets: ExportSheet[]; fileName: string; message: string },
+  ) => {
+    const ticket = exportTicket.current + 1;
+    exportTicket.current = ticket;
+    setExporting(target);
+    setExportNote(null);
+    try {
+      // The sheet data is built here, after the spinner is on screen and inside
+      // the guard: 200 candidate sheets and their scoring is real work, and a
+      // throw inside an event handler would otherwise leave the screen silent.
+      const { sheets, fileName, message } = build();
+      const saved = await downloadWorkbook(fileName, sheets);
+      if (exportTicket.current === ticket) {
+        setExportNote({ tone: "ok", text: `${message} · ${saved}` });
+      }
+    } catch (error) {
+      if (exportTicket.current === ticket) {
+        setExportNote({
+          tone: "error",
+          text: error instanceof Error ? error.message : "The export could not be created.",
+        });
+      }
+    } finally {
+      if (exportTicket.current === ticket) setExporting(null);
+    }
+  };
+
+  const exportCompany = () => {
+    if (!selectedCompany) return;
+    return runExport("company", () => {
+      const people = peopleIn(selectedCompany);
+      return {
+        sheets: [
+          {
+            name: sheetName(selectedCompany.company),
+            rows: companySheetRows(people),
+            widths: COMPANY_COLUMN_WIDTHS,
+          },
+        ],
+        fileName: companyFileName(selectedCompany.company, people.length),
+        message: `Exported ${people.length} ${people.length === 1 ? "person" : "people"}`,
+      };
+    });
+  };
+
+  const exportAllCompanies = () => {
+    if (companySummaries.length === 0) return;
+    // "All" means every company in the current owner scope, not every company
+    // left after the search box: the button label promises the whole set.
+    return runExport("allCompanies", () => {
+      // Reserve the index tab first so a company literally called "All Companies"
+      // cannot take its name and break the workbook.
+      const used = new Set<string>(["all companies"]);
+      const indexRows: SheetRow[] = [
+        ["Company", "Positions", "Head-Count"],
+        ...companySummaries.map((group) => [
+          group.company,
+          group.listings.length,
+          group.matches.length,
+        ]),
+      ];
+      const sheets: ExportSheet[] = [
+        { name: "All Companies", rows: indexRows, widths: [46, 12, 12] },
+        ...companySummaries.map((group) => ({
+          name: sheetName(group.company, used),
+          rows: companySheetRows(peopleIn(group)),
+          widths: COMPANY_COLUMN_WIDTHS,
+        })),
+      ];
+      return {
+        sheets,
+        fileName: allCompaniesFileName(companySummaries.length),
+        message: `Exported ${companySummaries.length} company sheets`,
+      };
+    });
+  };
+
+  const exportCandidate = () => {
+    if (!candidate) return;
+    return runExport("candidate", () => {
+      const positions = positionsForCandidate(candidate);
+      const kept = Math.min(positions.length, MAX_POSITIONS_PER_CANDIDATE);
+      return {
+        sheets: [
+          {
+            name: sheetName(personName(candidate)),
+            rows: candidateSheetRows(positions),
+            widths: CANDIDATE_COLUMN_WIDTHS,
+          },
+        ],
+        fileName: candidateFileName(personName(candidate), kept),
+        message:
+          kept === 0 ? "Exported with no suggested positions yet" : `Exported ${kept} positions`,
+      };
+    });
+  };
+
+  /** The message describes one export; any new subject makes it stale. */
+  const changeView = (next: "candidate" | "position" | "company") => {
+    setView(next);
+    setExportNote(null);
+  };
+
+  const pickCandidate = (id: string) => {
+    setCandidateId(id);
+    setExportNote(null);
+  };
+
+  const pickCompany = (key: string) => {
+    setSelectedCompanyKey(key);
+    setExportNote(null);
+  };
+
+  const exportAllCandidates = () => {
+    if (exportableCandidates.length === 0) return;
+    return runExport("allCandidates", () => {
+      const used = new Set<string>();
+      const sheets: ExportSheet[] = exportableCandidates.map((item) => ({
+        name: sheetName(personName(item), used),
+        rows: candidateSheetRows(positionsForCandidate(item)),
+        widths: CANDIDATE_COLUMN_WIDTHS,
+      }));
+      return {
+        sheets,
+        fileName: allCandidatesFileName(sheets.length),
+        message: `Exported ${sheets.length} candidate sheets`,
+      };
+    });
+  };
+
   const overviewStats = [
     {
       label: "Completed CVs",
@@ -810,25 +1046,28 @@ export function JobMatching({
           type="button"
           aria-pressed={view === "candidate"}
           className={view === "candidate" ? "is-active" : ""}
-          onClick={() => setView("candidate")}
+          onClick={() => changeView("candidate")}
         >
           <UsersRound size={15} /> By candidate
+          <span className="view-count">{exportableCandidates.length}</span>
         </button>
         <button
           type="button"
           aria-pressed={view === "position"}
           className={view === "position" ? "is-active" : ""}
-          onClick={() => setView("position")}
+          onClick={() => changeView("position")}
         >
           <BriefcaseBusiness size={15} /> By position
+          <span className="view-count">{listings.length}</span>
         </button>
         <button
           type="button"
           aria-pressed={view === "company"}
           className={view === "company" ? "is-active" : ""}
-          onClick={() => setView("company")}
+          onClick={() => changeView("company")}
         >
           <Building2 size={15} /> By company
+          <span className="view-count">{companySummaries.length}</span>
         </button>
       </div>
 
@@ -851,7 +1090,7 @@ export function JobMatching({
               <CandidatePicker
                 candidates={reviewableCandidates}
                 value={candidate?.id ?? ""}
-                onChange={setCandidateId}
+                onChange={pickCandidate}
               />
             </div>
             <div className="matching-summary">
@@ -867,6 +1106,37 @@ export function JobMatching({
                 <strong>{suggested.length}</strong>
                 <span>Marked suggestions</span>
               </div>
+            </div>
+            <div className="matching-export">
+              <Button
+                variant="secondary"
+                icon={<FileSpreadsheet size={15} />}
+                loading={exporting === "candidate"}
+                disabled={!candidate || exporting !== null}
+                onClick={() => void exportCandidate()}
+                title="Download this candidate's suggested positions as an Excel sheet"
+              >
+                Export candidate
+              </Button>
+              <Button
+                variant="secondary"
+                icon={<FileSpreadsheet size={15} />}
+                loading={exporting === "allCandidates"}
+                disabled={exportableCandidates.length === 0 || exporting !== null}
+                onClick={() => void exportAllCandidates()}
+                title="One sheet per candidate, each with up to five suggested positions"
+              >
+                Export all ({exportableCandidates.length})
+              </Button>
+              {/* Mounted even when empty: a live region inserted together with
+                  its text is not reliably announced. */}
+              <small
+                className={`export-note${exportNote?.tone === "error" ? " is-error" : ""}`}
+                role="status"
+                aria-live="polite"
+              >
+                {exportNote?.text ?? ""}
+              </small>
             </div>
           </Card>
 
@@ -1145,10 +1415,14 @@ export function JobMatching({
           canToggleSuggestion={canToggleSuggestion}
           query={companyQuery}
           onQuery={setCompanyQuery}
-          onPick={(key) => setSelectedCompanyKey(key)}
+          onPick={pickCompany}
           onOpenCv={onOpenCv}
           onReview={(item, job) => setCompanyReview({ candidateId: item.id, jobId: job.id })}
           onToggleSuggested={onToggleSuggested}
+          onExportCompany={() => void exportCompany()}
+          onExportAll={() => void exportAllCompanies()}
+          exporting={exporting}
+          exportNote={exportNote}
         />
       )}
 
@@ -1210,6 +1484,10 @@ function CompanyView({
   onOpenCv,
   onReview,
   onToggleSuggested,
+  onExportCompany,
+  onExportAll,
+  exporting,
+  exportNote,
 }: {
   summaries: CompanyViewSummary[];
   selected: CompanyViewSummary | null;
@@ -1220,6 +1498,10 @@ function CompanyView({
   onOpenCv: (candidate: Candidate) => void;
   onReview: (candidate: Candidate, job: JobListing) => void;
   onToggleSuggested: (candidate: Candidate, jobId: string) => void;
+  onExportCompany: () => void;
+  onExportAll: () => void;
+  exporting: ExportTarget | null;
+  exportNote: { tone: "ok" | "error"; text: string } | null;
 }) {
   const needle = query.trim().toLowerCase();
   const visible = needle
@@ -1239,8 +1521,10 @@ function CompanyView({
   }
 
   return (
-    <div className="company-match-layout">
-      <Card className="company-match-list-card">
+    <div className="company-match-view">
+      {/* Search and the two exports share one row: the volunteer exports exactly
+          the list they are looking at, and both actions stay in sight. */}
+      <Card className="company-export-bar">
         <div className="search-field">
           <Search />
           <Input
@@ -1250,134 +1534,170 @@ function CompanyView({
             aria-label="Search companies"
           />
         </div>
-        {visible.length === 0 ? (
-          <p className="company-match-empty">No company matches this search.</p>
-        ) : (
-          <ul className="company-match-list">
-            {visible.map((group) => (
-              <li key={group.key}>
-                <button
-                  type="button"
-                  className={`company-match-item${selected?.key === group.key ? " is-active" : ""}`}
-                  aria-pressed={selected?.key === group.key}
-                  onClick={() => onPick(group.key)}
-                >
-                  <span className="company-match-name">
-                    <Building2 size={15} />
-                    <span>
-                      <b>{group.company}</b>
-                      <small>
-                        {group.listings.length} position
-                        {group.listings.length === 1 ? "" : "s"}
-                      </small>
+        <div className="company-export-actions">
+          <Button
+            variant="secondary"
+            icon={<FileSpreadsheet size={15} />}
+            loading={exporting === "company"}
+            disabled={!selected || exporting !== null}
+            onClick={onExportCompany}
+            title={
+              selected ? `Download ${selected.company} as an Excel sheet` : "Select a company first"
+            }
+          >
+            Export company
+          </Button>
+          <Button
+            variant="primary"
+            icon={<FileSpreadsheet size={15} />}
+            loading={exporting === "allCompanies"}
+            disabled={exporting !== null}
+            onClick={onExportAll}
+            title="One sheet per company in a single workbook"
+          >
+            Export all companies ({summaries.length})
+          </Button>
+        </div>
+        <small
+          className={`export-note${exportNote?.tone === "error" ? " is-error" : ""}`}
+          role="status"
+          aria-live="polite"
+        >
+          {exportNote?.text ?? ""}
+        </small>
+      </Card>
+
+      <div className="company-match-layout">
+        <Card className="company-match-list-card">
+          {visible.length === 0 ? (
+            <p className="company-match-empty">No company matches this search.</p>
+          ) : (
+            <ul className="company-match-list">
+              {visible.map((group) => (
+                <li key={group.key}>
+                  <button
+                    type="button"
+                    className={`company-match-item${selected?.key === group.key ? " is-active" : ""}`}
+                    aria-pressed={selected?.key === group.key}
+                    onClick={() => onPick(group.key)}
+                  >
+                    <span className="company-match-name">
+                      <Building2 size={15} />
+                      <span>
+                        <b>{group.company}</b>
+                        <small>
+                          {group.listings.length} position
+                          {group.listings.length === 1 ? "" : "s"}
+                        </small>
+                      </span>
                     </span>
-                  </span>
-                  <span className="company-match-count">
-                    <strong>{group.count}</strong>
-                    <small>CV{group.count === 1 ? "" : "s"}</small>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+                    <span className="company-match-count">
+                      <strong>{group.count}</strong>
+                      <small>CV{group.count === 1 ? "" : "s"}</small>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
 
-      <Card className="company-match-detail">
-        {!selected ? (
-          <EmptyState
-            icon={<UsersRound />}
-            title="Select a company"
-            text="Choose a company to review the CVs recommended for its openings."
-          />
-        ) : (
-          <>
-            <div className="company-match-detail-head">
-              <div>
-                <span className="eyebrow">RECOMMENDED CVS</span>
-                <h3>{selected.company}</h3>
-                <p>
-                  {selected.count} recommended CV{selected.count === 1 ? "" : "s"} across{" "}
-                  {selected.listings.length} live position
-                  {selected.listings.length === 1 ? "" : "s"}
-                </p>
+        <Card className="company-match-detail">
+          {!selected ? (
+            <EmptyState
+              icon={<UsersRound />}
+              title="Select a company"
+              text="Choose a company to review the CVs recommended for its openings."
+            />
+          ) : (
+            <>
+              <div className="company-match-detail-head">
+                <div>
+                  <span className="eyebrow">RECOMMENDED CVS</span>
+                  <h3>{selected.company}</h3>
+                  <p>
+                    {selected.count} recommended CV{selected.count === 1 ? "" : "s"} across{" "}
+                    {selected.listings.length} live position
+                    {selected.listings.length === 1 ? "" : "s"}
+                  </p>
+                </div>
+                <Badge tone="success">{selected.count} recommended</Badge>
               </div>
-              <Badge tone="success">{selected.count} recommended</Badge>
-            </div>
 
-            {selected.matches.length === 0 ? (
-              <EmptyState
-                icon={<Target />}
-                title="No recommended CVs yet"
-                text="Mark a job as suggested from By candidate or By position and it will appear here."
-              />
-            ) : (
-              <div className="company-match-rows">
-                {[...selected.matches]
-                  .sort((a, b) =>
-                    (a.candidate.nameEn || a.candidate.nameKm).localeCompare(
-                      b.candidate.nameEn || b.candidate.nameKm,
-                    ),
-                  )
-                  .map(({ candidate: item, jobs }) => {
-                    const job = jobs[0];
-                    const result = calculateJobMatch(item, job);
-                    const scored = hasRequirements(job);
-                    return (
-                      <Card className="company-match-row" key={item.id}>
-                        <div className="company-match-who">
-                          <b>{item.nameEn || item.nameKm || "Unnamed candidate"}</b>
-                          <small>
-                            {item.positionEn || item.positionKm || "Position not stated"}
-                            {item.addressEn ? ` · ${item.addressEn}` : ""}
-                          </small>
-                          {item.ownerEmail && (
-                            <small className="owner-line">Owner · {item.ownerEmail}</small>
-                          )}
-                          <div className="ranked-badges">
-                            <Badge tone="success">{item.status}</Badge>
-                            <Badge tone="success">Suggested</Badge>
+              {selected.matches.length === 0 ? (
+                <EmptyState
+                  icon={<Target />}
+                  title="No recommended CVs yet"
+                  text="Mark a job as suggested from By candidate or By position and it will appear here."
+                />
+              ) : (
+                <div className="company-match-rows">
+                  {[...selected.matches]
+                    .sort((a, b) =>
+                      (a.candidate.nameEn || a.candidate.nameKm).localeCompare(
+                        b.candidate.nameEn || b.candidate.nameKm,
+                      ),
+                    )
+                    .map(({ candidate: item, jobs }) => {
+                      const job = jobs[0];
+                      const result = calculateJobMatch(item, job);
+                      const scored = hasRequirements(job);
+                      return (
+                        <Card className="company-match-row" key={item.id}>
+                          <div className="company-match-who">
+                            <b>{item.nameEn || item.nameKm || "Unnamed candidate"}</b>
+                            <small>
+                              {item.positionEn || item.positionKm || "Position not stated"}
+                              {item.addressEn ? ` · ${item.addressEn}` : ""}
+                            </small>
+                            {item.ownerEmail && (
+                              <small className="owner-line">Owner · {item.ownerEmail}</small>
+                            )}
+                            <div className="ranked-badges">
+                              <Badge tone="success">{item.status}</Badge>
+                              <Badge tone="success">Suggested</Badge>
+                            </div>
                           </div>
-                        </div>
-                        <div className="company-match-score">
-                          <strong>{scored ? `${result.percentage}%` : "—"}</strong>
-                          <small>{scored ? "match" : "not scored"}</small>
-                        </div>
-                        <div className="company-match-jobs">
-                          <small>Suggested for</small>
-                          {jobs.map((opening) => (
-                            <span key={opening.id}>{opening.title}</span>
-                          ))}
-                        </div>
-                        <div className="company-match-actions">
-                          <Button variant="ghost" onClick={() => onOpenCv(item)}>
-                            Open CV
-                          </Button>
-                          <Button variant="secondary" onClick={() => onReview(item, job)}>
-                            Review
-                          </Button>
-                          <Button
-                            variant="success"
-                            icon={<Check size={15} />}
-                            disabled={!canToggleSuggestion(item, job.id)}
-                            onClick={() => onToggleSuggested(item, job.id)}
-                            title={
-                              canToggleSuggestion(item, job.id)
-                                ? "Remove this suggestion"
-                                : `This job already has ${MAX_SUGGESTIONS_PER_JOB} suggested CVs`
-                            }
-                          >
-                            Suggested
-                          </Button>
-                        </div>
-                      </Card>
-                    );
-                  })}
-              </div>
-            )}
-          </>
-        )}
-      </Card>
+                          <div className="company-match-score">
+                            <strong>{scored ? `${result.percentage}%` : "—"}</strong>
+                            <small>{scored ? "match" : "not scored"}</small>
+                          </div>
+                          <div className="company-match-jobs">
+                            <small>Suggested for</small>
+                            {jobs.map((opening) => (
+                              <span key={opening.id}>{opening.title}</span>
+                            ))}
+                          </div>
+                          <div className="company-match-actions">
+                            <Button variant="ghost" onClick={() => onOpenCv(item)}>
+                              Open CV
+                            </Button>
+                            <Button variant="secondary" onClick={() => onReview(item, job)}>
+                              Review
+                            </Button>
+                            <Button
+                              variant="success"
+                              icon={<Check size={15} />}
+                              disabled={!canToggleSuggestion(item, job.id)}
+                              onClick={() => onToggleSuggested(item, job.id)}
+                              title={
+                                canToggleSuggestion(item, job.id)
+                                  ? "Remove this suggestion"
+                                  : `This job already has ${MAX_SUGGESTIONS_PER_JOB} suggested CVs`
+                              }
+                            >
+                              Suggested
+                            </Button>
+                          </div>
+                        </Card>
+                      );
+                    })}
+                </div>
+              )}
+            </>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }
@@ -1734,13 +2054,27 @@ function JobReviewDialog({
                     </Badge>
                   </div>
                   <ul>
-                    {category.items.map(({ requirement, matched }) => {
+                    {category.items.map(({ requirement, matched, priority, evidence }) => {
                       const matches = matched;
+                      const evidenceLabel: Record<EvidenceStatus, string> = {
+                        direct: "Direct",
+                        transferable: "Transferable",
+                        not_shown: "Not shown in CV",
+                        does_not_meet_minimum: "Does not meet stated minimum",
+                      };
                       return (
                         <li className={matches ? "matched" : "missing"} key={requirement}>
                           {matches ? <Check /> : <AlertCircle />}
                           {requirement}
-                          {!matches && <small>not shown in this CV</small>}
+                          <Badge tone={matches ? "success" : "warning"}>
+                            {evidenceLabel[evidence]}
+                          </Badge>
+                          <Badge tone={priority === "essential" ? "warning" : "neutral"}>
+                            {priority === "essential" ? "Essential" : "Preferred"}
+                          </Badge>
+                          {evidence === "not_shown" && (
+                            <small>Absence from this CV is not proof the candidate lacks it.</small>
+                          )}
                         </li>
                       );
                     })}

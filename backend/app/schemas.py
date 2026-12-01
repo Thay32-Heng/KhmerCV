@@ -222,6 +222,21 @@ class SaveDraftResult(BaseModel):
     status: Status
 
 
+RequirementCategory = Literal[
+    "skills", "experience", "education", "languages", "duty_keywords", "education_fields"
+]
+RequirementPriorityValue = Literal["essential", "preferred"]
+EvidenceStatus = Literal[
+    "direct", "transferable", "not_shown", "does_not_meet_minimum"
+]
+
+
+class RequirementPriority(BaseModel):
+    category: RequirementCategory
+    value: str
+    priority: RequirementPriorityValue = "preferred"
+
+
 class JobRequirements(BaseModel):
     skills: list[str] = Field(default_factory=list)
     experience: list[str] = Field(default_factory=list)
@@ -229,6 +244,7 @@ class JobRequirements(BaseModel):
     languages: list[str] = Field(default_factory=list)
     duty_keywords: list[str] = Field(default_factory=list)
     education_fields: list[str] = Field(default_factory=list)
+    priorities: list[RequirementPriority] = Field(default_factory=list)
 
 
 JobLevel = Literal["entry", "mid", "senior", "unclassified"]
@@ -281,14 +297,21 @@ class JobListingOut(JobListingIn):
     is_shared: bool = False
     source_file: str = ""
     active: bool = True
+    requirements_reviewed_at: str | None = None
     created_at: str
     updated_at: str
     archived_at: str | None = None
 
 
+class JobRequirementsReviewIn(BaseModel):
+    requirements: JobRequirements
+
+
 class RequirementScore(BaseModel):
     requirement: str
     matched: bool
+    priority: RequirementPriorityValue = "preferred"
+    evidence: EvidenceStatus = "not_shown"
 
 
 class CategoryScore(BaseModel):
