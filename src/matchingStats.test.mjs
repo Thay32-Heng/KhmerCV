@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  countJobSuggestions,
   getCompanyMatchSummaries,
   getCvMatchingStatus,
   getMatchingOverview,
+  MAX_SUGGESTIONS_PER_JOB,
 } from "./matchingStats.ts";
 
 const cv = (overrides = {}) => ({
@@ -15,6 +17,20 @@ const cv = (overrides = {}) => ({
   archivedAt: undefined,
   suggestedJobIds: [],
   ...overrides,
+});
+
+test("suggestion limits count only active, completed, real CVs", () => {
+  const candidates = [
+    cv({ id: "1", suggestedJobIds: ["job-1"] }),
+    cv({ id: "2", suggestedJobIds: ["job-1"] }),
+    cv({ id: "draft", status: "Draft", suggestedJobIds: ["job-1"] }),
+    cv({ id: "demo", isDemo: true, suggestedJobIds: ["job-1"] }),
+    cv({ id: "archived", archivedAt: "2026-01-01", suggestedJobIds: ["job-1"] }),
+  ];
+
+  assert.equal(MAX_SUGGESTIONS_PER_JOB, 5);
+  assert.equal(countJobSuggestions(candidates, "job-1"), 2);
+  assert.equal(countJobSuggestions(candidates, "job-2"), 0);
 });
 
 test("counts completed CVs with a live marked job as matched", () => {

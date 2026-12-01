@@ -27,7 +27,12 @@ import {
   matchesSynonymOrDefinition,
   normalizeKeyword as normalize,
 } from "../jobKeywords";
-import { getCompanyMatchSummaries, getMatchingOverview } from "../matchingStats";
+import {
+  countJobSuggestions,
+  getCompanyMatchSummaries,
+  getMatchingOverview,
+  MAX_SUGGESTIONS_PER_JOB,
+} from "../matchingStats";
 import type { Candidate, JobListing, Language } from "../types";
 import { Badge, Button, Card, EmptyState, Input, Modal, Select } from "./ui";
 
@@ -41,6 +46,7 @@ type CategoryScore = {
   total: number;
   matchedItems: string[];
   missingItems: string[];
+  items: { requirement: string; matched: boolean }[];
 };
 
 type MatchResult = {
@@ -492,8 +498,10 @@ export function calculateJobMatch(candidate: Candidate, job: JobListing): MatchR
     const items = requirements[category.key];
     const matchedItems: string[] = [];
     const missingItems: string[] = [];
+    const scoredItems: CategoryScore["items"] = [];
     items.forEach((requirement) => {
       const [ok, shown] = checkRequirement(category.key, requirement);
+      scoredItems.push({ requirement: shown, matched: ok });
       const label = `${category.label}: ${shown}`;
       if (ok) {
         matchedItems.push(shown);
@@ -515,6 +523,7 @@ export function calculateJobMatch(candidate: Candidate, job: JobListing): MatchR
       total: items.length,
       matchedItems,
       missingItems,
+      items: scoredItems,
     };
   });
 
@@ -553,7 +562,16 @@ export function JobMatching({
     () => candidates.filter((item) => item.status === "Completed" && !item.archivedAt),
     [candidates],
   );
-  const canToggleSuggestion = (_candidate: Candidate) => true;
+  const isSuggestionEligible = (item: Candidate) =>
+    item.status === "Completed" && !item.isDemo && !item.archivedAt;
+  const isSuggestionLimitReached = (item: Candidate, jobId: string) =>
+    isSuggestionEligible(item) &&
+    !(item.suggestedJobIds ?? []).includes(jobId) &&
+    countJobSuggestions(candidates, jobId) >= MAX_SUGGESTIONS_PER_JOB;
+  const canToggleSuggestion = (item: Candidate, jobId: string) =>
+    (item.suggestedJobIds ?? []).includes(jobId) ||
+    (isSuggestionEligible(item) &&
+      countJobSuggestions(candidates, jobId) < MAX_SUGGESTIONS_PER_JOB);
   const [view, setView] = useState<"candidate" | "position" | "company">("candidate");
   const [candidateId, setCandidateId] = useState(reviewableCandidates[0]?.id ?? "");
   const [query, setQuery] = useState("");
@@ -1001,10 +1019,6 @@ export function JobMatching({
                         <BriefcaseBusiness /> {result.job.workType || "Work type not stated"}
                       </span>
                     </div>
-                    <p className="match-summary-copy" lang="km">
-                      {result.job.summary}
-                    </p>
-
                     <div className="match-breakdown">
                       {result.categoryScores
                         .filter((category) => category.total > 0)
@@ -1065,10 +1079,14 @@ export function JobMatching({
                       <Button
                         variant={isSuggested ? "success" : "primary"}
                         icon={isSuggested ? <Check size={15} /> : <Target size={15} />}
-                        disabled={!candidate || !canToggleSuggestion(candidate)}
+                        disabled={!candidate || !canToggleSuggestion(candidate, result.job.id)}
                         title={
-                          candidate && !canToggleSuggestion(candidate)
-                            ? "Only the CV owner or an administrator can change suggestions"
+                          candidate && !canToggleSuggestion(candidate, result.job.id)
+                            ? candidate.status !== "Completed" ||
+                              candidate.isDemo ||
+                              candidate.archivedAt
+                              ? "Only active, completed, real CVs can be suggested"
+                              : `This job already has ${MAX_SUGGESTIONS_PER_JOB} suggested CVs`
                             : undefined
                         }
                         onClick={() => candidate && onToggleSuggested(candidate, result.job.id)}
@@ -1122,7 +1140,8 @@ export function JobMatching({
           result={openMatch}
           candidate={candidate}
           suggested={suggested.includes(openMatch.job.id)}
-          allowSuggestion={canToggleSuggestion(candidate)}
+          canToggle={canToggleSuggestion(candidate, openMatch.job.id)}
+          limitReached={isSuggestionLimitReached(candidate, openMatch.job.id)}
           onToggle={() => onToggleSuggested(candidate, openMatch.job.id)}
           onClose={() => setOpenJobId(null)}
         />
@@ -1133,7 +1152,8 @@ export function JobMatching({
           result={reviewedResult}
           candidate={reviewedCandidate}
           suggested={(reviewedCandidate.suggestedJobIds ?? []).includes(positionJob.id)}
-          allowSuggestion={canToggleSuggestion(reviewedCandidate)}
+          canToggle={canToggleSuggestion(reviewedCandidate, positionJob.id)}
+          limitReached={isSuggestionLimitReached(reviewedCandidate, positionJob.id)}
           onToggle={() => onToggleSuggested(reviewedCandidate, positionJob.id)}
           onClose={() => setReviewCandidateId(null)}
         />
@@ -1144,7 +1164,8 @@ export function JobMatching({
           result={companyReviewResult}
           candidate={companyReviewCandidate}
           suggested={(companyReviewCandidate.suggestedJobIds ?? []).includes(companyReviewJob.id)}
-          allowSuggestion={canToggleSuggestion(companyReviewCandidate)}
+          canToggle={canToggleSuggestion(companyReviewCandidate, companyReviewJob.id)}
+          limitReached={isSuggestionLimitReached(companyReviewCandidate, companyReviewJob.id)}
           onToggle={() => onToggleSuggested(companyReviewCandidate, companyReviewJob.id)}
           onClose={() => setCompanyReview(null)}
         />
@@ -1175,7 +1196,7 @@ function CompanyView({
 }: {
   summaries: CompanyViewSummary[];
   selected: CompanyViewSummary | null;
-  canToggleSuggestion: (candidate: Candidate) => boolean;
+  canToggleSuggestion: (candidate: Candidate, jobId: string) => boolean;
   query: string;
   onQuery: (value: string) => void;
   onPick: (key: string) => void;
@@ -1318,12 +1339,12 @@ function CompanyView({
                           <Button
                             variant="success"
                             icon={<Check size={15} />}
-                            disabled={!canToggleSuggestion(item)}
+                            disabled={!canToggleSuggestion(item, job.id)}
                             onClick={() => onToggleSuggested(item, job.id)}
                             title={
-                              canToggleSuggestion(item)
+                              canToggleSuggestion(item, job.id)
                                 ? "Remove this suggestion"
-                                : "Only the CV owner or an administrator can change suggestions"
+                                : `This job already has ${MAX_SUGGESTIONS_PER_JOB} suggested CVs`
                             }
                           >
                             Suggested
@@ -1377,7 +1398,7 @@ function PositionView({
   everySkill: boolean;
   onEverySkill: (value: boolean) => void;
   ranked: { candidate: Candidate; result: MatchResult }[];
-  canToggleSuggestion: (candidate: Candidate) => boolean;
+  canToggleSuggestion: (candidate: Candidate, jobId: string) => boolean;
   onOpenCv: (candidate: Candidate) => void;
   onReview: (candidate: Candidate) => void;
   onToggleSuggested: (candidate: Candidate, jobId: string) => void;
@@ -1543,12 +1564,12 @@ function PositionView({
                   <Button
                     variant={isSuggested ? "success" : "primary"}
                     icon={isSuggested ? <Check size={15} /> : <Target size={15} />}
-                    disabled={!canToggleSuggestion(item)}
+                    disabled={!canToggleSuggestion(item, positionJob.id)}
                     onClick={() => onToggleSuggested(item, positionJob.id)}
                     title={
-                      canToggleSuggestion(item)
+                      canToggleSuggestion(item, positionJob.id)
                         ? undefined
-                        : "Only the CV owner or an administrator can change suggestions"
+                        : `This job already has ${MAX_SUGGESTIONS_PER_JOB} suggested CVs`
                     }
                   >
                     {isSuggested ? "Suggested" : "Mark as suggested"}
@@ -1567,14 +1588,18 @@ function JobReviewDialog({
   result,
   candidate,
   suggested,
+  canToggle = true,
   allowSuggestion = true,
+  limitReached = false,
   onToggle,
   onClose,
 }: {
   result: MatchResult;
   candidate: Candidate;
   suggested: boolean;
+  canToggle?: boolean;
   allowSuggestion?: boolean;
+  limitReached?: boolean;
   onToggle: () => void;
   onClose: () => void;
 }) {
@@ -1597,23 +1622,6 @@ function JobReviewDialog({
             <span>{hasRequirements(result.job) ? "qualification match" : "not scored yet"}</span>
           </div>
         </div>
-
-        <p
-          className="job-review-summary"
-          lang="km"
-          style={{
-            fontFamily: '"Noto Sans Khmer", var(--font-sans)',
-            lineHeight: 1.8,
-            whiteSpace: "pre-line",
-          }}
-        >
-          {result.job.summary}
-        </p>
-        {result.job.sourceFile && (
-          <p className="job-review-summary">
-            Source document: <code>{result.job.sourceFile}</code>
-          </p>
-        )}
 
         <details className="job-review-full-jd">
           <summary>
@@ -1697,8 +1705,8 @@ function JobReviewDialog({
                     </Badge>
                   </div>
                   <ul>
-                    {result.job.requirements[category.key].map((requirement) => {
-                      const matches = category.matchedItems.includes(requirement);
+                    {category.items.map(({ requirement, matched }) => {
+                      const matches = matched;
                       return (
                         <li className={matches ? "matched" : "missing"} key={requirement}>
                           {matches ? <Check /> : <AlertCircle />}
@@ -1776,6 +1784,14 @@ function JobReviewDialog({
             <Button
               variant={suggested ? "success" : "primary"}
               icon={suggested ? <Check size={16} /> : <Target size={16} />}
+              disabled={!canToggle}
+              title={
+                !canToggle
+                  ? limitReached
+                    ? `This job already has ${MAX_SUGGESTIONS_PER_JOB} suggested CVs`
+                    : "Only active, completed, real CVs can be suggested"
+                  : undefined
+              }
               onClick={onToggle}
             >
               {suggested ? "Suggested match" : "Mark as suggested match"}

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app.auth import Principal
 from app.config import settings
 from app.db import SessionLocal
-from app.models import CV, JobListing
+from app.models import CV, JobListing, JobSuggestion
 from app.routers import common, cvs
 
 
@@ -114,6 +114,10 @@ def test_user_can_suggest_jobs_for_another_users_cv_without_editing_it(
 
     cv_id = _create_owned_cv(client, "suggestion-owner", "Protected CV")
     with SessionLocal() as session:
+        cv = session.get(CV, cv_id)
+        assert cv is not None
+        cv.status = "Completed"
+        session.commit()
         listing = session.query(JobListing).filter(JobListing.id.like("ds-%")).first()
         assert listing is not None
         assert listing.is_shared is True
@@ -141,3 +145,89 @@ def test_user_can_suggest_jobs_for_another_users_cv_without_editing_it(
     unchanged = client.get(f"/api/cvs/{cv_id}")
     assert unchanged.status_code == 200
     assert unchanged.json()["name_en"] == "Protected CV"
+
+
+def test_job_suggestion_cap_is_shared_and_removal_frees_a_slot(client: TestClient) -> None:
+    with SessionLocal() as session:
+        listing = session.query(JobListing).filter(JobListing.id.like("ds-%")).first()
+        assert listing is not None
+        job_id = listing.id
+        session.query(JobSuggestion).filter(JobSuggestion.listing_id == job_id).delete()
+        session.commit()
+
+    cv_ids = [
+        _create_owned_cv(client, f"suggestion-owner-{index}", f"Candidate {index}")
+        for index in range(6)
+    ]
+    with SessionLocal() as session:
+        for cv_id in cv_ids:
+            cv = session.get(CV, cv_id)
+            assert cv is not None
+            cv.status = "Completed"
+        session.commit()
+
+    for cv_id in cv_ids[:5]:
+        response = client.post(f"/api/cvs/{cv_id}/suggestions/{job_id}")
+        assert response.status_code == 200, response.text
+
+    over_limit = client.post(f"/api/cvs/{cv_ids[5]}/suggestions/{job_id}")
+    assert over_limit.status_code == 409, over_limit.text
+    assert over_limit.json()["error"]["code"] == "suggestion_limit_reached"
+
+    removed = client.post(f"/api/cvs/{cv_ids[0]}/suggestions/{job_id}")
+    assert removed.status_code == 200, removed.text
+    added = client.post(f"/api/cvs/{cv_ids[5]}/suggestions/{job_id}")
+    assert added.status_code == 200, added.text
+
+
+def test_job_suggestion_cap_is_safe_under_concurrent_requests(client: TestClient) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    cv_ids = [
+        _create_owned_cv(client, f"concurrent-owner-{index}", f"Candidate {index}")
+        for index in range(6)
+    ]
+    with SessionLocal() as session:
+        listing = session.query(JobListing).filter(JobListing.id.like("ds-%")).first()
+        assert listing is not None
+        job_id = listing.id
+        session.query(JobSuggestion).filter(JobSuggestion.listing_id == job_id).delete()
+        for cv_id in cv_ids:
+            cv = session.get(CV, cv_id)
+            assert cv is not None
+            cv.status = "Completed"
+        session.commit()
+
+    def suggest(cv_id: str) -> int:
+        return client.post(f"/api/cvs/{cv_id}/suggestions/{job_id}").status_code
+
+    with ThreadPoolExecutor(max_workers=6) as executor:
+        statuses = list(executor.map(suggest, cv_ids))
+
+    assert statuses.count(200) == 5
+    assert statuses.count(409) == 1
+
+
+def test_api_rejects_suggestions_for_ineligible_cvs(client: TestClient) -> None:
+    with SessionLocal() as session:
+        listing = session.query(JobListing).filter(JobListing.id.like("ds-%")).first()
+        assert listing is not None
+        job_id = listing.id
+
+    draft_id = _create_owned_cv(client, "draft-owner", "Draft")
+    demo_id = _create_owned_cv(client, "demo-owner", "Demo")
+    archived_id = _create_owned_cv(client, "archived-owner", "Archived")
+    with SessionLocal() as session:
+        demo = session.get(CV, demo_id)
+        archived = session.get(CV, archived_id)
+        assert demo is not None and archived is not None
+        demo.status = "Completed"
+        demo.is_demo = True
+        archived.status = "Completed"
+        archived.archived_at = "2026-11-30T00:00:00Z"
+        session.commit()
+
+    for cv_id in (draft_id, demo_id, archived_id):
+        response = client.post(f"/api/cvs/{cv_id}/suggestions/{job_id}")
+        assert response.status_code == 409, response.text
+        assert response.json()["error"]["code"] == "suggestion_cv_ineligible"

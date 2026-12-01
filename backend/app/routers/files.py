@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, Request, UploadFile
 from fastapi.responses import Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..images import dimensions
-from ..config import ALLOWED_IMAGE_TYPES, UPLOAD_LIMITS
+from ..config import ALLOWED_IMAGE_TYPES, UPLOAD_LIMITS, settings
+from ..auth import current_principal
 from ..db import get_session
 from ..errors import ApiError
 from ..models import Certificate as CertificateRow, CV, FileAsset
@@ -96,11 +98,22 @@ async def upload_photo(
 
 @router.get("/{cv_id}/photo")
 def read_photo(cv_id: str, session: Session = Depends(get_session)) -> Response:
-    cv = get_cv_or_404(session, cv_id)
-    if not cv.photo_file_id:
+    # Serving one image needs two columns, not the whole CV. `get_cv_or_404()`
+    # eager-loads ten collections, which cost ~0.7 s per photo against a hosted
+    # database — and the library requests one photo per CV on every load.
+    principal = current_principal() if settings.auth_enabled else None
+    if principal is None and settings.auth_enabled:
+        raise ApiError(401, "not_signed_in", "Sign in to continue.")
+    row = session.execute(
+        select(CV.photo_file_id).where(CV.id == cv_id)
+    ).first()
+    if row is None:
+        raise ApiError(404, "cv_not_found", "That CV does not exist in this library.")
+    photo_file_id = row[0]
+    if not photo_file_id:
         raise ApiError(404, "photo_missing", "This CV has no confirmed photo.")
-    asset = session.get(FileAsset, cv.photo_file_id)
-    if asset is None or asset.cv_id != cv.id:
+    asset = session.get(FileAsset, photo_file_id)
+    if asset is None or asset.cv_id != cv_id:
         raise ApiError(404, "photo_missing", "This CV has no confirmed photo.")
     try:
         payload = read_asset_bytes(asset)

@@ -28,7 +28,7 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from .schemas import CategoryScore, CVOut, JobListingOut, MatchResult
+from .schemas import CategoryScore, CVOut, JobListingOut, MatchResult, RequirementScore
 
 CATEGORY_ORDER: tuple[tuple[str, str, int], ...] = (
     ("experience", "Work experience & hard skills", 60),
@@ -299,8 +299,10 @@ def calculate_match(
         haystack = haystacks[key]
         matched_items: list[str] = []
         missing_items: list[str] = []
+        scored_items: list[RequirementScore] = []
         for requirement in requirements[key]:
             ok, shown = _matches(key, requirement, haystack, years, education_rank)
+            scored_items.append(RequirementScore(requirement=shown, matched=ok))
             if ok:
                 matched_items.append(shown)
                 matched.append(f"{label}: {shown}")
@@ -320,6 +322,7 @@ def calculate_match(
                 total=total,
                 matched_items=matched_items,
                 missing_items=missing_items,
+                items=scored_items,
                 score=round((len(matched_items) / total) * 100) if total else 0,
             )
         )

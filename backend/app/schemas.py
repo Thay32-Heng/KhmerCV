@@ -286,6 +286,11 @@ class JobListingOut(JobListingIn):
     archived_at: str | None = None
 
 
+class RequirementScore(BaseModel):
+    requirement: str
+    matched: bool
+
+
 class CategoryScore(BaseModel):
     key: str
     label: str
@@ -294,6 +299,7 @@ class CategoryScore(BaseModel):
     total: int
     matched_items: list[str]
     missing_items: list[str]
+    items: list[RequirementScore] = Field(default_factory=list)
     score: float
 
 

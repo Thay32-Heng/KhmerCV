@@ -25,7 +25,13 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import companyProfilesRaw from "../data/companyProfiles.json";
-import { collectJobHardSkills, collectJobSoftSkills, DATASHEET_BY_ID, toEnglishRequirement } from "../jobKeywords";
+import {
+  collectJobHardSkills,
+  collectJobSoftSkills,
+  DATASHEET_BY_ID,
+  toEnglishRequirement,
+} from "../jobKeywords";
+import { groupByCompany } from "../companies";
 import { mergeDatasheetCatalog } from "../jobs";
 import type { JobListing, Language } from "../types";
 import { Badge, Button, Card, EmptyState, Input } from "./ui";
@@ -102,14 +108,6 @@ function companyInitials(name: string): string {
   if (words.length === 0) return name.slice(0, 2).toUpperCase() || "CO";
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
   return (words[0][0] + words[1][0]).toUpperCase();
-}
-
-function normalizeCompanyKey(name: string): string {
-  return name
-    .replace(/[\u200B-\u200D\uFEFF]/g, "")
-    .trim()
-    .replace(/\s+/g, " ")
-    .toLowerCase();
 }
 
 function companyPalette(name: string) {
@@ -189,27 +187,19 @@ export function CompanyAndJobs({
   }, [catalogJobs]);
 
   const companies = useMemo(() => {
-    const map = new Map<
-      string,
-      { name: string; jobs: JobListing[]; categories: Set<string>; locations: Set<string> }
-    >();
-    for (const job of catalogJobs) {
-      const normalizedName = normalizeCompanyKey(job.company);
-      const entry = map.get(normalizedName) ?? {
-        name: job.company
-          .replace(/[\u200B-\u200D\uFEFF]/g, "")
-          .trim()
-          .replace(/\s+/g, " "),
-        jobs: [],
-        categories: new Set<string>(),
-        locations: new Set<string>(),
-      };
-      entry.jobs.push(job);
-      if (job.category) entry.categories.add(job.category);
-      if (job.location) entry.locations.add(job.location);
-      map.set(normalizedName, entry);
-    }
-    return [...map.values()].sort((a, b) => b.jobs.length - a.jobs.length);
+    // One employer, one card: the same company arrives under several spellings
+    // (`Co., Ltd` / `Co., Ltd.`, English / bracketed trading name).
+    return groupByCompany(catalogJobs)
+      .map((group) => {
+        const categories = new Set<string>();
+        const locations = new Set<string>();
+        for (const job of group.jobs) {
+          if (job.category) categories.add(job.category);
+          if (job.location) locations.add(job.location);
+        }
+        return { name: group.name, jobs: group.jobs, categories, locations };
+      })
+      .sort((a, b) => b.jobs.length - a.jobs.length);
   }, [catalogJobs]);
 
   const filteredSearchJobs = useMemo(() => {
@@ -967,7 +957,13 @@ export function CompanyAndJobs({
                       </p>
                     )}
                     {DATASHEET_BY_ID.get(activeJob.id)?.requirements?.inferred_note && (
-                      <p style={{ margin: "0.35rem 0 0", fontSize: "0.82rem", color: "var(--muted)" }}>
+                      <p
+                        style={{
+                          margin: "0.35rem 0 0",
+                          fontSize: "0.82rem",
+                          color: "var(--muted)",
+                        }}
+                      >
                         {DATASHEET_BY_ID.get(activeJob.id)?.requirements?.inferred_note}
                       </p>
                     )}
@@ -978,22 +974,22 @@ export function CompanyAndJobs({
                     const meta = DATASHEET_BY_ID.get(activeJob.id)?.requirements;
                     const hardSkills = collectJobHardSkills(activeJob);
                     const dutyKeywords =
-                      activeJob.requirements.duty_keywords && activeJob.requirements.duty_keywords.length > 0
+                      activeJob.requirements.duty_keywords &&
+                      activeJob.requirements.duty_keywords.length > 0
                         ? activeJob.requirements.duty_keywords
                         : (meta?.duty_keywords ?? []);
                     const softSkills = collectJobSoftSkills(activeJob);
                     const educationFields =
-                      activeJob.requirements.education_fields && activeJob.requirements.education_fields.length > 0
+                      activeJob.requirements.education_fields &&
+                      activeJob.requirements.education_fields.length > 0
                         ? activeJob.requirements.education_fields
                         : (meta?.education_fields ?? []);
 
                     const workItems = Array.from(
                       new Set(
-                        [
-                          ...activeJob.requirements.experience,
-                          ...hardSkills,
-                          ...dutyKeywords,
-                        ].map(toEnglishRequirement),
+                        [...activeJob.requirements.experience, ...hardSkills, ...dutyKeywords].map(
+                          toEnglishRequirement,
+                        ),
                       ),
                     );
 
@@ -1002,26 +998,38 @@ export function CompanyAndJobs({
                         {/* Education, Experience & Language summary chips */}
                         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
                           {activeJob.requirements.education.map(toEnglishRequirement).map((ed) => (
-                            <Badge key={`ed-${ed}`} tone="neutral">Education: {ed}</Badge>
+                            <Badge key={`ed-${ed}`} tone="neutral">
+                              Education: {ed}
+                            </Badge>
                           ))}
                           {educationFields.map(toEnglishRequirement).map((ef) => (
-                            <Badge key={`ef-${ef}`} tone="neutral">Study: {ef}</Badge>
+                            <Badge key={`ef-${ef}`} tone="neutral">
+                              Study: {ef}
+                            </Badge>
                           ))}
                           {activeJob.requirements.experience.map(toEnglishRequirement).map((ex) => (
-                            <Badge key={`ex-${ex}`} tone="neutral">Experience: {ex}</Badge>
+                            <Badge key={`ex-${ex}`} tone="neutral">
+                              Experience: {ex}
+                            </Badge>
                           ))}
                           {activeJob.requirements.languages.map(toEnglishRequirement).map((lg) => (
-                            <Badge key={`lg-${lg}`} tone="blue">Language: {lg}</Badge>
+                            <Badge key={`lg-${lg}`} tone="blue">
+                              Language: {lg}
+                            </Badge>
                           ))}
                         </div>
 
                         {/* Work Experience (Hard Skills, Training Course, Role & Duties) */}
                         {workItems.length > 0 && (
                           <div>
-                            <h4 style={{ margin: "0 0 0.4rem" }}>Work Experience (Hard Skills, Role & Duties)</h4>
+                            <h4 style={{ margin: "0 0 0.4rem" }}>
+                              Work Experience (Hard Skills, Role & Duties)
+                            </h4>
                             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
                               {workItems.map((item) => (
-                                <Badge key={item} tone="neutral">{item}</Badge>
+                                <Badge key={item} tone="neutral">
+                                  {item}
+                                </Badge>
                               ))}
                             </div>
                           </div>
@@ -1033,7 +1041,9 @@ export function CompanyAndJobs({
                             <h4 style={{ margin: "0 0 0.4rem" }}>Soft Skills</h4>
                             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
                               {softSkills.map((skill) => (
-                                <Badge key={skill} tone="blue">{skill}</Badge>
+                                <Badge key={skill} tone="blue">
+                                  {skill}
+                                </Badge>
                               ))}
                             </div>
                           </div>

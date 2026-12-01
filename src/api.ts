@@ -114,6 +114,9 @@ export interface HealthPayload {
   uploads_writable: boolean;
   cvs: { draft: number; completed: number };
   allowed_origins: string[];
+  /** "local" when the backend writes to a database on this machine. */
+  deployment?: "local" | "hosted";
+  file_storage?: string;
 }
 
 /** Wording that matches reality: a hosted API is never "started" by the user. */

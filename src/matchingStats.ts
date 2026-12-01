@@ -1,3 +1,5 @@
+// `.ts` extension so `node --experimental-strip-types` can resolve it too.
+import { groupByCompany } from "./companies.ts";
 import type { Candidate, JobListing } from "./types";
 
 type OverviewCandidate = Pick<Candidate, "status" | "isDemo" | "archivedAt" | "suggestedJobIds">;
@@ -6,8 +8,24 @@ type CompanyCandidate = Pick<
   "id" | "nameEn" | "nameKm" | "status" | "isDemo" | "archivedAt" | "suggestedJobIds"
 >;
 type CompanyJob = Pick<JobListing, "id" | "company">;
+type SuggestionCandidate = Pick<Candidate, "status" | "isDemo" | "archivedAt" | "suggestedJobIds">;
 
 export type CvMatchStatus = "matched" | "notMatched" | "notEligible";
+export const MAX_SUGGESTIONS_PER_JOB = 5;
+
+/** Count eligible, active CVs already recommended for one job. */
+export function countJobSuggestions(
+  candidates: readonly SuggestionCandidate[],
+  jobId: string,
+): number {
+  return candidates.filter(
+    (candidate) =>
+      candidate.status === "Completed" &&
+      !candidate.isDemo &&
+      !candidate.archivedAt &&
+      (candidate.suggestedJobIds ?? []).includes(jobId),
+  ).length;
+}
 
 /**
  * Matching status for one CV. Only completed, real, active CVs are scored;
@@ -41,34 +59,21 @@ export function getMatchingOverview(
   return { completed: matched + notMatched, matched, notMatched };
 }
 
-const normalizeCompanyKey = (name: string) =>
-  name
-    .replace(/[\u200B-\u200D\uFEFF]/g, "")
-    .trim()
-    .replace(/\s+/g, " ")
-    .toLowerCase();
-
 /**
  * Groups live listings by company and lists the distinct CVs suggested for
  * jobs at that company. Draft/demo/archived CVs and stale suggestions are
  * ignored, consistent with the matching overview.
  */
-export function getCompanyMatchSummaries<
-  C extends CompanyCandidate,
-  J extends CompanyJob,
->(candidates: readonly C[], listings: readonly J[]) {
-  const groups = new Map<string, { key: string; company: string; listings: J[] }>();
-  for (const job of listings) {
-    const key = normalizeCompanyKey(job.company);
-    const group = groups.get(key);
-    if (group) {
-      group.listings.push(job);
-    } else {
-      groups.set(key, { key, company: job.company.trim() || "Unnamed company", listings: [job] });
-    }
-  }
-
-  return Array.from(groups.values())
+export function getCompanyMatchSummaries<C extends CompanyCandidate, J extends CompanyJob>(
+  candidates: readonly C[],
+  listings: readonly J[],
+) {
+  return groupByCompany([...listings])
+    .map(({ name, jobs, keys }) => ({
+      key: [...keys][0] ?? name.trim().toLowerCase(),
+      company: name || "Unnamed company",
+      listings: jobs,
+    }))
     .map((group) => {
       const liveJobIds = new Set(group.listings.map((job) => job.id));
       const matches = candidates

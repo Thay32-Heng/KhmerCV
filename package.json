@@ -6,10 +6,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:local": "bash scripts/dev-local.sh",
     "build": "vite build",
     "preview": "vite preview",
     "test:job-import": "node --experimental-strip-types --test src/jobImport.test.mjs",
-    "test:matching-stats": "node --experimental-strip-types --test src/matchingStats.test.mjs",
+    "test:matching-stats": "node --experimental-strip-types --test src/companies.test.mjs src/matchingStats.test.mjs",
     "format": "oxfmt"
   },
   "dependencies": {

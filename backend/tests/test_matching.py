@@ -164,6 +164,31 @@ def test_years_requirement_is_checked_against_the_dates() -> None:
     assert "4 years on CV" in missed.missing[0]
 
 
+def test_category_items_are_the_same_requirements_used_for_the_count() -> None:
+    result = calculate_match(
+        _cv(),
+        _job(
+            experience=["5 years of relevant experience"],
+            skills=["Microsoft Excel"],
+            duty_keywords=["KPI reporting"],
+        ),
+        current_year=2026,
+    )
+
+    work = _category(result, "experience")
+    assert work.total == len(work.items)
+    assert sum(item.matched for item in work.items) == work.matched
+    assert [item.requirement for item in work.items] == [
+        "5 years of relevant experience (4 years on CV)",
+        "Microsoft Excel",
+        "KPI reporting",
+    ]
+    assert [item.requirement for item in work.items if not item.matched] == [
+        "5 years of relevant experience (4 years on CV)",
+        "KPI reporting",
+    ]
+
+
 def test_education_is_compared_on_a_ladder() -> None:
     degree = calculate_match(_cv(), _job(education=["Bachelor's Degree"]))
     assert _category(degree, "education").matched == 0

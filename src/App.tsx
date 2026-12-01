@@ -50,6 +50,7 @@ import {
   setAuthExpiredHandler,
   setAuthToken,
   writeSession,
+  type HealthPayload,
   type Session,
 } from "./api";
 import { LOCKED_STORAGE_MODE, LOCAL_API } from "./env";
@@ -212,6 +213,20 @@ async function mapWithPhotos(rows: Parameters<typeof candidateFromApi>[0][]): Pr
   );
 }
 
+/** Fill in photos that arrived after the library was already painted. */
+function applyPhotos(records: Candidate[], withPhotos: Candidate[]): Candidate[] {
+  const photos = new Map(withPhotos.map((record) => [record.id, record.photo]));
+  let changed = false;
+  const next = records.map((record) => {
+    const photo = photos.get(record.id);
+    // Never overwrite a photo the volunteer cropped or set while loading.
+    if (!photo || !record.photoFileId || record.photo) return record;
+    changed = true;
+    return { ...record, photo };
+  });
+  return changed ? next : records;
+}
+
 function upsertRecord(records: Candidate[], record: Candidate) {
   return records.some((item) => item.id === record.id)
     ? records.map((item) => (item.id === record.id ? record : item))
@@ -299,6 +314,7 @@ export default function App() {
     settings.storageMode === "server" ? "loading" : "idle",
   );
   const [serverError, setServerError] = useState("");
+  const [serverInfo, setServerInfo] = useState<HealthPayload | null>(null);
   const [serverRetry, setServerRetry] = useState(0);
   const [storageError, setStorageError] = useState(
     recordsReadFailed
@@ -355,11 +371,11 @@ export default function App() {
     setArchivedRecords([]);
     api
       .listCvs(true)
-      .then(async (list) => {
+      .then((list) => {
         const active = list.filter((cv) => !cv.archived_at);
         const archived = list.filter((cv) => cv.archived_at);
-        const mapped = await mapWithPhotos(active);
-        const archivedMapped = await mapWithPhotos(archived);
+        const mapped = active.map((cv) => candidateFromApi(cv));
+        const archivedMapped = archived.map((cv) => candidateFromApi(cv));
         if (cancelled) return;
         setRecords((current) => {
           // Keep anything created while this request was in flight; it is
@@ -371,7 +387,26 @@ export default function App() {
           return dedupeRecords([...createdDuringLoad, ...mapped]);
         });
         setArchivedRecords(archivedMapped);
+        // Ready as soon as the records are on screen. Photos are a separate,
+        // slow authenticated request per CV and must never hold up the library.
         setServerStatus("ready");
+        // Where the data actually lives, so the copy never claims "this computer"
+        // while the backend is writing to a hosted database.
+        api
+          .health()
+          .then((info) => {
+            if (!cancelled) setServerInfo(info);
+          })
+          .catch(() => {
+            /* the storage line falls back to the safe wording */
+          });
+        void Promise.all([mapWithPhotos(active), mapWithPhotos(archived)]).then(
+          ([activePhotos, archivedPhotos]) => {
+            if (cancelled) return;
+            setRecords((current) => applyPhotos(current, activePhotos));
+            setArchivedRecords((current) => applyPhotos(current, archivedPhotos));
+          },
+        );
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -1017,6 +1052,10 @@ export default function App() {
       mergeDatasheetCatalog(serverMode ? (serverListings ?? []) : [...demoJobs, ...volunteerJobs]),
     [serverMode, serverListings, volunteerJobs],
   );
+  // `LOCAL_API` only says the API runs on this machine; the database behind it
+  // can still be a hosted Postgres. Storage wording must follow the backend's
+  // own answer, never the URL the browser used.
+  const dataIsLocal = serverMode && serverInfo?.deployment === "local";
   // The bell shows real library activity, not a decorative red dot.
   const topbarNotices = useMemo(() => {
     const label = (record: (typeof records)[number]) =>
@@ -1306,6 +1345,7 @@ export default function App() {
         archivedCount={archivedRecords.length}
         archivedCandidateCount={archivedRecords.filter((record) => !record.isDemo).length}
         serverMode={serverMode}
+        dataIsLocal={dataIsLocal}
         language={settings.language}
         startNew={startNew}
         openRecord={openRecord}
@@ -1430,6 +1470,7 @@ export default function App() {
         <MyCVs
           records={records}
           serverMode={serverMode}
+          dataIsLocal={dataIsLocal}
           archived={archivedRecords}
           onRestore={restoreRecord}
           startNew={startNew}
@@ -1486,6 +1527,7 @@ export default function App() {
         serverMode={serverMode}
         serverStatus={serverStatus}
         serverError={serverError}
+        dataIsLocal={dataIsLocal}
         onSwitchStorage={switchStorageMode}
         storageLocked={Boolean(LOCKED_STORAGE_MODE)}
         demoCount={records.filter((record) => record.isDemo).length}
@@ -1589,6 +1631,7 @@ function Dashboard({
   archivedCount,
   archivedCandidateCount,
   serverMode,
+  dataIsLocal,
   language,
   startNew,
   openRecord,
@@ -1602,6 +1645,8 @@ function Dashboard({
   /** Archived records that are real candidates (demo excluded from the note). */
   archivedCandidateCount: number;
   serverMode: boolean;
+  /** The backend confirmed it writes to a database on this machine. */
+  dataIsLocal: boolean;
   language: Language;
   startNew: () => void;
   openRecord: (r: Candidate) => void;
@@ -1724,7 +1769,7 @@ function Dashboard({
         <ShieldCheck />
         <span>
           {serverMode ? (
-            LOCAL_API ? (
+            dataIsLocal ? (
               <>
                 <b>Local server drafts</b> Candidate records are stored in the SQLite database on
                 this computer. Fictional demo records are labeled separately and are excluded from
@@ -1732,9 +1777,9 @@ function Dashboard({
               </>
             ) : (
               <>
-                <b>Shared CV library</b> Candidate records are stored in this deployment&apos;s
-                database. Volunteers can view every CV and edit only their own; demo records are
-                excluded from candidate statistics.
+                <b>Shared CV library</b> Candidate records are stored in the backend&apos;s hosted
+                database (Postgres), not on this computer. Volunteers can view every CV and edit
+                only their own; demo records are excluded from candidate statistics.
               </>
             )
           ) : (
@@ -1854,9 +1899,9 @@ function Dashboard({
             title="No CVs yet"
             text={
               serverMode
-                ? LOCAL_API
+                ? dataIsLocal
                   ? "Create your first candidate CV. Drafts are saved in the local SQLite database."
-                  : "Create your first candidate CV. Drafts are saved in this deployment's database."
+                  : "Create your first candidate CV. Drafts are saved in the backend's hosted database."
                 : "Create your first candidate CV. Drafts are saved locally in this browser."
             }
             action={
@@ -2492,6 +2537,7 @@ function CreateLanding({
 function MyCVs({
   records,
   serverMode,
+  dataIsLocal,
   archived,
   onRestore,
   startNew,
@@ -2505,6 +2551,7 @@ function MyCVs({
 }: {
   records: Candidate[];
   serverMode: boolean;
+  dataIsLocal: boolean;
   archived: Candidate[];
   onRestore: (record: Candidate) => void;
   startNew: () => void;
@@ -2601,9 +2648,9 @@ function MyCVs({
           </h2>
           <p>
             {serverMode
-              ? LOCAL_API
+              ? dataIsLocal
                 ? "Drafts are stored in the local SQLite database on this computer. Nothing is synchronized to the internet."
-                : "CVs are stored in this deployment's database. Volunteers can view every CV, but only edit their own."
+                : "Drafts are stored in the backend's hosted database, not in this browser. Volunteers can view every CV, but only edit their own."
               : "Drafts are stored only in this browser and are not synchronized. Clearing browser data may remove them."}
           </p>
         </div>
@@ -3083,6 +3130,7 @@ function SettingsPage({
   serverMode,
   serverStatus,
   serverError,
+  dataIsLocal,
   onSwitchStorage,
   storageLocked,
   demoCount,
@@ -3093,6 +3141,7 @@ function SettingsPage({
   serverMode: boolean;
   serverStatus: "idle" | "loading" | "ready" | "error";
   serverError: string;
+  dataIsLocal: boolean;
   onSwitchStorage: (mode: Settings["storageMode"]) => void;
   /** True when VITE_STORAGE_MODE fixes the mode for this deployment. */
   storageLocked: boolean;
@@ -3259,7 +3308,7 @@ function SettingsPage({
   const serverLabel = {
     idle: "Not connected",
     loading: "Connecting…",
-    ready: "Connected · SQLite ready",
+    ready: dataIsLocal ? "Connected · SQLite ready" : "Connected · hosted Postgres",
     error: serverError || "Connection failed",
   }[serverStatus];
   return (
@@ -3392,15 +3441,15 @@ function SettingsPage({
             <p>
               <b>
                 {serverMode
-                  ? LOCAL_API
+                  ? dataIsLocal
                     ? "Local server (SQLite)"
-                    : "Server database"
+                    : "Server database (hosted)"
                   : "This browser (localStorage)"}
               </b>{" "}
               {serverMode
-                ? LOCAL_API
+                ? dataIsLocal
                   ? "CVs, private files, and job listings live in backend/data on this computer. Requests stay on 127.0.0.1."
-                  : "CVs, files, and listings are stored in this deployment's Postgres database. Every request requires a signed-in account."
+                  : "CVs, files, and listings are stored in the backend's hosted Postgres database, not on this computer. Every request requires a signed-in account."
                 : "CVs stay in this browser's storage, exactly as before."}
             </p>
             <p>
@@ -3525,9 +3574,9 @@ function SettingsPage({
             <p>
               <b>No third-party synchronization.</b>{" "}
               {serverMode
-                ? LOCAL_API
+                ? dataIsLocal
                   ? "Candidate drafts are saved in the SQLite file on this computer only."
-                  : "Candidate drafts are saved in this deployment's database only."
+                  : "Candidate drafts are saved in the backend's hosted Postgres database only."
                 : "Candidate drafts are saved to localStorage in this browser only."}
             </p>
             <p>

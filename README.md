@@ -252,6 +252,17 @@ VITE_API_BASE_URL=http://127.0.0.1:8000 VITE_STORAGE_MODE=server npm run dev
 The frontend also runs in a browser-only mode (IndexedDB) with `VITE_STORAGE_MODE=browser`,
 which is how the app behaves when no API is reachable.
 
+To start both halves on the ports they expect (API `8000`, app `8443`) in one command:
+
+```bash
+npm run dev:local
+```
+
+The script refuses to start if either port is already taken by something else, waits for
+`/api/health` before opening the app, and stops the API when you exit. Use it instead of
+starting uvicorn on an arbitrary port: the app only talks to `8000`, and a backend on any
+other port shows as "not connected".
+
 ---
 
 ## Quality gates
