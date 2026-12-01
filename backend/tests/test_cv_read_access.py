@@ -28,6 +28,14 @@ def _create_owned_cv(client: TestClient, owner_id: str, name: str) -> str:
     return cv_id
 
 
+def _mark_job_reviewed(job_id: str) -> None:
+    with SessionLocal() as session:
+        listing = session.get(JobListing, job_id)
+        assert listing is not None
+        listing.requirements_reviewed_at = "test-reviewed"
+        session.commit()
+
+
 def test_user_can_read_all_cvs_but_cannot_change_another_users_cv(
     client: TestClient, monkeypatch
 ) -> None:
@@ -166,6 +174,7 @@ def test_user_can_suggest_jobs_for_another_users_cv_without_editing_it(
         assert listing is not None
         assert listing.is_shared is True
         job_id = listing.id
+    _mark_job_reviewed(job_id)
 
     viewer = Principal(
         id="suggestion-viewer",
@@ -191,6 +200,29 @@ def test_user_can_suggest_jobs_for_another_users_cv_without_editing_it(
     assert unchanged.json()["name_en"] == "Protected CV"
 
 
+def test_unreviewed_job_cannot_be_suggested(client: TestClient) -> None:
+    response = client.post(
+        "/api/jobs",
+        json={
+            "title": "Unreviewed role",
+            "company": "Review gate test",
+            "requirements": {"experience": ["Coordinate schedules"]},
+        },
+    )
+    assert response.status_code == 201, response.text
+    job_id = response.json()["id"]
+    cv_id = _create_owned_cv(client, "review-gate-owner", "Review Gate CV")
+    with SessionLocal() as session:
+        cv = session.get(CV, cv_id)
+        assert cv is not None
+        cv.status = "Completed"
+        session.commit()
+
+    rejected = client.post(f"/api/cvs/{cv_id}/suggestions/{job_id}")
+    assert rejected.status_code == 409
+    assert rejected.json()["error"]["code"] == "job_requirements_unreviewed"
+
+
 def test_job_suggestion_cap_is_shared_and_removal_frees_a_slot(client: TestClient) -> None:
     with SessionLocal() as session:
         listing = session.query(JobListing).filter(JobListing.id.like("ds-%")).first()
@@ -198,6 +230,7 @@ def test_job_suggestion_cap_is_shared_and_removal_frees_a_slot(client: TestClien
         job_id = listing.id
         session.query(JobSuggestion).filter(JobSuggestion.listing_id == job_id).delete()
         session.commit()
+    _mark_job_reviewed(job_id)
 
     cv_ids = [
         _create_owned_cv(client, f"suggestion-owner-{index}", f"Candidate {index}")
@@ -241,6 +274,7 @@ def test_job_suggestion_cap_is_safe_under_concurrent_requests(client: TestClient
             assert cv is not None
             cv.status = "Completed"
         session.commit()
+    _mark_job_reviewed(job_id)
 
     def suggest(cv_id: str) -> int:
         return client.post(f"/api/cvs/{cv_id}/suggestions/{job_id}").status_code
@@ -257,6 +291,7 @@ def test_api_rejects_suggestions_for_ineligible_cvs(client: TestClient) -> None:
         listing = session.query(JobListing).filter(JobListing.id.like("ds-%")).first()
         assert listing is not None
         job_id = listing.id
+    _mark_job_reviewed(job_id)
 
     draft_id = _create_owned_cv(client, "draft-owner", "Draft")
     demo_id = _create_owned_cv(client, "demo-owner", "Demo")

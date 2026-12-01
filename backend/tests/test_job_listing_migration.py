@@ -45,6 +45,13 @@ def test_existing_job_rows_get_safe_shared_and_level_defaults() -> None:
             )
             connection.execute(
                 text(
+                    "CREATE TABLE job_requirements ("
+                    "id VARCHAR(40) PRIMARY KEY, listing_id VARCHAR(40), "
+                    "category VARCHAR(16), value TEXT, position INTEGER)"
+                )
+            )
+            connection.execute(
+                text(
                     "INSERT INTO job_listings (id, owner_id, source, is_demo) "
                     "VALUES ('existing-1', 'user-1', 'volunteer', FALSE)"
                 )
@@ -53,14 +60,24 @@ def test_existing_job_rows_get_safe_shared_and_level_defaults() -> None:
         ensure_schema(engine)
 
         columns = {item["name"] for item in inspect(engine).get_columns("job_listings")}
-        assert {"is_shared", "source_file", "level"} <= columns
+        assert {
+            "is_shared",
+            "source_file",
+            "level",
+            "requirements_reviewed_at",
+        } <= columns
+        requirement_columns = {
+            item["name"] for item in inspect(engine).get_columns("job_requirements")
+        }
+        assert "priority" in requirement_columns
         with engine.connect() as connection:
             row = connection.execute(
                 text(
-                    "SELECT is_shared, source_file, level FROM job_listings "
+                    "SELECT is_shared, source_file, level, requirements_reviewed_at "
+                    "FROM job_listings "
                     "WHERE id = 'existing-1'"
                 )
             ).one()
-        assert row == (0, "", "unclassified")
+        assert row == (0, "", "unclassified", "legacy")
     finally:
         engine.dispose()

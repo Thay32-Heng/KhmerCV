@@ -199,13 +199,26 @@ def _pdf_page_image(page) -> bytes | None:
 
 _KHMER_SPACE_BEFORE_MARK = re.compile(r"[ \t]+([\u17b6-\u17d3\u17dd])")
 _KHMER_SPACE_AFTER_COENG = re.compile(r"\u17d2[ \t]+([\u1780-\u17a2])")
+# A broken text layer also detaches a syllable-final consonant ("ដ្ឋា ន"). Only a
+# lone consonant — followed by whitespace, Khmer punctuation, the end of a line or
+# of the text — is joined, because that one closes the previous syllable. A
+# consonant that starts a new syllable carries its own vowel or coeng, so real
+# phrase spaces survive: "សុភា ដារា", "ទៅ ធ្វើការ", "ភាសា អង់គ្លេស".
+# Known limit: a one-letter label ("ថ្នាក់ ក", "ពិន្ទុ ក") is the same shape and
+# would be joined. Nothing in the JD corpus does this, and the alternative —
+# keeping every detached final consonant — loses the word instead.
+_KHMER_TERMINATOR = r"[ \t\r\n\u17d4\u17d5.,;:)\]\"'…]"
+_KHMER_SPACE_BEFORE_FINAL = re.compile(
+    r"([\u17b6-\u17d3\u17dd])[ \t]+(?=[\u1780-\u17a2](?:" + _KHMER_TERMINATOR + r"|$))"
+)
 
 
 def _normalize_khmer_pdf_text(text: str) -> str:
     """Repair spurious spaces inside Khmer clusters from PDF text extraction."""
     normalized = unicodedata.normalize("NFC", text)
     normalized = _KHMER_SPACE_BEFORE_MARK.sub(r"\1", normalized)
-    return _KHMER_SPACE_AFTER_COENG.sub("\u17d2\\1", normalized)
+    normalized = _KHMER_SPACE_AFTER_COENG.sub("\u17d2\\1", normalized)
+    return _KHMER_SPACE_BEFORE_FINAL.sub(r"\1", normalized)
 
 
 def _extract(

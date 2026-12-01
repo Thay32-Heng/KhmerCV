@@ -27,8 +27,17 @@ from __future__ import annotations
 
 import re
 from datetime import date
+from typing import cast
 
-from .schemas import CategoryScore, CVOut, JobListingOut, MatchResult, RequirementScore
+from .schemas import (
+    CategoryScore,
+    CVOut,
+    EvidenceStatus,
+    JobListingOut,
+    MatchResult,
+    RequirementPriorityValue,
+    RequirementScore,
+)
 
 CATEGORY_ORDER: tuple[tuple[str, str, int], ...] = (
     ("experience", "Work experience & hard skills", 60),
@@ -244,21 +253,40 @@ def _matches(
     haystack: str,
     years: float,
     education_rank: int,
-) -> tuple[bool, str]:
-    """Return whether one requirement is met, plus the item to display."""
+) -> tuple[bool, str, EvidenceStatus]:
+    """Return match, display text, and an explainable evidence label."""
     normalized = normalize(requirement)
     if not normalized:
-        return False, requirement
+        return False, requirement, "not_shown"
     if key == "education":
         rank = _education_rank(normalized)
         if rank:
-            return education_rank >= rank, requirement
+            met = education_rank >= rank
+            return (
+                met,
+                requirement,
+                "direct" if met else "does_not_meet_minimum",
+            )
     if key == "experience":
         needed = _years_required(requirement)
         if needed is not None:
             found = f"{years:.1f}".rstrip("0").rstrip(".")
-            return years >= needed, f"{requirement} ({found} years on CV)"
-    return _matches_synonym_or_definition(normalized, haystack), requirement
+            met = years >= needed
+            return (
+                met,
+                f"{requirement} ({found} years on CV)",
+                "direct" if met else "does_not_meet_minimum",
+            )
+    matched = _matches_synonym_or_definition(normalized, haystack)
+    if not matched:
+        return False, requirement, "not_shown"
+    return (
+        True,
+        requirement,
+        "direct"
+        if f" {normalized} " in f" {haystack} "
+        else "transferable",
+    )
 
 
 def calculate_match(
@@ -288,6 +316,10 @@ def calculate_match(
         "education": job.requirements.education,
         "skills": soft,
     }
+    priority_by_key = {
+        (item.category, item.value.strip().casefold()): item.priority
+        for item in job.requirements.priorities
+    }
 
     matched: list[str] = []
     missing: list[str] = []
@@ -301,8 +333,33 @@ def calculate_match(
         missing_items: list[str] = []
         scored_items: list[RequirementScore] = []
         for requirement in requirements[key]:
-            ok, shown = _matches(key, requirement, haystack, years, education_rank)
-            scored_items.append(RequirementScore(requirement=shown, matched=ok))
+            ok, shown, evidence = _matches(
+                key, requirement, haystack, years, education_rank
+            )
+            priority_categories = (
+                ("experience", "skills", "duty_keywords")
+                if key == "experience"
+                else (key,)
+            )
+            priority = cast(
+                RequirementPriorityValue,
+                next(
+                    (
+                        priority_by_key[(source, requirement.strip().casefold())]
+                        for source in priority_categories
+                        if (source, requirement.strip().casefold()) in priority_by_key
+                    ),
+                    "preferred",
+                ),
+            )
+            scored_items.append(
+                RequirementScore(
+                    requirement=shown,
+                    matched=ok,
+                    priority=priority,
+                    evidence=evidence,
+                )
+            )
             if ok:
                 matched_items.append(shown)
                 matched.append(f"{label}: {shown}")

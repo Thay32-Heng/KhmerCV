@@ -79,6 +79,112 @@ def test_job_listing_rejects_nonpositive_headcount(client) -> None:
     assert response.status_code == 422
 
 
+def test_job_requirements_can_be_reviewed_and_editing_invalidates_review(client) -> None:
+    created = client.post(
+        "/api/jobs",
+        json={
+            "title": "Operations Assistant",
+            "company": f"Review Test {uuid4()}",
+            "requirements": {
+                "experience": ["Coordinate operational follow-up"],
+                "skills": ["Microsoft Excel", "Teamwork"],
+                "languages": ["Thai"],
+                "education": ["Secondary school"],
+            },
+        },
+    )
+    assert created.status_code == 201, created.text
+    job = created.json()
+    assert job["requirements_reviewed_at"] is None
+
+    reviewed = client.put(
+        f"/api/jobs/{job['id']}/requirements-review",
+        json={
+            "requirements": {
+                "experience": ["Coordinate operational follow-up"],
+                "skills": ["Microsoft Excel", "Teamwork"],
+                "languages": ["Thai"],
+                "education": ["Secondary school"],
+                "priorities": [
+                    {
+                        "category": "experience",
+                        "value": "Coordinate operational follow-up",
+                        "priority": "essential",
+                    },
+                    {
+                        "category": "skills",
+                        "value": "Microsoft Excel",
+                        "priority": "essential",
+                    },
+                ],
+            }
+        },
+    )
+    assert reviewed.status_code == 200, reviewed.text
+    assert reviewed.json()["requirements_reviewed_at"]
+    priorities = {
+        (item["category"], item["value"]): item["priority"]
+        for item in reviewed.json()["requirements"]["priorities"]
+    }
+    assert priorities[("experience", "Coordinate operational follow-up")] == "essential"
+    assert priorities[("skills", "Microsoft Excel")] == "essential"
+    assert priorities[("skills", "Teamwork")] == "preferred"
+
+    edited = client.put(
+        f"/api/jobs/{job['id']}",
+        json={
+            "title": "Operations Assistant",
+            "company": job["company"],
+            "requirements": {
+                "experience": ["Coordinate operational follow-up", "Track records"],
+                "skills": ["Microsoft Excel", "Teamwork"],
+                "languages": ["Thai"],
+                "education": ["Secondary school"],
+            },
+        },
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["requirements_reviewed_at"] is None
+
+
+def test_job_requirements_review_rejects_empty_and_unlisted_priority(client) -> None:
+    created = client.post(
+        "/api/jobs",
+        json={
+            "title": "Review Test",
+            "company": f"Review Test {uuid4()}",
+            "requirements": {},
+        },
+    )
+    assert created.status_code == 201, created.text
+    job_id = created.json()["id"]
+
+    empty = client.put(
+        f"/api/jobs/{job_id}/requirements-review",
+        json={"requirements": {}},
+    )
+    assert empty.status_code == 422
+    assert empty.json()["error"]["code"] == "job_requirements_empty"
+
+    invalid = client.put(
+        f"/api/jobs/{job_id}/requirements-review",
+        json={
+            "requirements": {
+                "experience": ["Quality checks"],
+                "priorities": [
+                    {
+                        "category": "experience",
+                        "value": "Not listed",
+                        "priority": "essential",
+                    }
+                ],
+            }
+        },
+    )
+    assert invalid.status_code == 422
+    assert invalid.json()["error"]["code"] == "invalid_requirement_priority"
+
+
 def test_requirement_suggestions_are_explicit_bounded_and_not_saved(
     client, monkeypatch
 ) -> None:

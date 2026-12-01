@@ -587,3 +587,38 @@ def test_pdf_extraction_repairs_khmer_cluster_spacing(monkeypatch) -> None:
     assert "នាយកដ្ឋាន" in text
     assert "រកុមហុន" in text
 
+
+def test_clean_khmer_page_keeps_its_phrase_spaces(monkeypatch) -> None:
+    """Only a lone final consonant is joined; real phrase spaces survive."""
+    _fake_pdf(
+        monkeypatch,
+        [
+            _FakePage(
+                "សុភា ដារា\nទៅ ធ្វើការ\nភាសា អង់គ្លេស\nគ្រូ បង្រៀន\nនាយកដ្ឋាន និង ក្រុមហ៊ុន"
+            )
+        ],
+    )
+
+    text = extract_cv_text("khmer.pdf", b"%PDF-test")
+
+    assert "សុភា ដារា" in text
+    assert "ទៅ ធ្វើការ" in text
+    assert "ភាសា អង់គ្លេស" in text
+    assert "គ្រូ បង្រៀន" in text
+    assert "នាយកដ្ឋាន និង ក្រុមហ៊ុន" in text
+
+
+def test_a_detached_final_consonant_is_repaired_on_its_own(monkeypatch) -> None:
+    """The vowel-split repair must not depend on another defect being present."""
+    _fake_pdf(
+        monkeypatch,
+        [_FakePage("នាយកដ្ឋា ន និង ក្រុមហ៊ុន\nនាយកដ្ឋា ន។\nនាយកដ្ឋា ន, ភ្នំពេញ")],
+    )
+
+    text = extract_cv_text("khmer.pdf", b"%PDF-test")
+
+    assert "នាយកដ្ឋាន និង ក្រុមហ៊ុន" in text
+    # Khmer prose ends in ។, so the line-end case must cover Khmer punctuation too.
+    assert "នាយកដ្ឋាន។" in text
+    assert "នាយកដ្ឋាន, ភ្នំពេញ" in text
+

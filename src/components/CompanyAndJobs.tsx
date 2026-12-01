@@ -147,10 +147,16 @@ function CompanyLogo({ name, size = 48 }: { name: string; size?: number }) {
 export function CompanyAndJobs({
   listings,
   language,
+  reviewRequired,
+  admin,
+  onReviewJob,
   onMatchJob,
 }: {
   listings: JobListing[];
   language: Language;
+  reviewRequired: boolean;
+  admin: boolean;
+  onReviewJob: (job: JobListing) => void;
   onMatchJob: (job: JobListing) => void;
 }) {
   const [view, setView] = useState<ViewState>({ kind: "home" });
@@ -506,7 +512,16 @@ export function CompanyAndJobs({
                     >
                       Company & Jobs
                     </Button>
-                    <Button variant="primary" onClick={() => onMatchJob(job)}>
+                    <Button
+                      variant="primary"
+                      disabled={reviewRequired && !job.isDemo && !job.requirementsReviewedAt}
+                      title={
+                        reviewRequired && !job.isDemo && !job.requirementsReviewedAt
+                          ? "This job needs an admin review before matching."
+                          : undefined
+                      }
+                      onClick={() => onMatchJob(job)}
+                    >
                       <Sparkles size={15} /> Job Matching
                     </Button>
                   </div>
@@ -870,9 +885,34 @@ export function CompanyAndJobs({
                       </div>
                       <h3 style={{ margin: 0, fontSize: "1.25rem" }}>{activeJob.title}</h3>
                     </div>
-                    <Button variant="primary" onClick={() => onMatchJob(activeJob)}>
-                      <Sparkles size={16} /> {isKm ? "ផ្គូផ្គងការងារ" : "Job Matching"}
-                    </Button>
+                    <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                      {reviewRequired && !activeJob.isDemo && (
+                        <Badge tone={activeJob.requirementsReviewedAt ? "success" : "warning"}>
+                          {activeJob.requirementsReviewedAt ? "Profile reviewed" : "Review needed"}
+                        </Badge>
+                      )}
+                      {admin && !activeJob.isDemo && (
+                        <Button variant="secondary" onClick={() => onReviewJob(activeJob)}>
+                          {activeJob.requirementsReviewedAt
+                            ? "Edit reviewed profile"
+                            : "Review requirements"}
+                        </Button>
+                      )}
+                      <Button
+                        variant="primary"
+                        disabled={
+                          reviewRequired && !activeJob.isDemo && !activeJob.requirementsReviewedAt
+                        }
+                        title={
+                          reviewRequired && !activeJob.isDemo && !activeJob.requirementsReviewedAt
+                            ? "This job needs an admin review before matching."
+                            : undefined
+                        }
+                        onClick={() => onMatchJob(activeJob)}
+                      >
+                        <Sparkles size={16} /> {isKm ? "ផ្គូផ្គងការងារ" : "Job Matching"}
+                      </Button>
+                    </div>
                   </div>
 
                   {/* Salary & Benefit highlight strip */}
@@ -1166,7 +1206,16 @@ export function CompanyAndJobs({
                     </small>
                   </div>
                 </div>
-                <Button variant="primary" onClick={() => onMatchJob(job)}>
+                <Button
+                  variant="primary"
+                  disabled={reviewRequired && !job.isDemo && !job.requirementsReviewedAt}
+                  title={
+                    reviewRequired && !job.isDemo && !job.requirementsReviewedAt
+                      ? "This job needs an admin review before matching."
+                      : undefined
+                  }
+                  onClick={() => onMatchJob(job)}
+                >
                   <Sparkles size={15} /> Job Matching
                 </Button>
               </Card>

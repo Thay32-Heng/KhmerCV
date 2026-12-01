@@ -34,7 +34,14 @@ import {
   MAX_SUGGESTIONS_PER_JOB,
 } from "../matchingStats";
 import { matchesCandidateQuery } from "../candidateSearch";
-import type { Candidate, JobListing, Language } from "../types";
+import type {
+  Candidate,
+  EvidenceStatus,
+  JobListing,
+  Language,
+  RequirementCategory,
+  RequirementPriority,
+} from "../types";
 import { Badge, Button, Card, EmptyState, Input, Modal, OwnerFilter, Select } from "./ui";
 
 type RequirementKey = "skills" | "experience" | "education" | "languages";
@@ -47,7 +54,12 @@ type CategoryScore = {
   total: number;
   matchedItems: string[];
   missingItems: string[];
-  items: { requirement: string; matched: boolean }[];
+  items: {
+    requirement: string;
+    matched: boolean;
+    priority: RequirementPriority;
+    evidence: EvidenceStatus;
+  }[];
 };
 
 type MatchResult = {
@@ -483,21 +495,38 @@ export function calculateJobMatch(candidate: Candidate, job: JobListing): MatchR
     skills: softSkills,
   };
 
-  const checkRequirement = (key: RequirementKey, requirement: string): [boolean, string] => {
+  const checkRequirement = (
+    key: RequirementKey,
+    requirement: string,
+  ): [boolean, string, EvidenceStatus] => {
     const normalized = normalize(requirement);
-    if (!normalized) return [false, requirement];
+    if (!normalized) return [false, requirement, "not_shown"];
     if (key === "education") {
       const rank = educationRank(normalized);
-      if (rank) return [cvEducationRank >= rank, requirement];
+      if (rank) {
+        const met = cvEducationRank >= rank;
+        return [met, requirement, met ? "direct" : "does_not_meet_minimum"];
+      }
     }
     if (key === "experience") {
       const needed = yearsRequired(requirement);
       if (needed !== null) {
         const found = String(Number(years.toFixed(1)));
-        return [years >= needed, `${requirement} (${found} years on CV)`];
+        const met = years >= needed;
+        return [
+          met,
+          `${requirement} (${found} years on CV)`,
+          met ? "direct" : "does_not_meet_minimum",
+        ];
       }
     }
-    return [matchesSynonymOrDefinition(normalized, haystacks[key]), requirement];
+    const matched = matchesSynonymOrDefinition(normalized, haystacks[key]);
+    if (!matched) return [false, requirement, "not_shown"];
+    return [
+      true,
+      requirement,
+      ` ${haystacks[key]} `.includes(` ${normalized} `) ? "direct" : "transferable",
+    ];
   };
 
   const matched: string[] = [];
@@ -511,8 +540,21 @@ export function calculateJobMatch(candidate: Candidate, job: JobListing): MatchR
     const missingItems: string[] = [];
     const scoredItems: CategoryScore["items"] = [];
     items.forEach((requirement) => {
-      const [ok, shown] = checkRequirement(category.key, requirement);
-      scoredItems.push({ requirement: shown, matched: ok });
+      const [ok, shown, evidence] = checkRequirement(category.key, requirement);
+      const priorityCategories: RequirementCategory[] =
+        category.key === "experience" ? ["experience", "skills", "duty_keywords"] : [category.key];
+      const priority =
+        priorityCategories
+          .map(
+            (sourceCategory) =>
+              job.requirements.priorities?.find(
+                (item) =>
+                  item.category === sourceCategory &&
+                  normalize(item.value) === normalize(requirement),
+              )?.priority,
+          )
+          .find((value): value is RequirementPriority => value !== undefined) ?? "preferred";
+      scoredItems.push({ requirement: shown, matched: ok, priority, evidence });
       const label = `${category.label}: ${shown}`;
       if (ok) {
         matchedItems.push(shown);
@@ -1734,13 +1776,27 @@ function JobReviewDialog({
                     </Badge>
                   </div>
                   <ul>
-                    {category.items.map(({ requirement, matched }) => {
+                    {category.items.map(({ requirement, matched, priority, evidence }) => {
                       const matches = matched;
+                      const evidenceLabel: Record<EvidenceStatus, string> = {
+                        direct: "Direct",
+                        transferable: "Transferable",
+                        not_shown: "Not shown in CV",
+                        does_not_meet_minimum: "Does not meet stated minimum",
+                      };
                       return (
                         <li className={matches ? "matched" : "missing"} key={requirement}>
                           {matches ? <Check /> : <AlertCircle />}
                           {requirement}
-                          {!matches && <small>not shown in this CV</small>}
+                          <Badge tone={matches ? "success" : "warning"}>
+                            {evidenceLabel[evidence]}
+                          </Badge>
+                          <Badge tone={priority === "essential" ? "warning" : "neutral"}>
+                            {priority === "essential" ? "Essential" : "Preferred"}
+                          </Badge>
+                          {evidence === "not_shown" && (
+                            <small>Absence from this CV is not proof the candidate lacks it.</small>
+                          )}
                         </li>
                       );
                     })}

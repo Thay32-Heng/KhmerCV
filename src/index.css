@@ -6392,6 +6392,77 @@ input[type="range"] {
 .requirement-group li.missing {
   color: #9a6410;
 }
+.job-requirement-review {
+  display: grid;
+  gap: 12px;
+  max-height: min(76vh, 820px);
+  overflow: auto;
+  padding: 18px;
+}
+.job-requirement-review-help {
+  padding: 10px 12px;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #334155;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.job-requirement-edit-group {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.job-requirement-edit-group > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.job-requirement-edit-group h3 {
+  margin: 0;
+  color: var(--navy);
+  font-size: 13px;
+}
+.job-requirement-edit-group header p,
+.job-requirement-empty {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.job-requirement-edit-list {
+  display: grid;
+  gap: 8px;
+}
+.job-requirement-edit-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 140px auto;
+  align-items: center;
+  gap: 8px;
+}
+.job-requirement-edit-row .input {
+  min-width: 0;
+}
+.job-requirement-review-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+@media (max-width: 640px) {
+  .job-requirement-review {
+    padding: 12px;
+  }
+  .job-requirement-edit-row {
+    grid-template-columns: minmax(0, 1fr) 120px;
+  }
+  .job-requirement-edit-row .btn {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+}
 .candidate-evidence {
   display: grid;
   gap: 8px;

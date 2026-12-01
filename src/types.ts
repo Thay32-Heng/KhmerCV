@@ -207,6 +207,22 @@ export interface Settings {
   storageMode: "browser" | "server";
 }
 
+export type RequirementCategory =
+  | "skills"
+  | "experience"
+  | "education"
+  | "languages"
+  | "duty_keywords"
+  | "education_fields";
+export type RequirementPriority = "essential" | "preferred";
+export type EvidenceStatus = "direct" | "transferable" | "not_shown" | "does_not_meet_minimum";
+
+export interface RequirementPriorityEntry {
+  category: RequirementCategory;
+  value: string;
+  priority: RequirementPriority;
+}
+
 export interface JobRequirements {
   skills: string[];
   experience: string[];
@@ -214,6 +230,7 @@ export interface JobRequirements {
   languages: string[];
   duty_keywords?: string[];
   education_fields?: string[];
+  priorities?: RequirementPriorityEntry[];
 }
 
 export interface JobListing {
@@ -237,5 +254,7 @@ export interface JobListing {
   benefits?: string;
   responsibilities?: string;
   requirements: JobRequirements;
+  /** Null means a newly created or changed job still needs admin review. */
+  requirementsReviewedAt?: string | null;
   updatedAt: string;
 }

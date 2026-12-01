@@ -77,16 +77,43 @@ _ERROR_HINTS = (
     ("proxy key required", "provider_key_required"),
 )
 
+# A 401 only means "your key is wrong" when the body says so. An account
+# suspension or a model the key may not use also answers 401, and those keep
+# their body so the admin can read what actually happened.
+_KEY_REJECTION_WORDS = (
+    "api key",
+    "api_key",
+    "apikey",
+    "invalid key",
+    "incorrect key",
+    "unauthorized",
+    "authentication",
+    "unauthenticated",
+)
 
-def _error_hint(exc: urllib.error.HTTPError) -> str:
-    """Map a provider's own JSON body to a code a human can act on."""
+
+def _error_hint(status: int, body: bytes) -> str:
+    """Map a provider's own JSON body to a code a human can act on.
+
+    ``body`` is the bytes already read by the caller: reading the ``HTTPError``
+    a second time returns nothing, which is how a plain 401 used to fall through
+    to ``provider_http_401-{"error":"invalid_api_key"}`` instead of ``auth_error``.
+    """
     try:
-        raw = exc.read(4096).decode("utf-8", "replace").lower()
+        text = body.decode("utf-8", "replace").lower()
     except Exception:  # noqa: BLE001 - a body is diagnostic, never essential
-        return ""
+        text = ""
+    # The body is more specific than the status: a proxy-key wall also answers
+    # 401, and it must not be reported as a wrong API key.
     for needle, code in _ERROR_HINTS:
-        if needle in raw:
+        if needle in text:
             return code
+    # Re-worded proxy walls ("Proxy API key required") would otherwise match
+    # "api key" below and tell the admin to re-paste a key that is not theirs.
+    if status == 401 and "proxy" in text:
+        return "provider_key_required"
+    if status == 401 and any(word in text for word in _KEY_REJECTION_WORDS):
+        return "auth_error"
     return ""
 
 
@@ -344,7 +371,7 @@ class OpenAICompatTranslator:
                     raw_bytes = exc.read()
                 except Exception:
                     raw_bytes = b""
-                hint = _error_hint(exc) if hasattr(exc, "read") else ""
+                hint = _error_hint(exc.code, raw_bytes)
                 if not hint and raw_bytes:
                     try:
                         parsed = json.loads(raw_bytes.decode("utf-8", "replace"))
@@ -357,8 +384,6 @@ class OpenAICompatTranslator:
                         )
                         if err_code == "gateway_retired":
                             hint = "provider_retired"
-                        elif exc.code == 401 and "key" in str(parsed).lower() and "proxy" in str(parsed).lower():
-                            hint = "provider_key_required"
                 if hint:
                     return "", hint
                 raw_body = raw_bytes.decode("utf-8", "replace")

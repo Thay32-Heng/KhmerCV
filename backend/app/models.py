@@ -341,6 +341,9 @@ class JobListing(Base):
     salary: Mapped[str] = mapped_column(Text, default="", nullable=False)
     benefits: Mapped[str] = mapped_column(Text, default="", nullable=False)
     responsibilities: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    requirements_reviewed_at: Mapped[Optional[str]] = mapped_column(
+        String(40), nullable=True
+    )
     active: Mapped[bool] = mapped_column(default=True, nullable=False)
     created_at: Mapped[str] = mapped_column(String(40), nullable=False)
     updated_at: Mapped[str] = mapped_column(String(40), nullable=False)
@@ -365,6 +368,9 @@ class JobRequirement(Base):
     )
     category: Mapped[str] = mapped_column(String(16), nullable=False)
     value: Mapped[str] = mapped_column(Text, nullable=False)
+    priority: Mapped[str] = mapped_column(
+        String(16), default="preferred", nullable=False
+    )
     position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     listing: Mapped[JobListing] = relationship(back_populates="requirements")
