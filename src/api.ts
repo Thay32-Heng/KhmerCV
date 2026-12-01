@@ -26,6 +26,23 @@ export const MAX_CV_IMPORT_BYTES = 10 * 1024 * 1024;
 /** True when the API runs on this machine, so copy can say where data lives. */
 export const LOCAL_API = /^(https?:\/\/)?(127\.0\.0\.1|localhost)([:/]|$)/i.test(API_BASE);
 
+/**
+ * Coerce a requirement list to strings.
+ *
+ * A job row is edited by hand and by import, so a list can arrive holding a
+ * number, a null, or a nested object. Rendering then calls `.toLowerCase()` on a
+ * non-string and React unmounts the whole root — a blank page from one bad cell.
+ * Normalising at the boundary means every view downstream can trust the type.
+ */
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item) => item !== null && item !== undefined)
+    .map((item) => (typeof item === "string" ? item : String(item)))
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
 /** A hosted function that never answers must surface as an error, not a spinner. */
 const REQUEST_TIMEOUT_MS = 20_000;
 
@@ -633,15 +650,15 @@ export function jobFromApi(job: ApiJob): JobListing {
     responsibilities: job.responsibilities || "",
     sourceFile: job.source_file || "",
     requirements: {
-      skills: [...job.requirements.skills],
-      experience: [...job.requirements.experience],
-      languages: [...job.requirements.languages],
-      education: [...job.requirements.education],
-      ...(job.requirements.duty_keywords?.length
-        ? { duty_keywords: [...job.requirements.duty_keywords] }
+      skills: stringList(job.requirements?.skills),
+      experience: stringList(job.requirements?.experience),
+      languages: stringList(job.requirements?.languages),
+      education: stringList(job.requirements?.education),
+      ...(stringList(job.requirements?.duty_keywords).length
+        ? { duty_keywords: stringList(job.requirements?.duty_keywords) }
         : {}),
-      ...(job.requirements.education_fields?.length
-        ? { education_fields: [...job.requirements.education_fields] }
+      ...(stringList(job.requirements?.education_fields).length
+        ? { education_fields: stringList(job.requirements?.education_fields) }
         : {}),
     },
     updatedAt: job.updated_at,

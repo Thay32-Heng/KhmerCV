@@ -83,6 +83,50 @@ def test_user_can_read_all_cvs_but_cannot_change_another_users_cv(
     assert admin_edit.status_code == 200, admin_edit.text
 
 
+def test_owner_email_is_visible_to_a_non_admin_viewer(
+    client: TestClient, monkeypatch
+) -> None:
+    """The library filter needs whose CV it is, so every signed-in user sees it."""
+    from app.db import SessionLocal
+    from app.models import User
+
+    with SessionLocal() as session:
+        if session.get(User, "owner-visible") is None:
+            session.add(
+                User(
+                    id="owner-visible",
+                    email="owner-visible@example.org",
+                    name="CV owner",
+                    role="user",
+                    created_at="2026-12-01T00:00:00Z",
+                )
+            )
+            session.commit()
+
+    owner_cv_id = _create_owned_cv(client, "owner-visible", "Owned CV")
+    ownerless_cv_id = client.post("/api/cvs", json={}).json()["id"]
+
+    viewer = Principal(
+        id="owner-visible-viewer",
+        email="viewer@example.org",
+        name="Viewer",
+        role="user",
+    )
+    authenticated_settings = replace(settings, auth_mode="local")
+    monkeypatch.setattr(cvs, "settings", authenticated_settings)
+    monkeypatch.setattr(common, "settings", authenticated_settings)
+    monkeypatch.setattr(cvs, "current_principal", lambda: viewer)
+    monkeypatch.setattr(common, "current_principal", lambda: viewer)
+
+    rows = {row["id"]: row for row in client.get("/api/cvs").json()}
+    assert rows[owner_cv_id]["owner_email"] == "owner-visible@example.org"
+    assert rows[owner_cv_id]["can_edit"] is False
+    assert rows[ownerless_cv_id]["owner_email"] is None
+
+    opened = client.get(f"/api/cvs/{owner_cv_id}").json()
+    assert opened["owner_email"] == "owner-visible@example.org"
+
+
 def test_user_cannot_bulk_archive_another_users_cv(
     client: TestClient, monkeypatch
 ) -> None:

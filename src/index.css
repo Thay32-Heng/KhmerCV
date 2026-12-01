@@ -962,6 +962,47 @@
   font-size: 11px;
   line-height: 1.6;
 }
+/* Fallback shown by ErrorBoundary when a subtree throws. Deliberately plain and
+   self-contained: it must not depend on anything the failing screen was drawing. */
+.error-boundary {
+  min-height: 220px;
+}
+.error-boundary .empty-icon {
+  color: #b45309;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+}
+.error-boundary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+.error-boundary-details {
+  max-width: 100%;
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.error-boundary-details summary {
+  cursor: pointer;
+}
+.error-boundary-details pre {
+  max-width: 520px;
+  max-height: 180px;
+  margin-top: 8px;
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 10px;
+  line-height: 1.5;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
 .photo-placeholder {
   width: 100%;
   height: 100%;
@@ -4838,7 +4879,7 @@ input[type="range"] {
 }
 .library-toolbar {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) 150px 210px auto;
+  grid-template-columns: minmax(220px, 1fr) minmax(165px, 230px) 150px 210px auto;
   gap: 10px;
   margin-bottom: 18px;
   padding: 13px;
@@ -5361,7 +5402,10 @@ input[type="range"] {
   place-items: center;
   padding: 20px;
   background: rgba(5, 18, 35, 0.55);
-  backdrop-filter: blur(4px);
+  /* No `backdrop-filter` here on purpose: a full-viewport blur blanks the whole
+     window on some GPU/Brave+Wayland setups while the DOM is perfectly fine, and
+     that is indistinguishable from a render crash. The translucent backdrop
+     already separates the dialog from the page. */
   animation: fade 0.16s ease;
 }
 .modal {
@@ -5904,6 +5948,17 @@ input[type="range"] {
   font-size: 11px;
   cursor: pointer;
 }
+.candidate-picker-option {
+  display: grid;
+  gap: 2px;
+}
+.candidate-picker-option .owner-line,
+.candidate-picker-trigger .owner-line {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .candidate-picker-option:hover,
 .candidate-picker-option.is-active,
 .position-picker-option:hover,
@@ -6142,6 +6197,17 @@ input[type="range"] {
   margin-top: 5px;
   color: var(--muted);
   font-size: 10px;
+}
+.job-review-header .job-review-candidate {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 9px;
+  color: var(--navy);
+}
+.job-review-header .job-review-candidate .owner-line {
+  color: var(--muted);
+  font-weight: 400;
 }
 .job-review-score {
   min-width: 120px;
@@ -7341,7 +7407,7 @@ input[type="range"] {
     grid-template-columns: repeat(3, 1fr);
   }
   .library-toolbar {
-    grid-template-columns: 1fr 140px;
+    grid-template-columns: minmax(0, 1fr) minmax(165px, 220px);
   }
   .library-toolbar .search-field {
     grid-column: 1/-1;
@@ -7464,6 +7530,10 @@ input[type="range"] {
   }
   .page-heading > .btn {
     width: 100%;
+  }
+  .page-heading > .owner-filter {
+    width: 100%;
+    max-width: none;
   }
   .matching-candidate-select {
     grid-template-columns: 38px minmax(0, 1fr);
@@ -8430,12 +8500,19 @@ input[type="range"] {
   }
 }
 
-/* administrator-only ownership line on CV cards */
+/* CV owner identity, available to volunteers and administrators */
 .owner-line {
   display: block;
   margin-top: 2px;
   color: var(--muted);
   font-size: 9px;
+}
+.owner-filter {
+  min-width: 165px;
+  max-width: 260px;
+}
+.page-heading > .owner-filter {
+  flex: 0 0 auto;
 }
 
 /* ---------- library selection: select, select all, remove ---------- */

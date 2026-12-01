@@ -8,6 +8,8 @@ import type {
 } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { createPortal } from "react-dom";
+import { ALL_OWNERS, UNASSIGNED_OWNER, collectOwnerEmails } from "../candidateSearch";
+import { ErrorBoundary } from "./ErrorBoundary";
 
 export function Button({
   children,
@@ -93,6 +95,44 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select className={`input ${props.className ?? ""}`} {...props} />;
 }
 
+/**
+ * Owners of record, as one dropdown. Selecting an email scopes every CV list
+ * to that owner; `All owners` restores the whole library. Options come from
+ * the loaded records, so a volunteer never needs the admin-only user list.
+ */
+export function OwnerFilter({
+  records,
+  value,
+  onChange,
+  className = "",
+  ariaLabel = "Filter CVs by owner email",
+}: {
+  records: readonly { ownerEmail?: string | null }[];
+  value: string;
+  onChange: (value: string) => void;
+  className?: string;
+  ariaLabel?: string;
+}) {
+  const owners = collectOwnerEmails(records);
+  const total = records.length;
+  return (
+    <Select
+      className={`owner-filter ${className}`}
+      aria-label={ariaLabel}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value={ALL_OWNERS}>All owners ({total})</option>
+      {owners.map((owner) => (
+        <option key={owner.email} value={owner.email}>
+          {owner.email} ({owner.count})
+        </option>
+      ))}
+      <option value={UNASSIGNED_OWNER}>Unassigned / demo</option>
+    </Select>
+  );
+}
+
 export function Badge({
   children,
   tone = "neutral",
@@ -140,7 +180,10 @@ export function Modal({
             <X size={20} />
           </button>
         </header>
-        {children}
+        {/* A throw inside a dialog used to unmount the portal and leave a white
+            window. The boundary keeps the frame, prints the cause, and the
+            header's close button still works. */}
+        <ErrorBoundary label={title}>{children}</ErrorBoundary>
       </section>
     </div>,
     document.body,

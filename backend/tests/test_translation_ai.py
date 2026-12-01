@@ -696,13 +696,21 @@ def test_a_proxy_key_wall_is_not_reported_as_a_wrong_api_key(monkeypatch) -> Non
     assert result.code == "provider_key_required"
 
 
-def test_a_plain_401_is_still_an_auth_error(monkeypatch) -> None:
+def test_a_plain_401_names_the_status_and_the_provider_body(monkeypatch) -> None:
+    """A bare 401 is not a private "auth" code: the caller gets the status plus the
+    provider's own words, so "wrong key" and "key belongs to another product" stay
+    distinguishable in the sentence a volunteer reads."""
+
     def rejected(*_args, **_kwargs):
         raise _http_error(401, b'{"error":"invalid_api_key"}')
 
     monkeypatch.setattr(provider_module._OPENER, "open", rejected)
 
-    assert _translator().translate("contact-position", "អត្ថបទ", "Professional").code == "auth_error"
+    code = _translator().translate("contact-position", "អត្ថបទ", "Professional").code
+
+    assert code.startswith("provider_http_401")
+    assert "invalid_api_key" in code
+    assert "HTTP 401" in message_for(code)
 
 
 def _probe_settings(**overrides):
