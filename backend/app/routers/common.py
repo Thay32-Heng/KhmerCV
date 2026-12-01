@@ -90,7 +90,8 @@ def cv_out(cv: CV) -> CVOut:
             and (principal.is_admin or cv.owner_id == principal.id)
         )
     )
-    if principal is not None and principal.is_admin:
-        # Administrators supervise every account, so the list says whose CV it is.
+    if principal is not None:
+        # Every volunteer can read the whole library, so each row says whose CV
+        # it is; the dashboard and job matching filter by this owner email.
         out.owner_email = cv.owner.email if cv.owner is not None else None
     return out

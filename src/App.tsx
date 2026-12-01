@@ -35,7 +35,17 @@ import { CompanyAndJobs } from "./components/CompanyAndJobs";
 import { JobRequirementReviewDialog } from "./components/JobRequirementReviewDialog";
 import { JobMatching } from "./components/JobMatching";
 import { AppLayout } from "./components/Layout";
-import { Badge, Button, Card, EmptyState, Field, Input, Modal, Select } from "./components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  Input,
+  Modal,
+  OwnerFilter,
+  Select,
+} from "./components/ui";
 import { LoginScreen } from "./components/Login";
 import { UsersPage } from "./components/UsersPage";
 import { Wizard } from "./components/Wizard";
@@ -59,6 +69,7 @@ import { PPTX_TEMPLATES, TEMPLATES, TEMPLATE_NAMES } from "./templates";
 import { formatSavedAt, relativeDate } from "./format";
 import { demoJobs, mergeDatasheetCatalog, readVolunteerJobs } from "./jobs";
 import { getCvMatchingStatus, getMatchingOverview } from "./matchingStats";
+import { ALL_OWNERS, matchesCandidateQuery, matchesOwnerScope } from "./candidateSearch";
 import type {
   Candidate,
   DetailLevel,
@@ -282,6 +293,9 @@ function mergeGeneratedEnrichment(current: Candidate, enriched: Candidate): Cand
 export default function App() {
   const [page, setPage] = useState<Page>("dashboard");
   const [matchingTargetJobId, setMatchingTargetJobId] = useState<string | null>(null);
+  // Shared owner scope: the email picked on one page follows the volunteer to
+  // the dashboard, My CVs and Job Matching instead of resetting each time.
+  const [ownerScope, setOwnerScope] = useState<string>(ALL_OWNERS);
   const [jobUnderReview, setJobUnderReview] = useState<JobListing | null>(null);
   const [settings, setSettings] = useState<Settings>(readSettings);
   const serverMode = settings.storageMode === "server";
@@ -1379,8 +1393,7 @@ export default function App() {
       <Dashboard
         records={records}
         listings={allListings}
-        archivedCount={archivedRecords.length}
-        archivedCandidateCount={archivedRecords.filter((record) => !record.isDemo).length}
+        archivedRecords={archivedRecords}
         serverMode={serverMode}
         dataIsLocal={dataIsLocal}
         language={settings.language}
@@ -1389,6 +1402,8 @@ export default function App() {
         duplicate={duplicate}
         deleteRecord={setDeleteId}
         navigate={navigate}
+        ownerScope={ownerScope}
+        onOwnerScope={setOwnerScope}
       />
     ) : page === "create" ? (
       sourcePreview ? (
@@ -1518,16 +1533,24 @@ export default function App() {
           onBulkArchive={(ids) => setBulkAction({ kind: "archive", ids })}
           onBulkRestore={(ids) => setBulkAction({ kind: "restore", ids })}
           onBulkDelete={(ids) => setBulkAction({ kind: "delete", ids })}
+          ownerScope={ownerScope}
+          onOwnerScope={setOwnerScope}
         />
       )
     ) : page === "matching" ? (
       <JobMatching
-        candidates={matchingCandidates}
+        candidates={matchingCandidates.filter((candidate) =>
+          matchesOwnerScope(candidate, ownerScope),
+        )}
         listings={matchableListings}
         serverMode={serverMode}
         language={settings.language}
         onToggleSuggested={toggleSuggestedJob}
         onOpenCv={openRecord}
+        allCandidates={matchingCandidates}
+        ownerRecords={[...records, ...archivedRecords]}
+        ownerScope={ownerScope}
+        onOwnerScope={setOwnerScope}
         targetJobId={matchingTargetJobId}
         onClearTargetJob={() => setMatchingTargetJobId(null)}
       />
@@ -1675,10 +1698,9 @@ export default function App() {
 type DashboardFilter = "all" | "draft" | "completed" | "today" | "matched" | "notMatched";
 
 function Dashboard({
-  records,
+  records: allRecords,
   listings,
-  archivedCount,
-  archivedCandidateCount,
+  archivedRecords: allArchivedRecords,
   serverMode,
   dataIsLocal,
   language,
@@ -1687,12 +1709,12 @@ function Dashboard({
   duplicate,
   deleteRecord,
   navigate,
+  ownerScope,
+  onOwnerScope,
 }: {
   records: Candidate[];
   listings: JobListing[];
-  archivedCount: number;
-  /** Archived records that are real candidates (demo excluded from the note). */
-  archivedCandidateCount: number;
+  archivedRecords: Candidate[];
   serverMode: boolean;
   /** The backend confirmed it writes to a database on this machine. */
   dataIsLocal: boolean;
@@ -1702,9 +1724,23 @@ function Dashboard({
   duplicate: (r: Candidate) => void;
   deleteRecord: (id: string) => void;
   navigate: (p: Page) => void;
+  ownerScope: string;
+  onOwnerScope: (value: string) => void;
 }) {
   const [filter, setFilter] = useState<DashboardFilter>("all");
   const t = i18n[language];
+  // One owner at a time: counters, the recent list and the matching totals all
+  // describe the same selected owner, never a mix of two scopes.
+  const records = useMemo(
+    () => allRecords.filter((record) => matchesOwnerScope(record, ownerScope)),
+    [allRecords, ownerScope],
+  );
+  const archivedRecords = useMemo(
+    () => allArchivedRecords.filter((record) => matchesOwnerScope(record, ownerScope)),
+    [allArchivedRecords, ownerScope],
+  );
+  const archivedCount = archivedRecords.length;
+  const archivedCandidateCount = archivedRecords.filter((record) => !record.isDemo).length;
   const candidateRecords = records.filter((record) => !record.isDemo);
   const completed = candidateRecords.filter((record) => record.status === "Completed").length;
   const today = candidateRecords.filter(
@@ -1903,6 +1939,11 @@ function Dashboard({
             </p>
           </div>
           <div className="recent-card-actions">
+            <OwnerFilter
+              records={[...allRecords, ...allArchivedRecords]}
+              value={ownerScope}
+              onChange={onOwnerScope}
+            />
             {filter !== "all" && (
               <Button variant="ghost" onClick={() => setFilter("all")}>
                 Clear filter
@@ -2584,10 +2625,10 @@ function CreateLanding({
 }
 
 function MyCVs({
-  records,
+  records: allRecords,
   serverMode,
   dataIsLocal,
-  archived,
+  archived: allArchived,
   onRestore,
   startNew,
   openRecord,
@@ -2597,6 +2638,8 @@ function MyCVs({
   onBulkArchive,
   onBulkRestore,
   onBulkDelete,
+  ownerScope,
+  onOwnerScope,
 }: {
   records: Candidate[];
   serverMode: boolean;
@@ -2611,7 +2654,19 @@ function MyCVs({
   onBulkArchive: (ids: string[]) => void;
   onBulkRestore: (ids: string[]) => void;
   onBulkDelete: (ids: string[]) => void;
+  ownerScope: string;
+  onOwnerScope: (value: string) => void;
 }) {
+  // The owner dropdown scopes both the active library and the archive, so the
+  // two lists never disagree about whose CVs are on screen.
+  const records = useMemo(
+    () => allRecords.filter((record) => matchesOwnerScope(record, ownerScope)),
+    [allRecords, ownerScope],
+  );
+  const archived = useMemo(
+    () => allArchived.filter((record) => matchesOwnerScope(record, ownerScope)),
+    [allArchived, ownerScope],
+  );
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("All");
   const [view, setView] = useState<"grid" | "table">("grid");
@@ -2625,7 +2680,7 @@ function MyCVs({
       records
         .filter(
           (r) =>
-            (r.nameEn + r.nameKm).toLowerCase().includes(query.toLowerCase()) &&
+            matchesCandidateQuery(r, query) &&
             (status === "All" ||
               (status === "Candidate records" && !r.isDemo) ||
               (status === "Demo records" && r.isDemo) ||
@@ -2678,8 +2733,9 @@ function MyCVs({
     .filter((record) => !serverMode || record.canEdit === true)
     .map((record) => record.id);
   const allVisible = visibleIds.length > 0 && visibleIds.every((id) => selected.includes(id));
-  const allArchived =
+  const allArchivedSelected =
     archivedIds.length > 0 && archivedIds.every((id) => archivedSelected.includes(id));
+  const hasFilters = Boolean(query) || status !== "All" || ownerScope !== ALL_OWNERS;
 
   return (
     <div className="content-page">
@@ -2729,9 +2785,14 @@ function MyCVs({
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by candidate name..."
+            placeholder="Search by name, position, or owner email..."
           />
         </div>
+        <OwnerFilter
+          records={[...allRecords, ...allArchived]}
+          value={ownerScope}
+          onChange={onOwnerScope}
+        />
         <Select value={status} onChange={(e) => setStatus(e.target.value)}>
           <option>All</option>
           <option>Candidate records</option>
@@ -2815,26 +2876,27 @@ function MyCVs({
           <EmptyState
             icon={<Search />}
             title={
-              query || status !== "All"
+              hasFilters
                 ? "No CVs found"
                 : records.length === 0 && archived.length > 0
                   ? "No active CVs"
                   : "No CVs yet"
             }
             text={
-              query || status !== "All"
-                ? "No CV matches this name or status filter. Clear the filter to see the whole library."
+              hasFilters
+                ? "No CV matches this owner, name, or status filter. Clear the filters to see the whole library."
                 : records.length === 0 && archived.length > 0
                   ? `${archived.length} archived ${archived.length === 1 ? "CV is" : "CVs are"} listed below and can be restored at any time.`
                   : "Create a candidate CV to start building a volunteer record."
             }
             action={
-              query || status !== "All" ? (
+              hasFilters ? (
                 <Button
                   variant="secondary"
                   onClick={() => {
                     setQuery("");
                     setStatus("All");
+                    onOwnerScope(ALL_OWNERS);
                   }}
                 >
                   Clear filters
@@ -2912,11 +2974,11 @@ function MyCVs({
                 <label className="select-all">
                   <input
                     type="checkbox"
-                    checked={allArchived}
+                    checked={allArchivedSelected}
                     onChange={() => setArchivedSelected(toggleAll(archivedIds, archivedSelected))}
                   />
                   <span>
-                    {allArchived ? "Clear all" : "Select all"} ({archivedIds.length})
+                    {allArchivedSelected ? "Clear all" : "Select all"} ({archivedIds.length})
                   </span>
                 </label>
                 <span className="selection-count">

@@ -33,6 +33,7 @@ import {
   getMatchingOverview,
   MAX_SUGGESTIONS_PER_JOB,
 } from "../matchingStats";
+import { matchesCandidateQuery } from "../candidateSearch";
 import type {
   Candidate,
   EvidenceStatus,
@@ -41,7 +42,7 @@ import type {
   RequirementCategory,
   RequirementPriority,
 } from "../types";
-import { Badge, Button, Card, EmptyState, Input, Modal, Select } from "./ui";
+import { Badge, Button, Card, EmptyState, Input, Modal, OwnerFilter, Select } from "./ui";
 
 type RequirementKey = "skills" | "experience" | "education" | "languages";
 
@@ -69,7 +70,7 @@ type MatchResult = {
   categoryScores: CategoryScore[];
 };
 
-type CandidateOption = Pick<Candidate, "id" | "nameEn" | "nameKm" | "isDemo">;
+type CandidateOption = Pick<Candidate, "id" | "nameEn" | "nameKm" | "isDemo" | "ownerEmail">;
 
 const candidateOptionLabel = (candidate: CandidateOption) => {
   const name = candidate.nameEn || candidate.nameKm || "Unnamed candidate";
@@ -95,11 +96,7 @@ function CandidatePicker({
 
   const selected = candidates.find((item) => item.id === value);
   const filtered = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    if (!needle) return candidates;
-    return candidates.filter((item) =>
-      [item.nameEn, item.nameKm].some((name) => name.toLowerCase().includes(needle)),
-    );
+    return candidates.filter((item) => matchesCandidateQuery(item, search));
   }, [candidates, search]);
   const active = Math.min(activeIndex, Math.max(filtered.length - 1, 0));
 
@@ -141,7 +138,18 @@ function CandidatePicker({
           setOpen((current) => !current);
         }}
       >
-        <span>{selected ? candidateOptionLabel(selected) : "Select a candidate"}</span>
+        <span>
+          {selected ? (
+            <>
+              {candidateOptionLabel(selected)}
+              {selected.ownerEmail && (
+                <small className="owner-line">Owner · {selected.ownerEmail}</small>
+              )}
+            </>
+          ) : (
+            "Select a candidate"
+          )}
+        </span>
         <ChevronDown size={16} />
       </button>
       {open && (
@@ -153,14 +161,14 @@ function CandidatePicker({
               className="input"
               type="search"
               role="combobox"
-              aria-label="Search candidate name"
+              aria-label="Search candidate name or owner email"
               aria-expanded="true"
               aria-controls={filtered.length ? "candidate-picker-options" : undefined}
               aria-activedescendant={
                 filtered.length ? `candidate-picker-option-${active}` : undefined
               }
               autoComplete="off"
-              placeholder="Search candidate name…"
+              placeholder="Search name or owner email…"
               value={search}
               onChange={(event) => setSearch(event.currentTarget.value)}
               onKeyDown={(event) => {
@@ -196,7 +204,10 @@ function CandidatePicker({
                   onMouseEnter={() => setActiveIndex(index)}
                   onClick={() => pick(item.id)}
                 >
-                  {candidateOptionLabel(item)}
+                  <span>{candidateOptionLabel(item)}</span>
+                  {item.ownerEmail && (
+                    <small className="owner-line">Owner · {item.ownerEmail}</small>
+                  )}
                 </li>
               ))}
             </ul>
@@ -580,21 +591,30 @@ export function calculateJobMatch(candidate: Candidate, job: JobListing): MatchR
 
 export function JobMatching({
   candidates,
+  allCandidates,
   listings,
   serverMode,
   language,
   onToggleSuggested,
   onOpenCv,
+  ownerRecords,
+  ownerScope,
+  onOwnerScope,
   targetJobId,
   onClearTargetJob,
 }: {
   candidates: Candidate[];
+  /** Unfiltered pool preserves the cross-owner per-job suggestion cap. */
+  allCandidates: Candidate[];
   listings: JobListing[];
   serverMode: boolean;
   language: Language;
   onToggleSuggested: (candidate: Candidate, jobId: string) => void;
   /** Opens one candidate's CV in the wizard. */
   onOpenCv: (candidate: Candidate) => void;
+  ownerRecords: Candidate[];
+  ownerScope: string;
+  onOwnerScope: (value: string) => void;
   targetJobId?: string | null;
   onClearTargetJob?: () => void;
 }) {
@@ -609,11 +629,11 @@ export function JobMatching({
   const isSuggestionLimitReached = (item: Candidate, jobId: string) =>
     isSuggestionEligible(item) &&
     !(item.suggestedJobIds ?? []).includes(jobId) &&
-    countJobSuggestions(candidates, jobId) >= MAX_SUGGESTIONS_PER_JOB;
+    countJobSuggestions(allCandidates, jobId) >= MAX_SUGGESTIONS_PER_JOB;
   const canToggleSuggestion = (item: Candidate, jobId: string) =>
     (item.suggestedJobIds ?? []).includes(jobId) ||
     (isSuggestionEligible(item) &&
-      countJobSuggestions(candidates, jobId) < MAX_SUGGESTIONS_PER_JOB);
+      countJobSuggestions(allCandidates, jobId) < MAX_SUGGESTIONS_PER_JOB);
   const [view, setView] = useState<"candidate" | "position" | "company">("candidate");
   const [candidateId, setCandidateId] = useState(reviewableCandidates[0]?.id ?? "");
   const [query, setQuery] = useState("");
@@ -734,7 +754,11 @@ export function JobMatching({
     }
   }, [targetJobId]);
 
-  const openMatch = matches.find((result) => result.job.id === openJobId);
+  // Read the open job from the full list, not from `matches`. The match list is
+  // filtered by search text, level and suggestions, so typing in the search box
+  // while a review is open used to drop the row and close the dialog mid-edit.
+  const openJob = openJobId ? listings.find((job) => job.id === openJobId) : undefined;
+  const openMatch = candidate && openJob ? calculateJobMatch(candidate, openJob) : undefined;
   const topMatch = matches[0]?.percentage ?? 0;
 
   /**
@@ -749,23 +773,7 @@ export function JobMatching({
     return candidates
       .map((item) => ({ candidate: item, result: calculateJobMatch(item, positionJob) }))
       .filter(({ candidate: item, result }) => {
-        if (
-          needle &&
-          ![
-            item.nameEn,
-            item.nameKm,
-            item.positionEn,
-            item.positionKm,
-            item.addressEn,
-            item.addressKm,
-          ]
-            .filter(Boolean)
-            .join(" ")
-            .toLowerCase()
-            .includes(needle)
-        ) {
-          return false;
-        }
+        if (needle && !matchesCandidateQuery(item, needle)) return false;
         if (scored && result.percentage < minScore) return false;
         if (scored && everySkill) {
           const skills = result.categoryScores.find((category) => category.key === "skills");
@@ -801,6 +809,12 @@ export function JobMatching({
             candidate.
           </p>
         </div>
+        <OwnerFilter
+          records={ownerRecords}
+          value={ownerScope}
+          onChange={onOwnerScope}
+          ariaLabel="Filter job matching by CV owner email"
+        />
       </div>
 
       <section className="matching-stats" aria-label="Matching overview">
@@ -872,6 +886,9 @@ export function JobMatching({
                 <span>
                   Only completed CVs · skills, experience, education, and languages are scored.
                 </span>
+                {candidate?.ownerEmail && (
+                  <small className="owner-line">Owner · {candidate.ownerEmail}</small>
+                )}
               </div>
               <CandidatePicker
                 candidates={reviewableCandidates}
@@ -1356,6 +1373,9 @@ function CompanyView({
                             {item.positionEn || item.positionKm || "Position not stated"}
                             {item.addressEn ? ` · ${item.addressEn}` : ""}
                           </small>
+                          {item.ownerEmail && (
+                            <small className="owner-line">Owner · {item.ownerEmail}</small>
+                          )}
                           <div className="ranked-badges">
                             <Badge tone="success">{item.status}</Badge>
                             <Badge tone="success">Suggested</Badge>
@@ -1568,6 +1588,9 @@ function PositionView({
                     {(item.positionEn || item.positionKm || "Position not stated") +
                       (item.addressEn ? ` · ${item.addressEn}` : "")}
                   </small>
+                  {item.ownerEmail && (
+                    <small className="owner-line">Owner · {item.ownerEmail}</small>
+                  )}
                   <div className="ranked-badges">
                     {item.isDemo && <Badge tone="blue">DEMO</Badge>}
                     <Badge tone={item.status === "Completed" ? "success" : "warning"}>
@@ -1651,6 +1674,12 @@ function JobReviewDialog({
         <div className="job-review-header">
           <div>
             <Badge tone={listingBadge(result.job).tone}>{listingBadge(result.job).label}</Badge>
+            <p className="job-review-candidate">
+              Candidate: <b>{candidate.nameEn || candidate.nameKm || "Unnamed candidate"}</b>
+              {candidate.ownerEmail && (
+                <span className="owner-line">Owner · {candidate.ownerEmail}</span>
+              )}
+            </p>
             <h2 lang="km" style={{ fontFamily: '"Noto Sans Khmer", var(--font-sans)' }}>
               {result.job.title}
             </h2>

@@ -77,9 +77,11 @@ curl -s "https://<api-host>/api/ai/status?probe=1"
 The probe exists because configuration is not evidence. The retired gateway answered
 `503` to every request while `/api/health` reported `configured: true`, and the only
 honest thing the app could say was the status code. It now reads the provider's own
-JSON body and answers with `provider_retired`, `provider_key_required`, `auth_error`,
+JSON body and answers with `provider_retired`, `provider_key_required`,
 `provider_timeout` or `provider_http_<status>`, each with a sentence a volunteer can act
-on. The matching banner in the app shows that verdict instead of a hardcoded
+on. A plain `401` is `provider_http_401`, not a separate "auth" code: the old
+`auth_error` name was removed because it hid which provider answered, and the sentence
+the volunteer sees carries the provider's own words instead. The matching banner in the app shows that verdict instead of a hardcoded
 "NO SERVICE CONNECTED".
 
 Generate for one field:
