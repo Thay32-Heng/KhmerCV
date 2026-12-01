@@ -200,7 +200,8 @@ def test_user_can_suggest_jobs_for_another_users_cv_without_editing_it(
     assert unchanged.json()["name_en"] == "Protected CV"
 
 
-def test_unreviewed_job_cannot_be_suggested(client: TestClient) -> None:
+def test_unreviewed_job_can_still_be_suggested(client: TestClient) -> None:
+    """The review is advice, not a gate: the volunteer decides who matches."""
     response = client.post(
         "/api/jobs",
         json={
@@ -218,9 +219,9 @@ def test_unreviewed_job_cannot_be_suggested(client: TestClient) -> None:
         cv.status = "Completed"
         session.commit()
 
-    rejected = client.post(f"/api/cvs/{cv_id}/suggestions/{job_id}")
-    assert rejected.status_code == 409
-    assert rejected.json()["error"]["code"] == "job_requirements_unreviewed"
+    accepted = client.post(f"/api/cvs/{cv_id}/suggestions/{job_id}")
+    assert accepted.status_code == 200, accepted.text
+    assert job_id in accepted.json()["suggested_job_ids"]
 
 
 def test_job_suggestion_cap_is_shared_and_removal_frees_a_slot(client: TestClient) -> None:

@@ -599,13 +599,8 @@ def toggle_suggestion(
     # Any signed-in volunteer may mark a job for a CV they can view.
     # Lock before loading the CV: concurrent toggles for the same pair must see
     # the previous request's committed suggestion state after waiting here.
-    listing = _owned_listing(session, job_id, for_update=True)
-    if listing.requirements_reviewed_at is None and not listing.is_demo:
-        raise ApiError(
-            409,
-            "job_requirements_unreviewed",
-            "This job profile must be reviewed before it can be suggested.",
-        )
+    # Lock the listing row so concurrent toggles for the same pair serialize.
+    _owned_listing(session, job_id, for_update=True)
     cv = get_cv_or_404(session, cv_id)
 
     existing = next(

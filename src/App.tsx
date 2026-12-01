@@ -1088,11 +1088,10 @@ export default function App() {
       mergeDatasheetCatalog(serverMode ? (serverListings ?? []) : [...demoJobs, ...volunteerJobs]),
     [serverMode, serverListings, volunteerJobs],
   );
-  const matchableListings = useMemo(
-    () =>
-      allListings.filter((job) => !serverMode || job.isDemo || Boolean(job.requirementsReviewedAt)),
-    [allListings, serverMode],
-  );
+  // Every listing is matchable. The requirement review and the match percentage
+  // are advice for the volunteer, not a gate: the reviewer decides, so a job
+  // without an approved profile must still be visible and markable.
+  const matchableListings = allListings;
   const saveJobRequirementsReview = async (
     jobId: string,
     requirements: JobListing["requirements"],
@@ -1572,7 +1571,6 @@ export default function App() {
         admin={serverMode && (authEnabled === false || session?.user.role === "admin")}
         onReviewJob={setJobUnderReview}
         onMatchJob={(job) => {
-          if (serverMode && !job.isDemo && !job.requirementsReviewedAt) return;
           setMatchingTargetJobId(job.id);
           setPage("matching");
         }}
