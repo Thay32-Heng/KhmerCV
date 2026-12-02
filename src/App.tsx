@@ -68,7 +68,7 @@ import {
 import { LOCKED_STORAGE_MODE, LOCAL_API } from "./env";
 import { PPTX_TEMPLATES, TEMPLATES, TEMPLATE_NAMES } from "./templates";
 import { formatSavedAt, relativeDate } from "./format";
-import { demoJobs, mergeDatasheetCatalog, readVolunteerJobs } from "./jobs";
+import { mergeDatasheetCatalog, readVolunteerJobs } from "./jobs";
 import { getCvMatchingStatus, getMatchingOverview } from "./matchingStats";
 import { ALL_OWNERS, matchesCandidateQuery, matchesOwnerScope } from "./candidateSearch";
 import type {
@@ -1085,8 +1085,7 @@ export default function App() {
       return { ...current, ...updates };
     });
   const allListings = useMemo(
-    () =>
-      mergeDatasheetCatalog(serverMode ? (serverListings ?? []) : [...demoJobs, ...volunteerJobs]),
+    () => mergeDatasheetCatalog(serverMode ? (serverListings ?? []) : volunteerJobs),
     [serverMode, serverListings, volunteerJobs],
   );
   // Every listing is matchable. The requirement review and the match percentage
