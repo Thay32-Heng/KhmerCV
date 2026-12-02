@@ -6,7 +6,7 @@ import type {
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from "react";
-import { LoaderCircle, X } from "lucide-react";
+import { ChevronDown, LoaderCircle, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { ALL_OWNERS, UNASSIGNED_OWNER, collectOwnerEmails } from "../candidateSearch";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -152,21 +152,23 @@ export function OwnerFilter({
     value !== UNASSIGNED_OWNER &&
     !owners.some((owner) => owner.email === value);
   return (
-    <Select
-      className={`owner-filter ${className}`}
-      aria-label={ariaLabel}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      <option value={ALL_OWNERS}>All owners ({total})</option>
-      {orphanScope ? <option value={value}>{value} (no CVs)</option> : null}
-      {owners.map((owner) => (
-        <option key={owner.email} value={owner.email}>
-          {owner.email} ({owner.count})
-        </option>
-      ))}
-      <option value={UNASSIGNED_OWNER}>Unassigned / demo</option>
-    </Select>
+    <div className={`owner-filter ${className}`.trim()}>
+      <Select
+        aria-label={ariaLabel}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value={ALL_OWNERS}>All owners ({total})</option>
+        {orphanScope ? <option value={value}>{value} (no CVs)</option> : null}
+        {owners.map((owner) => (
+          <option key={owner.email} value={owner.email}>
+            {owner.email} ({owner.count})
+          </option>
+        ))}
+        <option value={UNASSIGNED_OWNER}>Unassigned / demo</option>
+      </Select>
+      <ChevronDown size={15} aria-hidden="true" />
+    </div>
   );
 }
 

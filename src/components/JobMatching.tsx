@@ -899,6 +899,7 @@ export function JobMatching({
       label: "By candidate",
       km: "តាមបេក្ខជន",
       icon: UsersRound,
+      count: exportableCandidates.length,
       tone: "blue",
     },
     {
@@ -906,6 +907,7 @@ export function JobMatching({
       label: "By position",
       km: "តាមមុខតំណែង",
       icon: BriefcaseBusiness,
+      count: listings.length,
       tone: "green",
     },
     {
@@ -913,6 +915,7 @@ export function JobMatching({
       label: "By company",
       km: "តាមក្រុមហ៊ុន",
       icon: Building2,
+      count: companySummaries.length,
       tone: "purple",
     },
   ];
@@ -1061,6 +1064,11 @@ export function JobMatching({
                 <b>{language === "km" ? option.km : option.label}</b>
                 <small>{language === "km" ? option.label : option.km}</small>
               </span>
+              {loading ? (
+                <Skeleton width={34} height={26} radius={7} />
+              ) : (
+                <strong className="view-count">{option.count}</strong>
+              )}
             </button>
           );
         })}
