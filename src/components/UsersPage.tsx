@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { KeyRound, Plus, ShieldCheck, UserPlus, Users } from "lucide-react";
 import { api, ApiError, type ApiUser } from "../api";
-import { Badge, Button, Card, Field, Input, Select } from "./ui";
+import { Badge, Button, Card, Field, Input, Select, Skeleton } from "./ui";
 
 /**
  * Administrator-only account management. No self-signup: an administrator
@@ -211,64 +211,83 @@ export function UsersPage({
               </tr>
             </thead>
             <tbody>
-              {users.map((user) => (
-                <tr key={user.id}>
-                  <td>
-                    <div className="user-cell">
-                      <b>{user.name || user.email}</b>
-                      <small>{user.email}</small>
-                    </div>
-                  </td>
-                  <td>
-                    <Badge tone={user.role === "admin" ? "success" : "blue"}>
-                      {user.role === "admin" ? "ADMIN" : "VOLUNTEER"}
-                    </Badge>
-                  </td>
-                  <td>
-                    <Badge tone={user.is_active ? "success" : "warning"}>
-                      {user.is_active ? "Active" : "Disabled"}
-                    </Badge>
-                  </td>
-                  <td>{user.last_login_at ? formatStamp(user.last_login_at) : "Never"}</td>
-                  <td>
-                    <div className="row-actions">
-                      <Button variant="secondary" onClick={() => toggleActive(user)}>
-                        {user.is_active ? "Disable" : "Enable"}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        icon={<KeyRound size={15} />}
-                        onClick={() => {
-                          setPasswordFor(user.id);
-                          setNewPassword("");
-                        }}
-                      >
-                        New password
-                      </Button>
-                    </div>
-                    {passwordFor === user.id && (
-                      <div className="password-row">
-                        <Input
-                          type="password"
-                          minLength={8}
-                          value={newPassword}
-                          onChange={(event) => setNewPassword(event.target.value)}
-                          placeholder="New password (8+ characters)"
-                        />
-                        <Button
-                          onClick={() => savePassword(user)}
-                          disabled={newPassword.length < 8}
-                        >
-                          Save
+              {loading &&
+                Array.from({ length: 5 }).map((_, index) => (
+                  <tr key={`account-skeleton-${index}`}>
+                    <td colSpan={5}>
+                      <div className="skeleton-person" style={{ gap: 16, flexWrap: "wrap" }}>
+                        <Skeleton width={34} height={34} radius={999} />
+                        <div className="skeleton-stat-lines" style={{ flex: "1 1 180px" }}>
+                          <Skeleton width="55%" height={11} />
+                          <Skeleton width="35%" height={9} />
+                        </div>
+                        <Skeleton width={64} height={22} radius={999} />
+                        <Skeleton width={72} height={22} radius={999} />
+                        <Skeleton width={86} height={10} />
+                        <Skeleton width={118} height={32} radius={9} />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              {!loading &&
+                users.map((user) => (
+                  <tr key={user.id}>
+                    <td>
+                      <div className="user-cell">
+                        <b>{user.name || user.email}</b>
+                        <small>{user.email}</small>
+                      </div>
+                    </td>
+                    <td>
+                      <Badge tone={user.role === "admin" ? "success" : "blue"}>
+                        {user.role === "admin" ? "ADMIN" : "VOLUNTEER"}
+                      </Badge>
+                    </td>
+                    <td>
+                      <Badge tone={user.is_active ? "success" : "warning"}>
+                        {user.is_active ? "Active" : "Disabled"}
+                      </Badge>
+                    </td>
+                    <td>{user.last_login_at ? formatStamp(user.last_login_at) : "Never"}</td>
+                    <td>
+                      <div className="row-actions">
+                        <Button variant="secondary" onClick={() => toggleActive(user)}>
+                          {user.is_active ? "Disable" : "Enable"}
                         </Button>
-                        <Button variant="ghost" onClick={() => setPasswordFor(null)}>
-                          Cancel
+                        <Button
+                          variant="ghost"
+                          icon={<KeyRound size={15} />}
+                          onClick={() => {
+                            setPasswordFor(user.id);
+                            setNewPassword("");
+                          }}
+                        >
+                          New password
                         </Button>
                       </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                      {passwordFor === user.id && (
+                        <div className="password-row">
+                          <Input
+                            type="password"
+                            minLength={8}
+                            value={newPassword}
+                            onChange={(event) => setNewPassword(event.target.value)}
+                            placeholder="New password (8+ characters)"
+                          />
+                          <Button
+                            onClick={() => savePassword(user)}
+                            disabled={newPassword.length < 8}
+                          >
+                            Save
+                          </Button>
+                          <Button variant="ghost" onClick={() => setPasswordFor(null)}>
+                            Cancel
+                          </Button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
               {!loading && users.length === 0 && (
                 <tr>
                   <td colSpan={5}>No accounts yet.</td>

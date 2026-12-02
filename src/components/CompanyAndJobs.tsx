@@ -34,7 +34,7 @@ import {
 import { groupByCompany } from "../companies";
 import { mergeDatasheetCatalog } from "../jobs";
 import type { JobListing, Language } from "../types";
-import { Badge, Button, Card, EmptyState, Input } from "./ui";
+import { Badge, Button, Card, EmptyState, Input, Skeleton } from "./ui";
 
 interface CompanyProfile {
   company: string;
@@ -147,6 +147,7 @@ function CompanyLogo({ name, size = 48 }: { name: string; size?: number }) {
 export function CompanyAndJobs({
   listings,
   language,
+  loading = false,
   reviewRequired,
   admin,
   onReviewJob,
@@ -154,6 +155,8 @@ export function CompanyAndJobs({
 }: {
   listings: JobListing[];
   language: Language;
+  /** Backend listings are still loading: show placeholders instead of "none". */
+  loading?: boolean;
   reviewRequired: boolean;
   admin: boolean;
   onReviewJob: (job: JobListing) => void;
@@ -236,6 +239,31 @@ export function CompanyAndJobs({
       returnTo,
     });
   };
+
+  if (loading) {
+    return (
+      <div
+        style={{ display: "grid", gap: "1.25rem" }}
+        role="status"
+        aria-label="Loading company listings"
+      >
+        <div style={{ display: "grid", gap: 8 }}>
+          <Skeleton width={230} height={26} radius={8} />
+          <Skeleton width="min(360px, 80%)" height={12} />
+        </div>
+        <div className="skeleton-company-grid">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div className="card skeleton-company-card" key={`company-skeleton-${index}`}>
+              <Skeleton width={46} height={46} radius={12} />
+              <Skeleton width="70%" height={13} />
+              <Skeleton width="50%" height={10} />
+              <Skeleton width="60%" height={10} />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   if (view.kind === "all-categories") {
     return (

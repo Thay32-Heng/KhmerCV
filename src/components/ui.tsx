@@ -6,7 +6,7 @@ import type {
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from "react";
-import { LoaderCircle, X } from "lucide-react";
+import { ChevronDown, LoaderCircle, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { ALL_OWNERS, UNASSIGNED_OWNER, collectOwnerEmails } from "../candidateSearch";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -37,6 +37,31 @@ export function Button({
       {loading ? <LoaderCircle size={17} className="spin" /> : icon}
       <span>{children}</span>
     </button>
+  );
+}
+
+/**
+ * Neutral placeholder for data that is still loading. Purely decorative: the
+ * surrounding block owns the accessible "loading" announcement, so screen
+ * readers skip the bars instead of reading a wall of empty spans.
+ */
+export function Skeleton({
+  width = "100%",
+  height = 12,
+  radius = 6,
+  className = "",
+}: {
+  width?: number | string;
+  height?: number | string;
+  radius?: number | string;
+  className?: string;
+}) {
+  return (
+    <span
+      className={`skeleton ${className}`.trim()}
+      style={{ width, height, borderRadius: radius }}
+      aria-hidden="true"
+    />
   );
 }
 
@@ -127,21 +152,23 @@ export function OwnerFilter({
     value !== UNASSIGNED_OWNER &&
     !owners.some((owner) => owner.email === value);
   return (
-    <Select
-      className={`owner-filter ${className}`}
-      aria-label={ariaLabel}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      <option value={ALL_OWNERS}>All owners ({total})</option>
-      {orphanScope ? <option value={value}>{value} (no CVs)</option> : null}
-      {owners.map((owner) => (
-        <option key={owner.email} value={owner.email}>
-          {owner.email} ({owner.count})
-        </option>
-      ))}
-      <option value={UNASSIGNED_OWNER}>Unassigned / demo</option>
-    </Select>
+    <div className={`owner-filter ${className}`.trim()}>
+      <Select
+        aria-label={ariaLabel}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value={ALL_OWNERS}>All owners ({total})</option>
+        {orphanScope ? <option value={value}>{value} (no CVs)</option> : null}
+        {owners.map((owner) => (
+          <option key={owner.email} value={owner.email}>
+            {owner.email} ({owner.count})
+          </option>
+        ))}
+        <option value={UNASSIGNED_OWNER}>Unassigned / demo</option>
+      </Select>
+      <ChevronDown size={15} aria-hidden="true" />
+    </div>
   );
 }
 

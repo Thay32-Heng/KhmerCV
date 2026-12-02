@@ -6,13 +6,9 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  Clock3,
-  FileCheck2,
   FileSpreadsheet,
   GraduationCap,
-  Info,
   Languages,
-  LoaderCircle,
   MapPin,
   Search,
   ShieldCheck,
@@ -56,7 +52,7 @@ import type {
   RequirementCategory,
   RequirementPriority,
 } from "../types";
-import { Badge, Button, Card, EmptyState, Input, Modal, OwnerFilter, Select } from "./ui";
+import { Badge, Button, Card, EmptyState, Input, Modal, OwnerFilter, Select, Skeleton } from "./ui";
 
 /** Which export is running, so each button can show its own spinner. */
 type ExportTarget = "company" | "allCompanies" | "candidate" | "allCandidates";
@@ -619,6 +615,7 @@ export function JobMatching({
   listings,
   serverMode,
   language,
+  loading = false,
   onToggleSuggested,
   onOpenCv,
   ownerRecords,
@@ -633,6 +630,8 @@ export function JobMatching({
   listings: JobListing[];
   serverMode: boolean;
   language: Language;
+  /** The backend's CV and listing feeds are still arriving. */
+  loading?: boolean;
   onToggleSuggested: (candidate: Candidate, jobId: string) => void;
   /** Opens one candidate's CV in the wizard. */
   onOpenCv: (candidate: Candidate) => void;
@@ -879,22 +878,45 @@ export function JobMatching({
       label: "Completed CVs",
       km: "CV រួចរាល់",
       value: matchingOverview.completed,
-      icon: FileCheck2,
-      tone: "blue",
     },
     {
       label: "Matched CVs",
       km: "CV ផ្គូផ្គងរួច",
       value: matchingOverview.matched,
-      icon: CheckCircle2,
-      tone: "green",
     },
     {
       label: "Not matched yet",
       km: "CV មិនទាន់ផ្គូផ្គង",
       value: matchingOverview.notMatched,
-      icon: Clock3,
-      tone: "amber",
+    },
+  ];
+
+  // The three matching axes are navigation, not statistics, so they own the
+  // large card treatment that used to belong to the counters above them.
+  const viewOptions = [
+    {
+      id: "candidate" as const,
+      label: "By candidate",
+      km: "តាមបេក្ខជន",
+      icon: UsersRound,
+      count: exportableCandidates.length,
+      tone: "blue",
+    },
+    {
+      id: "position" as const,
+      label: "By position",
+      km: "តាមមុខតំណែង",
+      icon: BriefcaseBusiness,
+      count: listings.length,
+      tone: "green",
+    },
+    {
+      id: "company" as const,
+      label: "By company",
+      km: "តាមក្រុមហ៊ុន",
+      icon: Building2,
+      count: companySummaries.length,
+      tone: "purple",
     },
   ];
 
@@ -1003,89 +1025,86 @@ export function JobMatching({
             candidate.
           </p>
         </div>
-        <OwnerFilter
-          records={ownerRecords}
-          value={ownerScope}
-          onChange={onOwnerScope}
-          ariaLabel="Filter job matching by CV owner email"
-        />
+        <div className="matching-heading-aside">
+          <OwnerFilter
+            records={ownerRecords}
+            value={ownerScope}
+            onChange={onOwnerScope}
+            ariaLabel="Filter job matching by CV owner email"
+          />
+          <div className="matching-stat-strip" role="list" aria-label="Matching overview">
+            {overviewStats.map((stat) => (
+              <div className="matching-stat-chip" role="listitem" key={stat.label}>
+                <span>{language === "km" ? stat.km : stat.label}</span>
+                {loading ? <Skeleton width={22} height={14} radius={999} /> : <b>{stat.value}</b>}
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
 
-      <section className="matching-stats" aria-label="Matching overview">
-        <div className="stat-grid">
-          {overviewStats.map((stat) => {
-            const Icon = stat.icon;
-            return (
-              <Card className="stat-card" key={stat.label}>
-                <div className={`stat-icon ${stat.tone}`}>
-                  <Icon />
-                </div>
-                <div>
-                  <span>{language === "km" ? stat.km : stat.label}</span>
-                  <strong>{stat.value}</strong>
-                  <small>{language === "km" ? stat.label : stat.km}</small>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-        <p className="stat-note">
-          <Info size={14} />
-          <span>
-            {language === "km"
-              ? "រាប់តែ CV រួចរាល់ មិនមែន DEMO ឬ CV ដែលបានបិទទុកទេ។ CV ត្រូវបានចាត់ទុកថាផ្គូផ្គងរួច នៅពេលមានការងារដែលនៅបើកដំណើរយ៉ាងតិចមួយត្រូវបានជ្រើសរើសសម្រាប់ការណែនាំ។"
-              : "Counts cover completed, non-demo CVs only. A CV is matched when at least one live job has been marked for volunteer suggestion."}
-          </span>
-        </p>
-      </section>
-
-      {/* Three toggle buttons, not an ARIA tablist: a tablist promises arrow-key
+      {/* Three buttons, not an ARIA tablist: a tablist promises arrow-key
           navigation and a labelled tabpanel, and neither exists here. */}
       <div className="matching-view-switch" role="group" aria-label="Matching view">
-        <button
-          type="button"
-          aria-pressed={view === "candidate"}
-          className={view === "candidate" ? "is-active" : ""}
-          onClick={() => changeView("candidate")}
-        >
-          <UsersRound size={15} /> By candidate
-          <span className="view-count">{exportableCandidates.length}</span>
-        </button>
-        <button
-          type="button"
-          aria-pressed={view === "position"}
-          className={view === "position" ? "is-active" : ""}
-          onClick={() => changeView("position")}
-        >
-          <BriefcaseBusiness size={15} /> By position
-          <span className="view-count">{listings.length}</span>
-        </button>
-        <button
-          type="button"
-          aria-pressed={view === "company"}
-          className={view === "company" ? "is-active" : ""}
-          onClick={() => changeView("company")}
-        >
-          <Building2 size={15} /> By company
-          <span className="view-count">{companySummaries.length}</span>
-        </button>
+        {viewOptions.map((option) => {
+          const Icon = option.icon;
+          const active = view === option.id;
+          return (
+            <button
+              type="button"
+              key={option.id}
+              aria-pressed={active}
+              className={`${option.tone}${active ? " is-active" : ""}`}
+              onClick={() => changeView(option.id)}
+            >
+              <span className="view-icon">
+                <Icon aria-hidden="true" />
+              </span>
+              <span className="view-label">
+                <b>{language === "km" ? option.km : option.label}</b>
+                <small>{language === "km" ? option.label : option.km}</small>
+              </span>
+              {loading ? (
+                <Skeleton width={34} height={26} radius={7} />
+              ) : (
+                <strong className="view-count">{option.count}</strong>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      {view === "candidate" && (
+      {/* First paint after sign-in: CVs and listings are still arriving, so the
+          page shows the shape of the data instead of zeros and empty states. */}
+      {loading && (
+        <div className="matching-grid" role="status" aria-label="Loading matching data">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <Card className="skeleton-match-card" key={index}>
+              <div className="skeleton-person">
+                <Skeleton width={54} height={54} radius={12} />
+                <div className="skeleton-stat-lines">
+                  <Skeleton width="70%" height={14} />
+                  <Skeleton width="45%" height={10} />
+                </div>
+              </div>
+              <Skeleton height={10} />
+              <Skeleton height={10} />
+              <Skeleton width="70%" height={10} />
+              <div className="skeleton-person">
+                <Skeleton width={96} height={32} radius={9} />
+                <Skeleton width={120} height={32} radius={9} />
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {!loading && view === "candidate" && (
         <>
           <Card className="matching-candidate-panel">
             <div className="matching-candidate-select">
               <div className="matching-panel-icon">
                 <UsersRound />
-              </div>
-              <div>
-                <b>Candidate to review</b>
-                <span>
-                  Only completed CVs · skills, experience, education, and languages are scored.
-                </span>
-                {candidate?.ownerEmail && (
-                  <small className="owner-line">Owner · {candidate.ownerEmail}</small>
-                )}
               </div>
               <CandidatePicker
                 candidates={reviewableCandidates}
@@ -1193,17 +1212,20 @@ export function JobMatching({
                 placeholder="Search listings by title, company, or location..."
               />
             </div>
-            <Select
-              aria-label="Filter listings by experience level"
-              value={levelFilter}
-              onChange={(event) => setLevelFilter(event.target.value)}
-            >
-              <option value="all">All levels</option>
-              <option value="entry">Entry level</option>
-              <option value="mid">Mid level</option>
-              <option value="senior">Senior</option>
-              <option value="unclassified">Level not reviewed</option>
-            </Select>
+            <div className="matching-level-select">
+              <Select
+                aria-label="Filter listings by experience level"
+                value={levelFilter}
+                onChange={(event) => setLevelFilter(event.target.value)}
+              >
+                <option value="all">All levels</option>
+                <option value="entry">Entry level</option>
+                <option value="mid">Mid level</option>
+                <option value="senior">Senior</option>
+                <option value="unclassified">Level not reviewed</option>
+              </Select>
+              <ChevronDown size={15} aria-hidden="true" />
+            </div>
             <label>
               <input
                 type="checkbox"
@@ -1214,18 +1236,26 @@ export function JobMatching({
             </label>
           </Card>
 
-          <div className="matching-grid">
-            {calculating && (
-              <Card className="matching-empty">
-                <div className="matching-loading" aria-live="polite">
-                  <LoaderCircle className="spin" />
-                  <span>
-                    <b>Calculating match scores</b>
-                    <small>Comparing {listings.length} listing(s) against this candidate.</small>
-                  </span>
-                </div>
-              </Card>
-            )}
+          <div className="matching-grid" aria-busy={calculating || undefined}>
+            {calculating &&
+              Array.from({ length: 4 }).map((_, index) => (
+                <Card className="skeleton-match-card" key={`skeleton-${index}`}>
+                  <div className="skeleton-person">
+                    <Skeleton width={54} height={54} radius={12} />
+                    <div className="skeleton-stat-lines">
+                      <Skeleton width="70%" height={14} />
+                      <Skeleton width="45%" height={10} />
+                    </div>
+                  </div>
+                  <Skeleton height={10} />
+                  <Skeleton height={10} />
+                  <Skeleton width="70%" height={10} />
+                  <div className="skeleton-person">
+                    <Skeleton width={96} height={32} radius={9} />
+                    <Skeleton width={120} height={32} radius={9} />
+                  </div>
+                </Card>
+              ))}
 
             {!calculating && listings.length === 0 && (
               <Card className="matching-empty">
@@ -1388,7 +1418,7 @@ export function JobMatching({
         </>
       )}
 
-      {view === "position" && (
+      {!loading && view === "position" && (
         <PositionView
           candidates={candidates}
           listings={listings}
@@ -1408,7 +1438,7 @@ export function JobMatching({
         />
       )}
 
-      {view === "company" && (
+      {!loading && view === "company" && (
         <CompanyView
           summaries={companySummaries}
           selected={selectedCompany}

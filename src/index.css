@@ -2,8 +2,13 @@
 @import "tailwindcss";
 
 :root {
-  --font-sans: "Noto Sans Khmer", "Battambang", "Kantumruy Pro", "Siemreap", "Khmer UI", "Leelawadee UI", "Khmer OS Battambang", "Khmer OS Siemreap", "Khmer OS", Inter, system-ui, -apple-system, sans-serif;
-  --font-serif: Georgia, "Times New Roman", "Noto Sans Khmer", "Battambang", "Kantumruy Pro", "Siemreap", "Khmer UI", "Leelawadee UI", "Khmer OS Battambang", "Khmer OS Siemreap", "Khmer OS", serif;
+  --font-sans:
+    "Noto Sans Khmer", "Battambang", "Kantumruy Pro", "Siemreap", "Khmer UI", "Leelawadee UI",
+    "Khmer OS Battambang", "Khmer OS Siemreap", "Khmer OS", Inter, system-ui, -apple-system,
+    sans-serif;
+  --font-serif:
+    Georgia, "Times New Roman", "Noto Sans Khmer", "Battambang", "Kantumruy Pro", "Siemreap",
+    "Khmer UI", "Leelawadee UI", "Khmer OS Battambang", "Khmer OS Siemreap", "Khmer OS", serif;
   --navy: #102b50;
   --navy-dark: #081d38;
   --blue: #2563eb;
@@ -561,6 +566,17 @@
   transform: none;
   box-shadow: none;
 }
+/* The label is one flex row so an inline icon (e.g. `Open job <ArrowRight/>`)
+   can never wrap onto its own line or sit off the text baseline. */
+.btn > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.btn > span > svg {
+  flex: 0 0 auto;
+}
 .button-sub {
   font-size: 10px;
   font-weight: 500;
@@ -1116,8 +1132,7 @@
 }
 .stepper b {
   display: block;
-  font:
-    600 10px var(--font-sans);
+  font: 600 10px var(--font-sans);
   overflow-wrap: anywhere;
 }
 .stepper small {
@@ -1176,8 +1191,7 @@
 }
 .section-heading h2 {
   color: var(--navy);
-  font:
-    700 17px var(--font-sans);
+  font: 700 17px var(--font-sans);
 }
 .section-heading p {
   color: var(--muted);
@@ -1688,8 +1702,7 @@
 }
 .field-label {
   color: #354258;
-  font:
-    600 11px var(--font-sans);
+  font: 600 11px var(--font-sans);
 }
 .field-label b {
   color: var(--danger);
@@ -1710,8 +1723,7 @@
   border-radius: 8px;
   color: var(--text);
   background: white;
-  font:
-    500 12px var(--font-sans);
+  font: 500 12px var(--font-sans);
   transition:
     border 0.15s,
     box-shadow 0.15s;
@@ -2247,8 +2259,7 @@ input[type="checkbox"] {
   padding: 13px;
   border-right: 1px solid var(--border);
   color: #49566a;
-  font:
-    500 10px/1.6 var(--font-sans);
+  font: 500 10px/1.6 var(--font-sans);
   white-space: pre-wrap;
 }
 .review-cols .textarea {
@@ -2353,8 +2364,7 @@ input[type="checkbox"] {
 .review-source p,
 .review-result > p {
   color: #3d4b60;
-  font:
-    500 10px/1.65 var(--font-sans);
+  font: 500 10px/1.65 var(--font-sans);
   white-space: pre-wrap;
 }
 .review-result em {
@@ -5433,8 +5443,7 @@ input[type="range"] {
 }
 .modal-header h2 {
   color: var(--navy);
-  font:
-    700 16px var(--font-sans);
+  font: 700 16px var(--font-sans);
 }
 .dialog-body {
   padding: 24px;
@@ -5849,7 +5858,7 @@ input[type="range"] {
 .matching-candidate-select {
   min-width: 0;
   display: grid;
-  grid-template-columns: 42px minmax(180px, 1fr) minmax(210px, 300px);
+  grid-template-columns: 42px minmax(0, 1fr);
   align-items: center;
   gap: 11px;
 }
@@ -5864,19 +5873,6 @@ input[type="range"] {
 }
 .matching-panel-icon svg {
   width: 20px;
-}
-.matching-candidate-select > div:nth-child(2) {
-  display: flex;
-  flex-direction: column;
-}
-.matching-candidate-select b {
-  color: var(--navy);
-  font-size: 11px;
-}
-.matching-candidate-select > div:nth-child(2) span {
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: 8px;
 }
 .candidate-picker,
 .position-picker {
@@ -6050,6 +6046,25 @@ input[type="range"] {
   padding-inline: 5px;
   color: #526075;
   font-size: 9px;
+}
+/* Native select arrows render inconsistently and can sit under the text in a
+   tight grid column, so draw the same chevron the pickers use. */
+.matching-level-select {
+  position: relative;
+  min-width: 0;
+}
+.matching-level-select select {
+  width: 100%;
+  appearance: none;
+  padding-right: 32px;
+}
+.matching-level-select > svg {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
 }
 .matching-grid {
   display: grid;
@@ -6819,58 +6834,190 @@ input[type="range"] {
 }
 
 /* ---------- job matching ---------- */
-.matching-view-switch {
+/* Small, static CV counts. They sit under the owner filter in the page
+   heading, so they read as context for the whole page. */
+.matching-heading-aside {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.matching-heading-aside .owner-filter {
+  width: 100%;
+  max-width: none;
+  flex: 0 0 auto;
+}
+.matching-stat-strip {
   display: inline-flex;
-  gap: 3px;
-  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 2px;
   padding: 3px;
   border: 1px solid var(--border);
   border-radius: 9px;
   background: #f4f7fb;
 }
-.matching-view-switch button {
+.matching-stat-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 13px;
-  border: 0;
+  padding: 5px 10px;
   border-radius: 7px;
   color: #4d5b70;
-  background: transparent;
+  background: white;
   font-size: 9px;
   font-weight: 700;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    color 0.15s,
-    box-shadow 0.15s;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgb(19 45 77 / 8%);
 }
-.matching-view-switch button:hover {
-  color: var(--navy);
-}
-.matching-view-switch button.is-active {
-  color: var(--navy);
-  background: white;
-  box-shadow: 0 1px 3px rgb(19 45 77 / 14%);
-}
-.matching-view-switch svg {
-  width: 15px;
-}
-/* How many things the tab switches between — completed CVs, listings, companies. */
-.matching-view-switch .view-count {
-  min-width: 18px;
-  padding: 1px 5px;
+.matching-stat-chip b {
+  min-width: 20px;
+  padding: 1px 6px;
   border-radius: 999px;
-  color: #5a6b83;
-  background: #e6edf7;
-  font-size: 8px;
+  color: var(--navy);
+  background: #eef2f8;
+  font-size: 9px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-.matching-view-switch button.is-active .view-count {
-  color: var(--blue);
+
+/* Choosing an axis is primary navigation, so these carry the card weight the
+   counters used to have. Tone colour tells them apart at a glance. */
+.matching-view-switch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.matching-view-switch button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: white;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 3px 14px rgba(16, 43, 80, 0.04);
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease,
+    border-color 0.16s ease,
+    background 0.16s ease;
+}
+.matching-view-switch button:hover {
+  transform: translateY(-2px);
+  border-color: #adc0d8;
+  box-shadow: 0 8px 20px rgba(16, 43, 80, 0.1);
+}
+.matching-view-switch button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.matching-view-switch .view-icon {
+  width: 46px;
+  height: 46px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+}
+.matching-view-switch .view-icon svg {
+  width: 21px;
+  height: 21px;
+}
+.matching-view-switch .blue .view-icon {
+  color: #2563eb;
   background: #eaf1ff;
+}
+.matching-view-switch .green .view-icon {
+  color: #16a34a;
+  background: #eaf8ef;
+}
+.matching-view-switch .purple .view-icon {
+  color: #7c3aed;
+  background: #f1ebff;
+}
+.matching-view-switch .view-label {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.matching-view-switch .view-label b {
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 700;
+}
+.matching-view-switch .view-label small {
+  color: #9aa6b7;
+  font-size: 9px;
+}
+.matching-view-switch .view-count {
+  flex: 0 0 auto;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.matching-view-switch .blue .view-count {
+  color: #2563eb;
+}
+.matching-view-switch .green .view-count {
+  color: #16a34a;
+}
+.matching-view-switch .purple .view-count {
+  color: #7c3aed;
+}
+.matching-view-switch button.is-active.blue {
+  border-color: #2563eb;
+  background: #f7faff;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+}
+.matching-view-switch button.is-active.green {
+  border-color: #16a34a;
+  background: #f7fdf9;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.14);
+}
+.matching-view-switch button.is-active.purple {
+  border-color: #7c3aed;
+  background: #fbf9ff;
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.14);
+}
+@media (max-width: 900px) {
+  .matching-view-switch {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .matching-view-switch {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  .matching-view-switch button {
+    padding: 12px 13px;
+    gap: 11px;
+  }
+  .matching-view-switch .view-icon {
+    width: 40px;
+    height: 40px;
+  }
+  .matching-view-switch .view-count {
+    font-size: 24px;
+  }
+  .matching-stat-strip {
+    width: 100%;
+  }
+  .matching-stat-chip {
+    flex: 1;
+    justify-content: center;
+    padding: 6px 8px;
+    font-size: 8px;
+  }
 }
 /* By-company: search plus the two Excel exports on one row. */
 .company-export-bar {
@@ -7687,11 +7834,16 @@ input[type="range"] {
     width: 100%;
     max-width: none;
   }
+  .matching-heading-aside {
+    align-items: stretch;
+    width: 100%;
+  }
+  .matching-heading-aside .owner-filter {
+    width: 100%;
+    max-width: none;
+  }
   .matching-candidate-select {
     grid-template-columns: 38px minmax(0, 1fr);
-  }
-  .matching-candidate-select .input {
-    grid-column: 1/-1;
   }
   .matching-summary {
     gap: 5px;
@@ -8021,6 +8173,103 @@ input[type="range"] {
   }
 }
 
+/* ---------- loading skeletons ---------- */
+.skeleton {
+  display: block;
+  flex: 0 0 auto;
+  background: linear-gradient(100deg, #e9eef6 30%, #f6f9fd 50%, #e9eef6 70%);
+  background-size: 220% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 180% 0;
+  }
+  to {
+    background-position: -80% 0;
+  }
+}
+.skeleton-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+}
+.skeleton-stat-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+}
+.skeleton-rows {
+  display: grid;
+}
+.skeleton-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.skeleton-row:last-child {
+  border-bottom: 0;
+}
+.skeleton-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.skeleton-cv-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.skeleton-cv-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.skeleton-match-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.skeleton-company-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.skeleton-company-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+}
+@media (max-width: 900px) {
+  .skeleton-cv-grid,
+  .skeleton-company-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .skeleton-cv-grid,
+  .skeleton-company-grid {
+    grid-template-columns: 1fr;
+  }
+  .skeleton-row {
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+  }
+  .skeleton-row > *:nth-child(3) {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -8174,13 +8423,6 @@ input[type="range"] {
   .ranked-skills,
   .ranked-actions {
     grid-column: 1 / -1;
-  }
-  .matching-view-switch {
-    width: 100%;
-  }
-  .matching-view-switch button {
-    flex: 1;
-    justify-content: center;
   }
   .save-chip {
     font-size: 9px;
@@ -8362,34 +8604,6 @@ input[type="range"] {
 .stat-note svg {
   flex: 0 0 auto;
   margin-top: 1px;
-}
-
-/* ---------- matching page overview cards ---------- */
-.matching-stats .stat-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-@media (max-width: 900px) {
-  .matching-stats .stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 640px) {
-  .matching-stats .stat-grid {
-    grid-template-columns: 1fr 1fr;
-    gap: 9px;
-    margin: 12px 0;
-  }
-  .matching-stats .stat-card {
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 13px;
-  }
-  .matching-stats .stat-card > div:last-child {
-    width: 100%;
-  }
-  .matching-stats .stat-card strong {
-    font-size: 24px;
-  }
 }
 
 /* ---------- archived CVs (server mode) ---------- */
@@ -8660,8 +8874,22 @@ input[type="range"] {
   font-size: 9px;
 }
 .owner-filter {
+  position: relative;
   min-width: 165px;
   max-width: 260px;
+}
+.owner-filter > select {
+  width: 100%;
+  appearance: none;
+  padding-right: 32px;
+}
+.owner-filter > svg {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
 }
 .page-heading > .owner-filter {
   flex: 0 0 auto;

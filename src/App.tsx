@@ -45,6 +45,7 @@ import {
   Modal,
   OwnerFilter,
   Select,
+  Skeleton,
 } from "./components/ui";
 import { LoginScreen } from "./components/Login";
 import { UsersPage } from "./components/UsersPage";
@@ -1387,6 +1388,10 @@ export default function App() {
     return <LoginScreen onSignedIn={handleSignedIn} notice={storageError || undefined} />;
   }
 
+  // True until the backend's CVs and listings have arrived. Pages use it to
+  // show skeletons instead of flashing zero counts or "no CVs yet".
+  const dataLoading = serverMode && serverStatus === "loading";
+
   const content =
     page === "dashboard" ? (
       <Dashboard
@@ -1394,6 +1399,7 @@ export default function App() {
         listings={allListings}
         archivedRecords={archivedRecords}
         serverMode={serverMode}
+        loading={dataLoading}
         dataIsLocal={dataIsLocal}
         language={settings.language}
         startNew={startNew}
@@ -1521,6 +1527,7 @@ export default function App() {
         <MyCVs
           records={records}
           serverMode={serverMode}
+          loading={dataLoading}
           dataIsLocal={dataIsLocal}
           archived={archivedRecords}
           onRestore={restoreRecord}
@@ -1544,6 +1551,7 @@ export default function App() {
         listings={matchableListings}
         serverMode={serverMode}
         language={settings.language}
+        loading={dataLoading}
         onToggleSuggested={toggleSuggestedJob}
         onOpenCv={openRecord}
         allCandidates={matchingCandidates}
@@ -1567,6 +1575,7 @@ export default function App() {
       <CompanyAndJobs
         listings={allListings}
         language={settings.language}
+        loading={dataLoading}
         reviewRequired={serverMode}
         admin={serverMode && (authEnabled === false || session?.user.role === "admin")}
         onReviewJob={setJobUnderReview}
@@ -1700,6 +1709,7 @@ function Dashboard({
   listings,
   archivedRecords: allArchivedRecords,
   serverMode,
+  loading,
   dataIsLocal,
   language,
   startNew,
@@ -1714,6 +1724,8 @@ function Dashboard({
   listings: JobListing[];
   archivedRecords: Candidate[];
   serverMode: boolean;
+  /** Backend data is still loading: render placeholders, not zero totals. */
+  loading: boolean;
   /** The backend confirmed it writes to a database on this machine. */
   dataIsLocal: boolean;
   language: Language;
@@ -1873,31 +1885,46 @@ function Dashboard({
           )}
         </span>
       </div>
-      <div className="stat-grid">
-        {stats.map((stat) => {
-          const Icon = stat.icon;
-          const active = filter === stat.key;
-          return (
-            <button
-              type="button"
-              className={`card stat-card stat-card-button${active ? " is-active" : ""}`}
-              key={stat.key}
-              aria-pressed={active}
-              aria-label={`${language === "km" ? stat.km : stat.label}: ${stat.value}. ${language === "km" ? stat.label : stat.km}`}
-              onClick={() => setFilter(active ? "all" : stat.key)}
-            >
-              <div className={`stat-icon ${stat.tone}`}>
-                <Icon />
+      {loading ? (
+        <div className="stat-grid" role="status" aria-label="Loading dashboard totals">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div className="card skeleton-stat-card" key={`stat-skeleton-${index}`}>
+              <Skeleton width={46} height={46} radius={11} />
+              <div className="skeleton-stat-lines">
+                <Skeleton width="60%" height={10} />
+                <Skeleton width={44} height={26} />
+                <Skeleton width="40%" height={9} />
               </div>
-              <div>
-                <span>{language === "km" ? stat.km : stat.label}</span>
-                <strong>{stat.value}</strong>
-                <small>{language === "km" ? stat.label : stat.km}</small>
-              </div>
-            </button>
-          );
-        })}
-      </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="stat-grid">
+          {stats.map((stat) => {
+            const Icon = stat.icon;
+            const active = filter === stat.key;
+            return (
+              <button
+                type="button"
+                className={`card stat-card stat-card-button${active ? " is-active" : ""}`}
+                key={stat.key}
+                aria-pressed={active}
+                aria-label={`${language === "km" ? stat.km : stat.label}: ${stat.value}. ${language === "km" ? stat.label : stat.km}`}
+                onClick={() => setFilter(active ? "all" : stat.key)}
+              >
+                <div className={`stat-icon ${stat.tone}`}>
+                  <Icon />
+                </div>
+                <div>
+                  <span>{language === "km" ? stat.km : stat.label}</span>
+                  <strong>{stat.value}</strong>
+                  <small>{language === "km" ? stat.label : stat.km}</small>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {(records.some((record) => record.isDemo) || archivedCandidateCount > 0) && (
         <p className="stat-note">
           <Info size={14} />
@@ -1954,7 +1981,23 @@ function Dashboard({
             )}
           </div>
         </div>
-        {filter !== "all" && filteredRecords.length === 0 ? (
+        {loading ? (
+          <div className="skeleton-rows" role="status" aria-label="Loading recent CVs">
+            {Array.from({ length: 5 }).map((_, index) => (
+              <div className="skeleton-row" key={`recent-skeleton-${index}`}>
+                <div className="skeleton-person">
+                  <Skeleton width={38} height={38} radius={999} />
+                  <div className="skeleton-stat-lines">
+                    <Skeleton width="55%" height={11} />
+                    <Skeleton width="35%" height={9} />
+                  </div>
+                </div>
+                <Skeleton width="70%" height={10} />
+                <Skeleton width={90} height={22} radius={999} />
+              </div>
+            ))}
+          </div>
+        ) : filter !== "all" && filteredRecords.length === 0 ? (
           <EmptyState
             icon={<Info />}
             title="No CVs in this category"
@@ -2625,6 +2668,7 @@ function CreateLanding({
 function MyCVs({
   records: allRecords,
   serverMode,
+  loading,
   dataIsLocal,
   archived: allArchived,
   onRestore,
@@ -2641,6 +2685,8 @@ function MyCVs({
 }: {
   records: Candidate[];
   serverMode: boolean;
+  /** Backend records are still loading: show card placeholders. */
+  loading: boolean;
   dataIsLocal: boolean;
   archived: Candidate[];
   onRestore: (record: Candidate) => void;
@@ -2869,7 +2915,31 @@ function MyCVs({
           )}
         </div>
       )}
-      {filtered.length === 0 ? (
+      {loading ? (
+        <div className="skeleton-cv-grid" role="status" aria-label="Loading CV library">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div className="card skeleton-cv-card" key={`cv-skeleton-${index}`}>
+              <div className="skeleton-person">
+                <Skeleton width={52} height={52} radius={12} />
+                <div className="skeleton-stat-lines">
+                  <Skeleton width="65%" height={13} />
+                  <Skeleton width="40%" height={9} />
+                </div>
+              </div>
+              <Skeleton height={10} />
+              <Skeleton width="80%" height={10} />
+              <div className="skeleton-person">
+                <Skeleton width={72} height={24} radius={999} />
+                <Skeleton width={72} height={24} radius={999} />
+              </div>
+              <div className="skeleton-person">
+                <Skeleton width={92} height={32} radius={9} />
+                <Skeleton width={92} height={32} radius={9} />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : filtered.length === 0 ? (
         <Card>
           <EmptyState
             icon={<Search />}
