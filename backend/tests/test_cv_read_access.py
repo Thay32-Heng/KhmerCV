@@ -224,64 +224,62 @@ def test_unreviewed_job_can_still_be_suggested(client: TestClient) -> None:
     assert job_id in accepted.json()["suggested_job_ids"]
 
 
-def test_job_suggestion_cap_is_shared_and_removal_frees_a_slot(client: TestClient) -> None:
+def test_cv_suggestion_cap_is_five_and_removal_frees_a_slot(client: TestClient) -> None:
+    """A CV can be put forward for five positions, and trimming one frees the slot."""
+    cv_id = _create_owned_cv(client, "cv-cap-owner", "CV Cap")
     with SessionLocal() as session:
-        listing = session.query(JobListing).filter(JobListing.id.like("ds-%")).first()
-        assert listing is not None
-        job_id = listing.id
-        session.query(JobSuggestion).filter(JobSuggestion.listing_id == job_id).delete()
-        session.commit()
-    _mark_job_reviewed(job_id)
-
-    cv_ids = [
-        _create_owned_cv(client, f"suggestion-owner-{index}", f"Candidate {index}")
-        for index in range(6)
-    ]
-    with SessionLocal() as session:
-        for cv_id in cv_ids:
-            cv = session.get(CV, cv_id)
-            assert cv is not None
-            cv.status = "Completed"
+        cv = session.get(CV, cv_id)
+        assert cv is not None
+        cv.status = "Completed"
         session.commit()
 
-    for cv_id in cv_ids[:5]:
+    job_ids = []
+    for index in range(6):
+        response = client.post(
+            "/api/jobs",
+            json={"title": f"Opening {index}", "company": "CV cap test"},
+        )
+        assert response.status_code == 201, response.text
+        job_ids.append(response.json()["id"])
+
+    for job_id in job_ids[:5]:
         response = client.post(f"/api/cvs/{cv_id}/suggestions/{job_id}")
         assert response.status_code == 200, response.text
 
-    over_limit = client.post(f"/api/cvs/{cv_ids[5]}/suggestions/{job_id}")
+    over_limit = client.post(f"/api/cvs/{cv_id}/suggestions/{job_ids[5]}")
     assert over_limit.status_code == 409, over_limit.text
-    assert over_limit.json()["error"]["code"] == "suggestion_limit_reached"
+    assert over_limit.json()["error"]["code"] == "suggestion_cv_limit"
 
-    removed = client.post(f"/api/cvs/{cv_ids[0]}/suggestions/{job_id}")
+    removed = client.post(f"/api/cvs/{cv_id}/suggestions/{job_ids[0]}")
     assert removed.status_code == 200, removed.text
-    added = client.post(f"/api/cvs/{cv_ids[5]}/suggestions/{job_id}")
+    added = client.post(f"/api/cvs/{cv_id}/suggestions/{job_ids[5]}")
     assert added.status_code == 200, added.text
 
 
-def test_job_suggestion_cap_is_safe_under_concurrent_requests(client: TestClient) -> None:
+def test_cv_suggestion_cap_is_safe_under_concurrent_requests(client: TestClient) -> None:
     from concurrent.futures import ThreadPoolExecutor
 
-    cv_ids = [
-        _create_owned_cv(client, f"concurrent-owner-{index}", f"Candidate {index}")
-        for index in range(6)
-    ]
+    cv_id = _create_owned_cv(client, "cv-cap-concurrent", "Concurrent Cap")
     with SessionLocal() as session:
-        listing = session.query(JobListing).filter(JobListing.id.like("ds-%")).first()
-        assert listing is not None
-        job_id = listing.id
-        session.query(JobSuggestion).filter(JobSuggestion.listing_id == job_id).delete()
-        for cv_id in cv_ids:
-            cv = session.get(CV, cv_id)
-            assert cv is not None
-            cv.status = "Completed"
+        cv = session.get(CV, cv_id)
+        assert cv is not None
+        cv.status = "Completed"
         session.commit()
-    _mark_job_reviewed(job_id)
 
-    def suggest(cv_id: str) -> int:
+    job_ids = []
+    for index in range(6):
+        response = client.post(
+            "/api/jobs",
+            json={"title": f"Concurrent opening {index}", "company": "CV cap race"},
+        )
+        assert response.status_code == 201, response.text
+        job_ids.append(response.json()["id"])
+
+    def suggest(job_id: str) -> int:
         return client.post(f"/api/cvs/{cv_id}/suggestions/{job_id}").status_code
 
     with ThreadPoolExecutor(max_workers=6) as executor:
-        statuses = list(executor.map(suggest, cv_ids))
+        statuses = list(executor.map(suggest, job_ids))
 
     assert statuses.count(200) == 5
     assert statuses.count(409) == 1

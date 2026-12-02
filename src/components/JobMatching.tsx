@@ -27,6 +27,7 @@ import {
   getCompanyMatchSummaries,
   getMatchingOverview,
   getSuggestionBlocker,
+  type SuggestionBlocker,
 } from "../matchingStats";
 import { matchesCandidateQuery } from "../candidateSearch";
 import {
@@ -400,18 +401,14 @@ export function JobMatching({
     () => reviewableCandidates.filter((item) => !item.isDemo),
     [reviewableCandidates],
   );
-  const liveJobIds = useMemo(() => new Set(listings.map((job) => job.id)), [listings]);
   /** Why this CV cannot be marked for this job, or null when the toggle is allowed. */
-  const suggestionBlocker = (item: Candidate, jobId: string): string | null =>
-    getSuggestionBlocker(item, jobId, allCandidates, liveJobIds);
+  const suggestionBlocker = (item: Candidate, jobId: string) => getSuggestionBlocker(item, jobId);
   const canToggleSuggestion = (item: Candidate, jobId: string) =>
     suggestionBlocker(item, jobId) === null;
-  /** The cap message only — null when the block is about the CV's own status. */
+  /** The five-position message only — null when the block is about the CV's status. */
   const suggestionLimitMessage = (item: Candidate, jobId: string): string | null => {
     const blocker = suggestionBlocker(item, jobId);
-    return blocker && blocker !== "Only active, completed, real CVs can be suggested"
-      ? blocker
-      : null;
+    return blocker?.kind === "candidateCap" ? blocker.message : null;
   };
   const [view, setView] = useState<"candidate" | "position" | "company">("candidate");
   const [candidateId, setCandidateId] = useState(reviewableCandidates[0]?.id ?? "");
@@ -1148,7 +1145,7 @@ export function JobMatching({
                         disabled={!candidate || !canToggleSuggestion(candidate, result.job.id)}
                         title={
                           candidate
-                            ? (suggestionBlocker(candidate, result.job.id) ?? undefined)
+                            ? (suggestionBlocker(candidate, result.job.id)?.message ?? undefined)
                             : undefined
                         }
                         onClick={() => candidate && onToggleSuggested(candidate, result.job.id)}
@@ -1183,6 +1180,7 @@ export function JobMatching({
           ranked={ranked}
           canToggleSuggestion={canToggleSuggestion}
           suggestionBlocker={suggestionBlocker}
+          suggestionLimitMessage={suggestionLimitMessage}
           onOpenCv={onOpenCv}
           onReview={(item) => setReviewCandidateId(item.id)}
           onToggleSuggested={onToggleSuggested}
@@ -1275,7 +1273,7 @@ function CompanyView({
   summaries: CompanyViewSummary[];
   selected: CompanyViewSummary | null;
   canToggleSuggestion: (candidate: Candidate, jobId: string) => boolean;
-  suggestionBlocker: (candidate: Candidate, jobId: string) => string | null;
+  suggestionBlocker: (candidate: Candidate, jobId: string) => SuggestionBlocker | null;
   query: string;
   onQuery: (value: string) => void;
   onPick: (key: string) => void;
@@ -1464,7 +1462,9 @@ function CompanyView({
                               icon={<Check size={15} />}
                               disabled={!canToggleSuggestion(item, job.id)}
                               onClick={() => onToggleSuggested(item, job.id)}
-                              title={suggestionBlocker(item, job.id) ?? "Remove this suggestion"}
+                              title={
+                                suggestionBlocker(item, job.id)?.message ?? "Remove this suggestion"
+                              }
                             >
                               Suggested
                             </Button>
@@ -1504,6 +1504,7 @@ function PositionView({
   ranked,
   canToggleSuggestion,
   suggestionBlocker,
+  suggestionLimitMessage,
   onOpenCv,
   onReview,
   onToggleSuggested,
@@ -1520,7 +1521,8 @@ function PositionView({
   onEverySkill: (value: boolean) => void;
   ranked: { candidate: Candidate; result: MatchResult }[];
   canToggleSuggestion: (candidate: Candidate, jobId: string) => boolean;
-  suggestionBlocker: (candidate: Candidate, jobId: string) => string | null;
+  suggestionBlocker: (candidate: Candidate, jobId: string) => SuggestionBlocker | null;
+  suggestionLimitMessage: (candidate: Candidate, jobId: string) => string | null;
   onOpenCv: (candidate: Candidate) => void;
   onReview: (candidate: Candidate) => void;
   onToggleSuggested: (candidate: Candidate, jobId: string) => void;
@@ -1691,13 +1693,13 @@ function PositionView({
                     icon={isSuggested ? <Check size={15} /> : <Target size={15} />}
                     disabled={!canToggleSuggestion(item, positionJob.id)}
                     onClick={() => onToggleSuggested(item, positionJob.id)}
-                    title={suggestionBlocker(item, positionJob.id) ?? undefined}
+                    title={suggestionBlocker(item, positionJob.id)?.message ?? undefined}
                   >
                     {isSuggested ? "Suggested" : "Mark as suggested"}
                   </Button>
-                  {suggestionBlocker(item, positionJob.id) ? (
+                  {suggestionLimitMessage(item, positionJob.id) ? (
                     <p className="suggestion-block-note">
-                      {suggestionBlocker(item, positionJob.id)}
+                      {suggestionLimitMessage(item, positionJob.id)}
                     </p>
                   ) : null}
                 </div>
@@ -1714,7 +1716,7 @@ function JobReviewDialog({
   result,
   candidate,
   suggested,
-  canToggle = true,
+  canToggle,
   allowSuggestion = true,
   limitMessage,
   onToggle,
@@ -1723,7 +1725,8 @@ function JobReviewDialog({
   result: MatchResult;
   candidate: Candidate;
   suggested: boolean;
-  canToggle?: boolean;
+  /** Required: a dialog that forgets it would silently bypass the five-position cap. */
+  canToggle: boolean;
   allowSuggestion?: boolean;
   limitMessage?: string | null;
   onToggle: () => void;

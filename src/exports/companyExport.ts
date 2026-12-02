@@ -6,8 +6,10 @@
  * `workbook.ts` turns these rows into a real .xlsx file.
  */
 
+import { MAX_SUGGESTIONS_PER_CANDIDATE } from "../matchingStats.ts";
+
 /** A migration worker sheet lists at most five suggested positions per person. */
-export const MAX_POSITIONS_PER_CANDIDATE = 5;
+export const MAX_POSITIONS_PER_CANDIDATE = MAX_SUGGESTIONS_PER_CANDIDATE;
 
 /** Column headers, exactly as agreed with the volunteer centre. */
 export const COMPANY_HEADER = ["Name", "Position", "Head-Count"] as const;
