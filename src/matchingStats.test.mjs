@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  countCandidateSuggestions,
   countJobSuggestions,
   getCompanyMatchSummaries,
   getCvMatchingStatus,
   getMatchingOverview,
+  getSuggestionBlocker,
+  MAX_SUGGESTIONS_PER_CANDIDATE,
   MAX_SUGGESTIONS_PER_JOB,
 } from "./matchingStats.ts";
 
@@ -31,6 +34,61 @@ test("suggestion limits count only active, completed, real CVs", () => {
   assert.equal(MAX_SUGGESTIONS_PER_JOB, 5);
   assert.equal(countJobSuggestions(candidates, "job-1"), 2);
   assert.equal(countJobSuggestions(candidates, "job-2"), 0);
+});
+
+test("a CV can hold at most five positions, and dead listings do not count", () => {
+  const five = ["job-1", "job-2", "job-3", "job-4", "job-5"];
+  assert.equal(MAX_SUGGESTIONS_PER_CANDIDATE, 5);
+  assert.equal(countCandidateSuggestions(cv({ suggestedJobIds: five })), 5);
+
+  // A suggestion pointing at a listing that no longer exists frees a slot.
+  const live = new Set(["job-1", "job-2", "job-3", "job-4", "job-9"]);
+  assert.equal(countCandidateSuggestions(cv({ suggestedJobIds: five }), live), 4);
+
+  // No suggestions at all is a legal state.
+  assert.equal(countCandidateSuggestions(cv()), 0);
+});
+
+test("the fifth position blocks a sixth until one is removed", () => {
+  const five = ["job-1", "job-2", "job-3", "job-4", "job-5"];
+  const full = cv({ id: "full", suggestedJobIds: five });
+  const pool = [full];
+
+  assert.equal(
+    getSuggestionBlocker(full, "job-6", pool),
+    null === null ? "This CV already has 5 suggested positions" : null,
+  );
+  assert.equal(
+    getSuggestionBlocker(full, "job-1", pool),
+    null,
+    "an existing suggestion can always be removed",
+  );
+
+  const four = cv({ id: "four", suggestedJobIds: five.slice(0, 4) });
+  assert.equal(getSuggestionBlocker(four, "job-6", [four]), null);
+
+  // A stale id frees the slot again.
+  assert.equal(
+    getSuggestionBlocker(full, "job-6", pool, new Set(["job-1", "job-2", "job-3", "job-4"])),
+    null,
+  );
+});
+
+test("the job cap and the CV cap are reported separately", () => {
+  const jobFull = ["a", "b", "c", "d", "e"].map((id) => cv({ id, suggestedJobIds: ["job-1"] }));
+  const fresh = cv({ id: "fresh" });
+  assert.equal(
+    getSuggestionBlocker(fresh, "job-1", [...jobFull, fresh]),
+    "This job already has 5 suggested CVs",
+  );
+
+  const draft = cv({ id: "draft", status: "Draft" });
+  assert.equal(
+    getSuggestionBlocker(draft, "job-2", [draft]),
+    "Only active, completed, real CVs can be suggested",
+  );
+
+  assert.equal(getSuggestionBlocker(fresh, "job-2", [fresh]), null);
 });
 
 test("counts completed CVs with a live marked job as matched", () => {

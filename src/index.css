@@ -6220,6 +6220,14 @@ input[type="range"] {
   padding: 12px 16px;
   border-top: 1px solid var(--border);
 }
+/* Why a suggestion button is disabled — five positions per CV, five CVs per job. */
+.suggestion-block-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #a1561b;
+  font-size: 8px;
+  line-height: 1.4;
+}
 .job-review {
   padding: 20px;
 }
@@ -7396,6 +7404,10 @@ input[type="range"] {
   gap: 6px;
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+.ranked-actions .suggestion-block-note {
+  width: 100%;
+  text-align: right;
 }
 .jobs-error {
   display: flex;

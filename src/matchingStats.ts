@@ -12,6 +12,8 @@ type SuggestionCandidate = Pick<Candidate, "status" | "isDemo" | "archivedAt" | 
 
 export type CvMatchStatus = "matched" | "notMatched" | "notEligible";
 export const MAX_SUGGESTIONS_PER_JOB = 5;
+/** A CV can be put forward for at most this many positions. */
+export const MAX_SUGGESTIONS_PER_CANDIDATE = 5;
 
 /** Count eligible, active CVs already recommended for one job. */
 export function countJobSuggestions(
@@ -25,6 +27,44 @@ export function countJobSuggestions(
       !candidate.archivedAt &&
       (candidate.suggestedJobIds ?? []).includes(jobId),
   ).length;
+}
+
+/**
+ * Count the positions one CV is already suggested for. Stale ids — suggestions
+ * pointing at listings that no longer exist — are ignored when `liveJobIds` is
+ * given, so a deleted listing cannot use up one of the five slots.
+ */
+export function countCandidateSuggestions(
+  candidate: Pick<Candidate, "suggestedJobIds">,
+  liveJobIds?: ReadonlySet<string>,
+): number {
+  const ids = candidate.suggestedJobIds ?? [];
+  return liveJobIds ? ids.filter((id) => liveJobIds.has(id)).length : ids.length;
+}
+
+/**
+ * Why a CV cannot be marked for a job, or null when the toggle is allowed.
+ *
+ * Removing an existing suggestion is always allowed, even after a cap was hit —
+ * otherwise a CV that already holds five positions could never be trimmed.
+ */
+export function getSuggestionBlocker(
+  candidate: SuggestionCandidate,
+  jobId: string,
+  allCandidates: readonly SuggestionCandidate[],
+  liveJobIds?: ReadonlySet<string>,
+): string | null {
+  if ((candidate.suggestedJobIds ?? []).includes(jobId)) return null;
+  if (candidate.status !== "Completed" || candidate.isDemo || candidate.archivedAt) {
+    return "Only active, completed, real CVs can be suggested";
+  }
+  if (countJobSuggestions(allCandidates, jobId) >= MAX_SUGGESTIONS_PER_JOB) {
+    return `This job already has ${MAX_SUGGESTIONS_PER_JOB} suggested CVs`;
+  }
+  if (countCandidateSuggestions(candidate, liveJobIds) >= MAX_SUGGESTIONS_PER_CANDIDATE) {
+    return `This CV already has ${MAX_SUGGESTIONS_PER_CANDIDATE} suggested positions`;
+  }
+  return null;
 }
 
 /**
