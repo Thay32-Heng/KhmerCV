@@ -445,9 +445,42 @@ const experienceYears = (candidate: Candidate): number => {
   return totalYears + end - start;
 };
 
+/**
+ * The printable requirement lines: the string categories only.
+ *
+ * `JobRequirements.priorities` holds `{category, value, priority}` objects, so it
+ * must never be flattened into a badge child — flattening every key is what threw
+ * React error #31 ("objects are not valid as a React child").
+ */
+const listedRequirements = (job: JobListing): string[] => {
+  const requirements = job.requirements;
+  // Same duty-keyword fallback the scorer uses (calculateJobMatch), so the dialog
+  // never lists "nothing" for a listing it scores.
+  const dutyKeywords =
+    requirements.duty_keywords && requirements.duty_keywords.length > 0
+      ? requirements.duty_keywords
+      : (DATASHEET_BY_ID.get(job.id)?.requirements?.duty_keywords ?? []);
+  const seen = new Set<string>();
+  const listed: string[] = [];
+  for (const raw of [
+    ...requirements.skills,
+    ...requirements.experience,
+    ...requirements.education,
+    ...requirements.languages,
+    ...dutyKeywords,
+    ...(requirements.education_fields ?? []),
+  ]) {
+    const text = raw.trim();
+    const key = text.toLowerCase();
+    if (!text || seen.has(key)) continue;
+    seen.add(key);
+    listed.push(text);
+  }
+  return listed;
+};
+
 /** A listing with no requirements scores 0% against every CV; say so instead. */
-const hasRequirements = (job: JobListing): boolean =>
-  Object.values(job.requirements).some((values) => values.length > 0);
+const hasRequirements = (job: JobListing): boolean => listedRequirements(job).length > 0;
 
 const listingBadge = (job: JobListing): { tone: "blue" | "success" | "warning"; label: string } => {
   if (job.isDemo) return { tone: "blue", label: "DEMO LISTING · FICTIONAL" };
@@ -1976,6 +2009,8 @@ function JobReviewDialog({
   onToggle: () => void;
   onClose: () => void;
 }) {
+  const listed = listedRequirements(result.job);
+
   return (
     <Modal title="Review suggested job match" onClose={onClose} wide>
       <div className="job-review">
@@ -2044,16 +2079,14 @@ function JobReviewDialog({
             <section>
               <h4>Listed requirements</h4>
               <div className="job-review-requirement-tags">
-                {Object.values(result.job.requirements).flat().length === 0 ? (
+                {listed.length === 0 ? (
                   <span>No structured requirements were recorded for this listing.</span>
                 ) : (
-                  Object.values(result.job.requirements)
-                    .flat()
-                    .map((requirement, index) => (
-                      <Badge tone="neutral" key={`${requirement}-${index}`}>
-                        {requirement}
-                      </Badge>
-                    ))
+                  listed.map((requirement, index) => (
+                    <Badge tone="neutral" key={`${requirement}-${index}`}>
+                      {requirement}
+                    </Badge>
+                  ))
                 )}
               </div>
             </section>
