@@ -6,11 +6,8 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  Clock3,
-  FileCheck2,
   FileSpreadsheet,
   GraduationCap,
-  Info,
   Languages,
   MapPin,
   Search,
@@ -881,22 +878,16 @@ export function JobMatching({
       label: "Completed CVs",
       km: "CV រួចរាល់",
       value: matchingOverview.completed,
-      icon: FileCheck2,
-      tone: "blue",
     },
     {
       label: "Matched CVs",
       km: "CV ផ្គូផ្គងរួច",
       value: matchingOverview.matched,
-      icon: CheckCircle2,
-      tone: "green",
     },
     {
       label: "Not matched yet",
       km: "CV មិនទាន់ផ្គូផ្គង",
       value: matchingOverview.notMatched,
-      icon: Clock3,
-      tone: "amber",
     },
   ];
 
@@ -908,7 +899,6 @@ export function JobMatching({
       label: "By candidate",
       km: "តាមបេក្ខជន",
       icon: UsersRound,
-      count: exportableCandidates.length,
       tone: "blue",
     },
     {
@@ -916,7 +906,6 @@ export function JobMatching({
       label: "By position",
       km: "តាមមុខតំណែង",
       icon: BriefcaseBusiness,
-      count: listings.length,
       tone: "green",
     },
     {
@@ -924,7 +913,6 @@ export function JobMatching({
       label: "By company",
       km: "តាមក្រុមហ៊ុន",
       icon: Building2,
-      count: companySummaries.length,
       tone: "purple",
     },
   ];
@@ -1034,36 +1022,23 @@ export function JobMatching({
             candidate.
           </p>
         </div>
-        <OwnerFilter
-          records={ownerRecords}
-          value={ownerScope}
-          onChange={onOwnerScope}
-          ariaLabel="Filter job matching by CV owner email"
-        />
-      </div>
-
-      <section className="matching-stats" aria-label="Matching overview">
-        <div className="matching-stat-strip" role="list">
-          {overviewStats.map((stat) => {
-            const Icon = stat.icon;
-            return (
-              <div className={`matching-stat-chip ${stat.tone}`} role="listitem" key={stat.label}>
-                <Icon aria-hidden="true" />
+        <div className="matching-heading-aside">
+          <OwnerFilter
+            records={ownerRecords}
+            value={ownerScope}
+            onChange={onOwnerScope}
+            ariaLabel="Filter job matching by CV owner email"
+          />
+          <div className="matching-stat-strip" role="list" aria-label="Matching overview">
+            {overviewStats.map((stat) => (
+              <div className="matching-stat-chip" role="listitem" key={stat.label}>
                 <span>{language === "km" ? stat.km : stat.label}</span>
                 {loading ? <Skeleton width={22} height={14} radius={999} /> : <b>{stat.value}</b>}
               </div>
-            );
-          })}
+            ))}
+          </div>
         </div>
-        <p className="stat-note">
-          <Info size={14} />
-          <span>
-            {language === "km"
-              ? "រាប់តែ CV រួចរាល់ មិនមែន DEMO ឬ CV ដែលបានបិទទុកទេ។ CV ត្រូវបានចាត់ទុកថាផ្គូផ្គងរួច នៅពេលមានការងារដែលនៅបើកដំណើរយ៉ាងតិចមួយត្រូវបានជ្រើសរើសសម្រាប់ការណែនាំ។"
-              : "Counts cover completed, non-demo CVs only. A CV is matched when at least one live job has been marked for volunteer suggestion."}
-          </span>
-        </p>
-      </section>
+      </div>
 
       {/* Three buttons, not an ARIA tablist: a tablist promises arrow-key
           navigation and a labelled tabpanel, and neither exists here. */}
@@ -1086,11 +1061,6 @@ export function JobMatching({
                 <b>{language === "km" ? option.km : option.label}</b>
                 <small>{language === "km" ? option.label : option.km}</small>
               </span>
-              {loading ? (
-                <Skeleton width={34} height={26} radius={7} />
-              ) : (
-                <strong className="view-count">{option.count}</strong>
-              )}
             </button>
           );
         })}
@@ -1127,15 +1097,6 @@ export function JobMatching({
             <div className="matching-candidate-select">
               <div className="matching-panel-icon">
                 <UsersRound />
-              </div>
-              <div>
-                <b>Candidate to review</b>
-                <span>
-                  Only completed CVs · skills, experience, education, and languages are scored.
-                </span>
-                {candidate?.ownerEmail && (
-                  <small className="owner-line">Owner · {candidate.ownerEmail}</small>
-                )}
               </div>
               <CandidatePicker
                 candidates={reviewableCandidates}
@@ -1243,17 +1204,20 @@ export function JobMatching({
                 placeholder="Search listings by title, company, or location..."
               />
             </div>
-            <Select
-              aria-label="Filter listings by experience level"
-              value={levelFilter}
-              onChange={(event) => setLevelFilter(event.target.value)}
-            >
-              <option value="all">All levels</option>
-              <option value="entry">Entry level</option>
-              <option value="mid">Mid level</option>
-              <option value="senior">Senior</option>
-              <option value="unclassified">Level not reviewed</option>
-            </Select>
+            <div className="matching-level-select">
+              <Select
+                aria-label="Filter listings by experience level"
+                value={levelFilter}
+                onChange={(event) => setLevelFilter(event.target.value)}
+              >
+                <option value="all">All levels</option>
+                <option value="entry">Entry level</option>
+                <option value="mid">Mid level</option>
+                <option value="senior">Senior</option>
+                <option value="unclassified">Level not reviewed</option>
+              </Select>
+              <ChevronDown size={15} aria-hidden="true" />
+            </div>
             <label>
               <input
                 type="checkbox"

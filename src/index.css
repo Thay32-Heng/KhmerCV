@@ -5858,7 +5858,7 @@ input[type="range"] {
 .matching-candidate-select {
   min-width: 0;
   display: grid;
-  grid-template-columns: 42px minmax(180px, 1fr) minmax(210px, 300px);
+  grid-template-columns: 42px minmax(0, 1fr);
   align-items: center;
   gap: 11px;
 }
@@ -5873,19 +5873,6 @@ input[type="range"] {
 }
 .matching-panel-icon svg {
   width: 20px;
-}
-.matching-candidate-select > div:nth-child(2) {
-  display: flex;
-  flex-direction: column;
-}
-.matching-candidate-select b {
-  color: var(--navy);
-  font-size: 11px;
-}
-.matching-candidate-select > div:nth-child(2) span {
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: 8px;
 }
 .candidate-picker,
 .position-picker {
@@ -6059,6 +6046,25 @@ input[type="range"] {
   padding-inline: 5px;
   color: #526075;
   font-size: 9px;
+}
+/* Native select arrows render inconsistently and can sit under the text in a
+   tight grid column, so draw the same chevron the pickers use. */
+.matching-level-select {
+  position: relative;
+  min-width: 0;
+}
+.matching-level-select select {
+  width: 100%;
+  appearance: none;
+  padding-right: 32px;
+}
+.matching-level-select > svg {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
 }
 .matching-grid {
   display: grid;
@@ -6828,16 +6834,22 @@ input[type="range"] {
 }
 
 /* ---------- job matching ---------- */
-/* Small, static CV counts. Same segmented-track look as the old view switch,
-   but nothing here is interactive. */
-.matching-stats .stat-note {
-  margin: 8px 0 14px;
+/* Small, static CV counts. They sit under the owner filter in the page
+   heading, so they read as context for the whole page. */
+.matching-heading-aside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.matching-heading-aside .owner-filter {
+  flex: 0 0 auto;
 }
 .matching-stat-strip {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px;
-  margin: 2px 0 0;
   padding: 3px;
   border: 1px solid var(--border);
   border-radius: 9px;
@@ -6847,7 +6859,7 @@ input[type="range"] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 11px;
+  padding: 5px 10px;
   border-radius: 7px;
   color: #4d5b70;
   background: white;
@@ -6856,40 +6868,16 @@ input[type="range"] {
   white-space: nowrap;
   box-shadow: 0 1px 2px rgb(19 45 77 / 8%);
 }
-.matching-stat-chip svg {
-  width: 14px;
-  height: 14px;
-  flex: 0 0 auto;
-}
 .matching-stat-chip b {
   min-width: 20px;
   padding: 1px 6px;
   border-radius: 999px;
+  color: var(--navy);
+  background: #eef2f8;
   font-size: 9px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   text-align: center;
-}
-.matching-stat-chip.blue svg {
-  color: #2563eb;
-}
-.matching-stat-chip.blue b {
-  color: #2563eb;
-  background: #eaf1ff;
-}
-.matching-stat-chip.green svg {
-  color: #16a34a;
-}
-.matching-stat-chip.green b {
-  color: #16a34a;
-  background: #eaf8ef;
-}
-.matching-stat-chip.amber svg {
-  color: #d97706;
-}
-.matching-stat-chip.amber b {
-  color: #d97706;
-  background: #fff7df;
 }
 
 /* Choosing an axis is primary navigation, so these carry the card weight the
@@ -6967,22 +6955,6 @@ input[type="range"] {
   color: #9aa6b7;
   font-size: 9px;
 }
-.matching-view-switch .view-count {
-  flex: 0 0 auto;
-  font-size: 28px;
-  font-weight: 800;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.matching-view-switch .blue .view-count {
-  color: #2563eb;
-}
-.matching-view-switch .green .view-count {
-  color: #16a34a;
-}
-.matching-view-switch .purple .view-count {
-  color: #7c3aed;
-}
 .matching-view-switch button.is-active.blue {
   border-color: #2563eb;
   background: #f7faff;
@@ -7015,9 +6987,6 @@ input[type="range"] {
   .matching-view-switch .view-icon {
     width: 40px;
     height: 40px;
-  }
-  .matching-view-switch .view-count {
-    font-size: 24px;
   }
   .matching-stat-strip {
     width: 100%;
@@ -7844,11 +7813,16 @@ input[type="range"] {
     width: 100%;
     max-width: none;
   }
+  .matching-heading-aside {
+    align-items: stretch;
+    width: 100%;
+  }
+  .matching-heading-aside .owner-filter {
+    width: 100%;
+    max-width: none;
+  }
   .matching-candidate-select {
     grid-template-columns: 38px minmax(0, 1fr);
-  }
-  .matching-candidate-select .input {
-    grid-column: 1/-1;
   }
   .matching-summary {
     gap: 5px;
