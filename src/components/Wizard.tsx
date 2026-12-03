@@ -535,15 +535,12 @@ export function Wizard({
   const enhance = async (experience: Experience) => {
     const source = experience.descriptionKm.trim();
     if (!source) {
+      // The English is already the whole entry; only say why there is nothing
+      // to generate from, and leave the text and its approval untouched.
       updateList("experiences", experience.id, {
-        descriptionEn: "",
-        approved: false,
         translationState: "error",
-        sourceSnapshot: "",
-        generatedSample: "",
-        translationError: "Enter a Khmer description before generating English.",
-        isDemoOutput: false,
-        resultType: "manual",
+        translationError:
+          "Nothing to generate from: type the Khmer description above, or write the English yourself.",
       });
       return;
     }
@@ -2285,7 +2282,9 @@ function ExperienceCard({
       // The English is the source text on most CVs, so editing the Khmer keeps it —
       // and keeps the approval the volunteer already gave it.
       translationState: experience.descriptionEn.trim() ? experience.translationState : "idle",
-      sourceSnapshot: descriptionKm,
+      // The snapshot belongs to the generation that produced the English. It is
+      // not the live Khmer text, so "Restore matched sample" can tell whether the
+      // paragraph still matches what that sample was written for.
       translationError: "",
       isDemoOutput: false,
       resultType: experience.resultType,
@@ -2399,7 +2398,7 @@ function ExperienceCard({
               <Badge>Empty</Badge>
             )}
           </div>
-          {state === "loading" ? (
+          {state === "loading" && (
             <div className="ai-state ai-state-loading" aria-live="polite">
               <LoaderCircle className="spin" />
               <span>
@@ -2407,122 +2406,89 @@ function ExperienceCard({
                 <small>Nothing is written until the result passes every check.</small>
               </span>
             </div>
-          ) : state === "error" ? (
-            <div className="ai-result-stack">
-              <div className="ai-state ai-state-error" role="alert">
-                <AlertCircle />
-                <span>
-                  <b>Sample output unavailable</b>
-                  <small>{experience.translationError}</small>
-                </span>
-              </div>
-              <Field label="English description — printed on the CV">
-                <Textarea
-                  rows={4}
-                  value={visibleResult}
-                  placeholder="Type the English description used on the CV."
-                  onChange={(e) =>
-                    onUpdate({
-                      descriptionEn: e.target.value,
-                      approved: false,
-                      translationState: "success",
-                      sourceSnapshot: currentSource,
-                      translationError: "",
-                      isDemoOutput: false,
-                      resultType: "manual",
-                    })
-                  }
-                />
-              </Field>
+          )}
+          {state === "error" && (
+            <div className="ai-state ai-state-error" role="alert">
+              <AlertCircle />
+              <span>
+                <b>Sample output unavailable</b>
+                <small>{experience.translationError}</small>
+              </span>
             </div>
-          ) : visibleResult ? (
-            <div className="ai-result-stack">
-              <div
-                className={`ai-provenance ${
-                  experience.resultType === "ai"
-                    ? "ai"
-                    : experience.isDemoOutput
-                      ? "sample"
-                      : "manual"
-                }`}
-              >
-                {experience.resultType === "ai" ? (
-                  <>
-                    <Sparkles /> AI generated · verify every fact before approving
-                  </>
-                ) : experience.isDemoOutput ? (
-                  <>
-                    <Sparkles /> Prototype sample output · matched to this Khmer source
-                  </>
-                ) : (
-                  <>
-                    <Pencil /> Volunteer-edited English
-                  </>
-                )}
-              </div>
-              <Textarea
-                rows={5}
-                value={visibleResult}
-                onChange={(e) =>
-                  onUpdate({
-                    descriptionEn: e.target.value,
-                    approved: false,
-                    translationState: "success",
-                    sourceSnapshot: currentSource,
-                    translationError: "",
-                    isDemoOutput: false,
-                    resultType: "manual",
-                  })
-                }
-              />
-              {state === "approved" ? (
-                <div className="ai-state ai-state-approved">
-                  <CircleCheckBig />
-                  <span>
-                    <b>Approved by volunteer</b>
-                    <small>This English description is ready for the CV preview.</small>
-                  </span>
-                </div>
+          )}
+          {visibleResult ? (
+            <div
+              className={`ai-provenance ${
+                experience.resultType === "ai"
+                  ? "ai"
+                  : experience.isDemoOutput
+                    ? "sample"
+                    : "manual"
+              }`}
+            >
+              {experience.resultType === "ai" ? (
+                <>
+                  <Sparkles /> AI generated · verify every fact before approving
+                </>
+              ) : experience.isDemoOutput ? (
+                <>
+                  <Sparkles /> Prototype sample output · matched to the text it was written from
+                </>
               ) : (
-                <div className="ai-state ai-state-review">
-                  <AlertCircle />
-                  <span>
-                    <b>Needs volunteer review</b>
-                    <small>Check accuracy before approving this result.</small>
-                  </span>
-                </div>
+                <>
+                  <Pencil /> Volunteer-edited English
+                </>
               )}
             </div>
-          ) : (
-            <>
-              <div className="ai-empty">
-                <WandSparkles />
+          ) : state !== "loading" ? (
+            <div className="ai-empty">
+              <WandSparkles />
+              <span>
+                {currentSource
+                  ? "Ready to generate English from the Khmer above. Any result is labelled until a volunteer approves it."
+                  : "Type the English description — no Khmer is needed for an English CV."}
+              </span>
+            </div>
+          ) : null}
+          {/* One Textarea for every state: switching branches would remount it and
+              drop the caret after the first keystroke. */}
+          <Field label="English description — printed on the CV">
+            <Textarea
+              rows={5}
+              value={visibleResult}
+              placeholder="Type the English description used on the CV. It must be approved before use."
+              onChange={(e) =>
+                onUpdate({
+                  descriptionEn: e.target.value,
+                  approved: false,
+                  translationState: "success",
+                  sourceSnapshot: currentSource,
+                  translationError: "",
+                  isDemoOutput: false,
+                  resultType: "manual",
+                })
+              }
+            />
+          </Field>
+          {visibleResult ? (
+            state === "approved" ? (
+              <div className="ai-state ai-state-approved">
+                <CircleCheckBig />
                 <span>
-                  {currentSource
-                    ? "Ready to generate English from the Khmer above. Any result is labelled until a volunteer approves it."
-                    : "Type the English description on the right — no Khmer is needed for an English CV."}
+                  <b>Approved by volunteer</b>
+                  <small>This English description is ready for the CV preview.</small>
                 </span>
               </div>
-              <Field label="English description — printed on the CV">
-                <Textarea
-                  rows={4}
-                  value={visibleResult}
-                  placeholder="Type the English description used on the CV. It must be approved before use."
-                  onChange={(e) =>
-                    onUpdate({
-                      descriptionEn: e.target.value,
-                      approved: false,
-                      translationState: "success",
-                      sourceSnapshot: currentSource,
-                      translationError: "",
-                      isDemoOutput: false,
-                      resultType: "manual",
-                    })
-                  }
-                />
-              </Field>
-            </>
-          )}
+            ) : (
+              <div className="ai-state ai-state-review">
+                <AlertCircle />
+                <span>
+                  <b>Needs volunteer review</b>
+                  <small>Check accuracy before approving this result.</small>
+                </span>
+              </div>
+            )
+          ) : null}
         </div>
       </div>
       <div className="ai-actions">
@@ -3639,7 +3605,12 @@ function ReviewPair({
       <div className="review-pair-body">
         <div className="review-source">
           <small>ព័ត៌មានខ្មែរដើម / Khmer source (optional)</small>
-          <p>{source || "No Khmer text — this field is English only."}</p>
+          <p>
+            {source ||
+              (result
+                ? "No Khmer text — this field is English only."
+                : "Nothing entered in this field yet.")}
+          </p>
         </div>
         <div className="review-link" aria-hidden="true">
           <ChevronRight />

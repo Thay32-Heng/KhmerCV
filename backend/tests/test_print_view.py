@@ -92,3 +92,30 @@ def test_short_course_prints_the_name_then_the_year(client: TestClient) -> None:
     assert "2020: Course 1" not in html
     # Courses are not bullet lines any more; Education keeps its bullet.
     assert "class='inline bullet'>Course" not in html
+
+
+def test_english_only_generated_paragraph_is_disclosed_as_draft() -> None:
+    """An English CV can have AI text with no Khmer beside it; it is still a draft."""
+    from app.schemas import Experience
+
+    cv = CVOut(
+        id="english-only",
+        created_at="2026-01-01T00:00:00Z",
+        updated_at="2026-01-01T00:00:00Z",
+        name_en="Sok Dara",
+        experiences=[
+            Experience(
+                id="e1",
+                title_en="Farm Worker",
+                company="Fictional Farm Co.",
+                description_en="Worked on a rice farm.",
+                approved=False,
+                result_type="ai",
+            )
+        ],
+    )
+
+    html = render_cv_html(cv, None)
+
+    assert "DRAFT" in html
+    assert "needs volunteer review" in html

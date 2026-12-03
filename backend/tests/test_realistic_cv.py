@@ -384,3 +384,48 @@ def test_a_khmer_description_still_needs_its_english(client: TestClient) -> None
     assert validation["complete"] is False
     messages = [issue["message"] for issue in validation["issues"]]
     assert "English result is missing." in messages, messages
+
+
+def test_english_only_text_still_needs_a_volunteer_approval(client: TestClient) -> None:
+    """English-only is not a shortcut past review: the printed text is approved text."""
+    cv_id = _build_cv(client)
+    experience_id = f"exp-{cv_id[:8]}"
+    saved = client.put(
+        f"/api/cvs/{cv_id}",
+        json={
+            "name_en": "Sok Dara",
+            "phone": "012 345 678",
+            "experiences": [
+                {
+                    "id": experience_id,
+                    "title_en": "Farm Worker",
+                    "company": "Fictional Farm Co.",
+                    "description_en": FARM_EN,
+                }
+            ],
+        },
+    )
+    assert saved.status_code == 200, saved.text
+
+    validation = client.get(f"/api/cvs/{cv_id}/validation").json()
+    assert validation["complete"] is False
+    messages = [issue["message"] for issue in validation["issues"]]
+    assert "English result needs volunteer review." in messages, messages
+    assert "English result is missing." not in messages, messages
+
+    finished = client.post(f"/api/cvs/{cv_id}/finish")
+    assert finished.status_code == 422
+    assert finished.json()["error"]["code"] == "validation_failed"
+
+
+def test_an_english_name_needs_no_khmer_name(client: TestClient) -> None:
+    """The name rule is the one place a Khmer-only check would hide: it must accept English."""
+    cv_id = _build_cv(client)
+    saved = client.put(
+        f"/api/cvs/{cv_id}", json={"name_en": "Sok Dara", "phone": "012 345 678"}
+    )
+    assert saved.status_code == 200, saved.text
+
+    validation = client.get(f"/api/cvs/{cv_id}/validation").json()
+    messages = [issue["message"] for issue in validation["issues"]]
+    assert "Name is required in Khmer or English." not in messages, messages

@@ -85,6 +85,17 @@ def pdf_contains_khmer_hint(pdf_path: Path | None = None, pdf_bytes: bytes | Non
         return False
 
 
+def source_names_khmer(source_file: str) -> bool:
+    """True when the document's own name is written in Khmer script.
+
+    The ASCII word "khmer" is not evidence: a company can be called "Khmer
+    Alldrim" and still publish an English job description. Treating that as a
+    Khmer document drops the listing entirely, because the guard then demands
+    Khmer characters the document never had.
+    """
+    return any("\u1780" <= character <= "\u17ff" for character in source_file)
+
+
 def check_job_record(
     *,
     company: str,

@@ -298,7 +298,9 @@ def render_cv_html(
 
     pending_review = (
         any(
-            (item.description_km or "").strip()
+            # Keyed on either language: an English-only paragraph that was
+            # generated still has to be disclosed as unreviewed.
+            ((item.description_km or "").strip() or (item.description_en or "").strip())
             and item.result_type in GENERATED_RESULT_TYPES
             and not item.approved
             and _linked_english(item)

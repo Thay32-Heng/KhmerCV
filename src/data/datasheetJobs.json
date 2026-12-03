@@ -81,19 +81,93 @@
   {
     "id": "ds-bd45049abc49",
     "company": "AXEL ASIA Human Resources Co., Ltd",
-    "title": "កម្មសិក្សាការី និង ពលករជំនាញ",
+    "title": "Intern & Skilled Worker (Japan Placement)",
     "location": "ជប៉ុន",
     "work_type": "Full-time",
     "salary": "Negotiable",
     "benefits": "",
     "category": "HR & Administration",
-    "summary": "",
+    "summary": "AXEL ASIA recruits interns and skilled workers from Cambodia for placement with employers in Japan.\nSectors recruited for: agriculture (farming and livestock), manufacturing (food processing, industrial parts, sewing and garments), food manufacturing (milling, meat and seafood, packing, confectionery), elderly care (care work and daily-living support), construction (general and skilled trades), and hotels and cleaning (hotel housekeeping, hotel service, building cleaning).\nApplicants are placed according to the sector they choose.",
     "responsibilities": "• ដាំបន្លែ និងផ្លែឈើ\n• ដាំប៉េងប៉ោះ និងស្រ្តូប៊េរី\n• ផលិតផលកៅស៊ូ\n• កែច្នៃផលិតផលឧស្សាហកម្ម\n• ម៉ាស៊ីន និងលោហៈ\n• វាយនភណ្ឌ\n• កែច្នៃត្រី និងសាច់\n• វេចខ្ចប់ចំណីអាហារ\n• ផលិតអាហារក្នុងរោងចក្រ\n• ថែទាំមនុស្សចាស់\n• ជួយក្នុងជីវភាពប្រចាំថ្ងៃ\n• ជំនួយការថែទាំក្នុងមណ្ឌល\n• ការងារសំណង់\n• ការងារជំនាញតាមការដ្ឋាន\n• សម្អាតបន្ទប់សណ្ឋាគារ\n• សេវាកម្មសណ្ឋាគារ\n• សម្អាតអគារ",
     "source_file": "AXEL ASIA Human Resources Co., Ltd/JD_AXEL ASIA Human Resources Co., Ltd.docx.pdf",
     "requirements": {
       "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "Japanese"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Overseas Placement",
+        "Japan"
+      ],
+      "inferred_note": ""
+    }
+  },
+  {
+    "id": "ds-2958fcabd0fa-mep-site-engineer",
+    "company": "Cambodian Advanced Construction Project Management (CACPM) Co., Ltd",
+    "title": "MEP Site Engineer",
+    "location": "Phnom Penh, Cambodia",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "Manage mechanical, electrical, and plumbing work on site: timelines, budgets, and quality control.\nRead and produce drawings in AutoCAD and coordinate ELV, electrical, and mechanical systems with clients, engineers, and workers.\nCheck work against local and international building codes.\nRequires a bachelor's degree or certificate in mechanical or electrical engineering, 2-3 years of construction or site management experience, and a driving licence. English is an advantage.",
+    "responsibilities": "",
+    "source_file": "Cambodian Advanced Construction Project Management (CACPM) Co., Ltd/MEP Team Job Requirement (2) - Chheang Lavinn.pdf",
+    "requirements": {
+      "skills": [
+        "AutoCAD",
+        "Project Management",
+        "Electrical",
+        "Mechanical"
+      ],
       "experience": [
-        "HR & Administration"
+        "2+ Years' Experience"
+      ],
+      "education": [
+        "Bachelor's Degree"
+      ],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [
+        "Mechanical Engineering",
+        "Electrical Engineering"
+      ],
+      "duty_keywords": [
+        "Site Management",
+        "MEP Systems",
+        "Quality Control"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-2958fcabd0fa"
+  },
+  {
+    "id": "ds-2958fcabd0fa-mep-skilled-worker",
+    "company": "Cambodian Advanced Construction Project Management (CACPM) Co., Ltd",
+    "title": "MEP Skilled Worker",
+    "location": "Phnom Penh, Cambodia",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "Install, maintain, and repair mechanical, electrical, and plumbing systems on construction sites.\nRead technical drawings, blueprints, and schematics, and keep maintenance logs.\nRequires a high school diploma or technical certificate (HVAC or building maintenance is a plus), 2+ years with MEP systems, and good physical condition for work at heights and heavy lifting.",
+    "responsibilities": "",
+    "source_file": "Cambodian Advanced Construction Project Management (CACPM) Co., Ltd/MEP Team Job Requirement (2) - Chheang Lavinn.pdf",
+    "requirements": {
+      "skills": [
+        "Maintenance",
+        "Troubleshooting",
+        "Technical Drawings"
+      ],
+      "experience": [
+        "2+ Years' Experience"
       ],
       "education": [
         "High School / Vocational"
@@ -102,48 +176,48 @@
         "Khmer"
       ],
       "education_fields": [],
-      "duty_keywords": [],
-      "inferred_note": "Education and experience inferred from duties (no Qualification & Requirements section)."
-    }
+      "duty_keywords": [
+        "MEP Systems",
+        "Preventive Maintenance",
+        "Blueprints"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-2958fcabd0fa"
   },
   {
-    "id": "ds-2958fcabd0fa",
+    "id": "ds-2958fcabd0fa-mep-site-worker-helper",
     "company": "Cambodian Advanced Construction Project Management (CACPM) Co., Ltd",
-    "title": "MEP Site Engineer, MEP Skilled Worker, MEP Site Worker (Helper)",
+    "title": "MEP Site Worker (Helper)",
     "location": "Phnom Penh, Cambodia",
     "work_type": "Full-time",
     "salary": "Negotiable",
     "benefits": "",
     "category": "Engineering, Construction & Technical",
-    "summary": "• Bachelor's degree or certificate in a relevant engineering field (for MEP Site Engineer)\n• High school diploma or technical certification (for MEP Skilled Worker and MEP Site Worker)\n• 2+ years of experience in construction or site management (for MEP Site Engineer)\n• 2+ years of experience in a similar role (for MEP Skilled Worker)\n• 1-2 years of experience in a similar role or in the construction/site environment (for MEP Site Worker)\n• Proficiency in AutoCAD or Revit\n• Strong understanding of MEP systems",
-    "responsibilities": "• Manage project timelines, budgets, and quality control\n• Liaise with clients, engineers, and workers\n• Address site issues effectively\n• Manage and motivate site staff\n• Interpret technical drawings, blueprints, and schematics\n• Perform maintenance processes and methods\n• Assist with electrical, mechanical, and plumbing (MEP) tasks\n• Follow instructions and work under pressure",
+    "summary": "Assist technicians with electrical, mechanical, and plumbing tasks on site.\nCarry tools and materials, prepare work areas, and follow the site engineer's instructions.\nRequires a high school diploma, some technical experience or a certificate in a related field, and the ability to work under pressure.",
+    "responsibilities": "",
     "source_file": "Cambodian Advanced Construction Project Management (CACPM) Co., Ltd/MEP Team Job Requirement (2) - Chheang Lavinn.pdf",
     "requirements": {
       "skills": [
-        "AutoCAD",
-        "Quality Control",
-        "Electrical",
-        "Mechanical"
+        "Teamwork"
       ],
       "experience": [
-        "2+ Years' Experience",
         "1-2 Years' Experience"
       ],
       "education": [
-        "Bachelor's Degree",
-        "Associate Degree / Diploma",
         "High School / Vocational"
       ],
       "languages": [
-        "English"
+        "Khmer"
       ],
-      "education_fields": [
-        "Management",
-        "Engineering"
+      "education_fields": [],
+      "duty_keywords": [
+        "Material Handling",
+        "Site Support"
       ],
-      "duty_keywords": [],
       "inferred_note": ""
-    }
+    },
+    "split_from": "ds-2958fcabd0fa"
   },
   {
     "id": "ds-14ae936f5ed7",
@@ -1216,7 +1290,7 @@
   {
     "id": "ds-de5610a52f5a",
     "company": "GGear Group Co., Ltd",
-    "title": "2-ID SALES MANAGER",
+    "title": "ID Sales Manager",
     "location": "Phnom Penh",
     "work_type": "Full-time",
     "salary": "competitive",
@@ -1256,7 +1330,7 @@
   {
     "id": "ds-5d4cc9176c29",
     "company": "GGear Group Co., Ltd",
-    "title": "2. SMD-JDS Retail Promotion & Planning Manager",
+    "title": "Retail Promotion & Planning Manager",
     "location": "Phnom Penh",
     "work_type": "Full-time",
     "salary": "Negotiable",
@@ -1295,7 +1369,7 @@
   {
     "id": "ds-cef1c684cf44",
     "company": "GGear Group Co., Ltd",
-    "title": "4 RT& COR JDS Retail Training & Merchandising Manager",
+    "title": "Retail Training & Merchandising Manager",
     "location": "Phnom Penh",
     "work_type": "Full-time",
     "salary": "Negotiable",
@@ -1332,7 +1406,7 @@
   {
     "id": "ds-d4b6e53b92ce",
     "company": "GGear Group Co., Ltd",
-    "title": "Electrical Design Engineering",
+    "title": "Electrical Design Engineer",
     "location": "Phnom Penh, Cambodia",
     "work_type": "Full-time",
     "salary": "Negotiable",
@@ -1367,41 +1441,531 @@
     }
   },
   {
-    "id": "ds-a3ced1dbec04",
+    "id": "ds-a3ced1dbec04-e-commerce-manager",
     "company": "GGear Group Co., Ltd",
-    "title": "Hiring Plan Summary (33 Positions / 39 Headcount)",
-    "location": "Phnom Penh & Provinces",
+    "title": "E-commerce Manager",
+    "location": "Phnom Penh",
     "work_type": "Full-time",
     "salary": "Negotiable",
     "benefits": "",
     "category": "Sales, Business & Customer Service",
-    "summary": "GGear Group Co., Ltd recruitment summary across Retail & Corporate, MEP, Trading, and Elevator departments (33 positions, 39 total headcount across Phnom Penh, Sihanouk Ville, Kratie, Prey Veng, Svay Rieng, Tboung Khmum, Takeo, and Siem Reap).",
-    "responsibilities": "Retail & Corporate: E-commerce Manager (1), Retail Promotion & Planning Manager (1), Retail Training Manager (1), Brandshop Leader (Tboung Khmum, 1), Retail Sourcing Manager (1), Supplier Coordinator (1), Technician (Chhba Ampov, 1), Delivery (Chhba Ampov, 1), Branch Manager (Sihanouk Ville, 1), Stock Controller (Toul Kork, 1), Service Coordinator (1), Corporate Sales Manager (1), Sales Consultant (Tboung Khmum, 1), AC Technician (Siem Reap, 1)\nMEP & Elevator: MEP Sales Director (1), ID Sales Supervisor (1), Service Sales Manager (1), Project Sales Supervisor (1), MEP Project Director (1), Sales Engineer (1), Electrical Design Engineer (2), MVAC Design Engineer (2), PLFF Design Engineer (2), Senior MVAC Design Engineer (3), Senior MEP Project Coordinator (1), Pre Sales Engineer (1), ID Sales Manager (1)\nTrading: Area Sales Manager (Sihanouk Ville, 1), Sales Executive (Phnom Penh 2, Kratie 1, Prey Veng 1, Svay Rieng 1, Takeo 1)",
+    "summary": "GGear Group is recruiting for its Retail & Corporate department (Phnom Penh).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
     "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
     "requirements": {
-      "skills": [
-        "Leadership",
-        "Sales",
-        "Electrical"
-      ],
-      "experience": [
-        "Sales, Business & Customer Service"
-      ],
+      "skills": [],
+      "experience": [],
       "education": [],
       "languages": [
+        "Khmer",
         "English"
       ],
-      "education_fields": [
-        "Sales"
+      "education_fields": [],
+      "duty_keywords": [
+        "Retail & Corporate"
       ],
-      "duty_keywords": [],
       "inferred_note": ""
-    }
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-brandshop-leader",
+    "company": "GGear Group Co., Ltd",
+    "title": "Brandshop Leader",
+    "location": "Tboung Khmum",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Sales, Business & Customer Service",
+    "summary": "GGear Group is recruiting for its Retail & Corporate department (Tboung Khmum).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Retail & Corporate"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-retail-sourcing-manager",
+    "company": "GGear Group Co., Ltd",
+    "title": "Retail Sourcing Manager",
+    "location": "Phnom Penh",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Sales, Business & Customer Service",
+    "summary": "GGear Group is recruiting for its Retail & Corporate department (Phnom Penh).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Retail & Corporate"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-supplier-coordinator",
+    "company": "GGear Group Co., Ltd",
+    "title": "Supplier Coordinator",
+    "location": "Phnom Penh",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Sales, Business & Customer Service",
+    "summary": "GGear Group is recruiting for its Retail & Corporate department (Phnom Penh).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Retail & Corporate"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-retail-technician",
+    "company": "GGear Group Co., Ltd",
+    "title": "Retail Technician",
+    "location": "Chbar Ampov, Phnom Penh",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Sales, Business & Customer Service",
+    "summary": "GGear Group is recruiting for its Retail & Corporate department (Chbar Ampov, Phnom Penh).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Retail & Corporate"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-delivery-officer",
+    "company": "GGear Group Co., Ltd",
+    "title": "Delivery Officer",
+    "location": "Chbar Ampov, Phnom Penh",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Sales, Business & Customer Service",
+    "summary": "GGear Group is recruiting for its Retail & Corporate department (Chbar Ampov, Phnom Penh).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Retail & Corporate"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-stock-controller",
+    "company": "GGear Group Co., Ltd",
+    "title": "Stock Controller",
+    "location": "Toul Kork, Phnom Penh",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Sales, Business & Customer Service",
+    "summary": "GGear Group is recruiting for its Retail & Corporate department (Toul Kork, Phnom Penh).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Retail & Corporate"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-service-coordinator",
+    "company": "GGear Group Co., Ltd",
+    "title": "Service Coordinator",
+    "location": "Phnom Penh",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Sales, Business & Customer Service",
+    "summary": "GGear Group is recruiting for its Retail & Corporate department (Phnom Penh).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Retail & Corporate"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-corporate-sales-manager",
+    "company": "GGear Group Co., Ltd",
+    "title": "Corporate Sales Manager",
+    "location": "Phnom Penh",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Sales, Business & Customer Service",
+    "summary": "GGear Group is recruiting for its Retail & Corporate department (Phnom Penh).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Retail & Corporate"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-sales-consultant",
+    "company": "GGear Group Co., Ltd",
+    "title": "Sales Consultant",
+    "location": "Tboung Khmum",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Sales, Business & Customer Service",
+    "summary": "GGear Group is recruiting for its Retail & Corporate department (Tboung Khmum).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Retail & Corporate"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-ac-technician",
+    "company": "GGear Group Co., Ltd",
+    "title": "AC Technician",
+    "location": "Siem Reap",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Sales, Business & Customer Service",
+    "summary": "GGear Group is recruiting for its Retail & Corporate department (Siem Reap).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Retail & Corporate"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-mep-sales-director",
+    "company": "GGear Group Co., Ltd",
+    "title": "MEP Sales Director",
+    "location": "Phnom Penh",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "GGear Group is recruiting for its MEP & Elevator department (Phnom Penh).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "MEP & Elevator"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-service-sales-manager",
+    "company": "GGear Group Co., Ltd",
+    "title": "Service Sales Manager",
+    "location": "Phnom Penh",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "GGear Group is recruiting for its MEP & Elevator department (Phnom Penh).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "MEP & Elevator"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-project-sales-supervisor",
+    "company": "GGear Group Co., Ltd",
+    "title": "Project Sales Supervisor",
+    "location": "Phnom Penh",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "GGear Group is recruiting for its MEP & Elevator department (Phnom Penh).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "MEP & Elevator"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-mep-project-director",
+    "company": "GGear Group Co., Ltd",
+    "title": "MEP Project Director",
+    "location": "Phnom Penh",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "GGear Group is recruiting for its MEP & Elevator department (Phnom Penh).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "MEP & Elevator"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-sales-engineer",
+    "company": "GGear Group Co., Ltd",
+    "title": "Sales Engineer",
+    "location": "Phnom Penh",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "GGear Group is recruiting for its MEP & Elevator department (Phnom Penh).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "MEP & Elevator"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-senior-mep-project-coordinator",
+    "company": "GGear Group Co., Ltd",
+    "title": "Senior MEP Project Coordinator",
+    "location": "Phnom Penh",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "GGear Group is recruiting for its MEP & Elevator department (Phnom Penh).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "MEP & Elevator"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
+  },
+  {
+    "id": "ds-a3ced1dbec04-pre-sales-engineer",
+    "company": "GGear Group Co., Ltd",
+    "title": "Pre-Sales Engineer",
+    "location": "Phnom Penh",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "GGear Group is recruiting for its MEP & Elevator department (Phnom Penh).\n1 position open.\nApply through the KhmerCV team to be put forward for this position.",
+    "responsibilities": "",
+    "source_file": "GGear Group Co., Ltd/IMG_20261106_085853_251 - demon.jpg",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "MEP & Elevator"
+      ],
+      "inferred_note": ""
+    },
+    "headcount": 1,
+    "split_from": "ds-a3ced1dbec04"
   },
   {
     "id": "ds-d63add4a8b2e",
     "company": "GGear Group Co., Ltd",
-    "title": "JA Area Sales Manager V1.0",
+    "title": "Area Sales Manager",
     "location": "Phnom Penh",
     "work_type": "Full-time",
     "salary": "Negotiable",
@@ -1438,7 +2002,7 @@
   {
     "id": "ds-93286c1b4de2",
     "company": "GGear Group Co., Ltd",
-    "title": "JA Branch Manager (Retail) V1.0",
+    "title": "Branch Manager (Retail)",
     "location": "Sihanoukville",
     "work_type": "Full-time",
     "salary": "Negotiable",
@@ -1481,7 +2045,7 @@
   {
     "id": "ds-c6a43deb44ab",
     "company": "GGear Group Co., Ltd",
-    "title": "JA Sales Executive APS V1.0",
+    "title": "Sales Executive",
     "location": "Phnom Penh",
     "work_type": "Contract",
     "salary": "Negotiable",
@@ -1522,7 +2086,7 @@
   {
     "id": "ds-5da16590419b",
     "company": "GGear Group Co., Ltd",
-    "title": "of ID sale supervior",
+    "title": "ID Sales Supervisor",
     "location": "Phnom Penh, Cambodia",
     "work_type": "Full-time",
     "salary": "competitive",
@@ -1559,7 +2123,7 @@
   {
     "id": "ds-7a093b02d254",
     "company": "GGear Group Co., Ltd",
-    "title": "MVAC Design Engineer V1.0",
+    "title": "MVAC Design Engineer",
     "location": "Phnom Penh",
     "work_type": "Contract",
     "salary": "Negotiable",
@@ -1599,7 +2163,7 @@
   {
     "id": "ds-590ff56d4165",
     "company": "GGear Group Co., Ltd",
-    "title": "Plumbing and Fire Fighting Design Engineer",
+    "title": "Plumbing & Fire Fighting (PLFF) Design Engineer",
     "location": "Phnom Penh",
     "work_type": "Full-time",
     "salary": "Negotiable",
@@ -1637,7 +2201,7 @@
   {
     "id": "ds-528893f9b0f1",
     "company": "GGear Group Co., Ltd",
-    "title": "Senior MVAC Design Engineer V1.0",
+    "title": "Senior MVAC Design Engineer",
     "location": "Phnom Penh",
     "work_type": "Full-time",
     "salary": "Negotiable",
@@ -1676,7 +2240,7 @@
   {
     "id": "ds-039bbeb152f2",
     "company": "GGear Group Co., Ltd",
-    "title": "Senior Project Sales Executive  V1.0",
+    "title": "Senior Project Sales Executive",
     "location": "Phnom Penh",
     "work_type": "Full-time",
     "salary": "Negotiable",
@@ -1717,29 +2281,61 @@
     }
   },
   {
-    "id": "ds-549fdf2863a9",
+    "id": "ds-549fdf2863a9-business-development-executive",
     "company": "Gold Zone media Co.,Ltd",
-    "title": "Business Development Executive (EN&Ch), Managing Director Assistant, Sales and marketing Executive",
+    "title": "Business Development Executive (English & Chinese)",
+    "location": "Diamond Twin Tower, Koh Pich City, 12th floor, Sangkat Tonle Bassac, Khan Chamkamon, Phnom Penh",
+    "work_type": "Monday to Saturday 8:00am – 5:30pm (Mon-Sat), Break hour (12:00pm – 1:30pm)",
+    "salary": "450 - 700 USD/month",
+    "benefits": "",
+    "category": "Marketing, Media & Design",
+    "summary": "Find and introduce vendors for the company to work with.\nPrepare proposals and contracts, follow up on delivery, and manage the payment process.\nMaintain vendor relationships.\nRequires experience meeting clients face to face, strong communication skills, and English and Chinese.",
+    "responsibilities": "",
+    "source_file": "Gold Zone media Co.,Ltd/PPNJ-Gold Zone Media-JD - Gold Zone Media.pdf",
+    "requirements": {
+      "skills": [
+        "Business Development",
+        "Negotiation",
+        "Communication"
+      ],
+      "experience": [
+        "1-2 Years' Experience"
+      ],
+      "education": [
+        "Bachelor's Degree"
+      ],
+      "languages": [
+        "English",
+        "Chinese",
+        "Khmer"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Vendor Sourcing",
+        "Contracts",
+        "Client Meetings"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-549fdf2863a9"
+  },
+  {
+    "id": "ds-549fdf2863a9-managing-director-assistant",
+    "company": "Gold Zone media Co.,Ltd",
+    "title": "Managing Director Assistant",
     "location": "Diamond Twin Tower, Koh Pich City, 12th floor, Sangkat Tonle Bassac, Khan Chamkamon, Phnom Penh",
     "work_type": "Monday to Saturday 8:00am – 5:30pm (Mon-Sat), Break hour (12:00pm – 1:30pm)",
     "salary": "450$-700$ (for Business Development Executive)",
     "benefits": "",
     "category": "Marketing, Media & Design",
-    "summary": "• Business Development Executive: Have experience going out to meet clients; Strong Communication Skills; Kind, honest, and trustworthy\n• Managing Director Assistant: Bachelor’s degree; Proficiency in chinese & Laos or English language skills are a plus; At least 2 years of experience in an executive assistant or similar role; Strong organizational, communication, and coordination skills; Proficient in Microsoft Office (Word, Excel, PowerPoint); Ability to work independently and handle multiple tasks under pressure; High level of professionalism, integrity, and confidentiality\n• Sales and marketing Executive: Bachelor or above; majors in Marketing, Advertising, Media, Business Administration, or related fields are preferred; At least 2 years of experience in sales or market development; Experience in client development and achieving sales targets; candidates with existing client resources are preferred; Strong ability in new client development and sales conversion; Basic business negotiation and contract communication skills; Able to independently handle sales follow-up, client visits, and business development tasks; Able to work under pressure and adapt to sales performance targets; Responsible, proactive, and positive working attitude",
-    "responsibilities": "• Business Development Executive: Seek and introduce vendors to cooperate with the Company; Prepare proposals and contracts to vendors; Follow up on the implementation of the contracts; Follow up on the payment process; Maintain the relationship with vendors\n• Managing Director Assistant: Assist the Managing Director in daily administrative and operational matters; Coordinate and follow up on internal and external communications on behalf of the Managing Director; Prepare reports, presentations, meeting materials, and minutes; Provide translation and interpretation support for the Managing Director; Arrange schedules, meetings, travel, and business appointments; Support cross-department coordination and ensure smooth information flow; Handle confidential documents and information with discretion\n• Sales and marketing Executive: Develop new clients and achieve the company’s sales targets; Assist supervisors in achieving sales tasks and performance goals; Continuously expand potential client resources and increase business coverage; Establish and maintain long-term and stable client relationships; Conduct client follow-ups and visits to improve customer satisfaction and repeat business; Responsible for the daily maintenance and management of client and supplier resources; Coordinate business communication and cooperation between clients and resource providers",
+    "summary": "Support the Managing Director with daily administrative and operational work.\nCoordinate internal and external communication, prepare reports, presentations, and minutes, and arrange schedules, meetings, and travel.\nHandle confidential documents with discretion.\nRequires a bachelor's degree, at least 2 years as an executive assistant, Microsoft Office skills, and strong organisational and coordination ability. Chinese plus Lao or English is an advantage.",
+    "responsibilities": "",
     "source_file": "Gold Zone media Co.,Ltd/PPNJ-Gold Zone Media-JD - Gold Zone Media.pdf",
     "requirements": {
       "skills": [
-        "Excel",
-        "Word",
-        "PowerPoint",
+        "Organization",
         "Microsoft Office",
-        "Operations Coordination",
-        "Communication",
-        "Leadership",
-        "Sales",
-        "Negotiation",
-        "Marketing"
+        "Communication"
       ],
       "experience": [
         "2 Years' Experience"
@@ -1748,20 +2344,55 @@
         "Bachelor's Degree"
       ],
       "languages": [
+        "Khmer",
         "English",
         "Chinese"
       ],
-      "education_fields": [
-        "Business Administration",
-        "Management",
-        "Marketing",
-        "Sales"
-      ],
+      "education_fields": [],
       "duty_keywords": [
-        "Client Acquisition"
+        "Executive Support",
+        "Scheduling",
+        "Report Writing"
       ],
       "inferred_note": ""
-    }
+    },
+    "split_from": "ds-549fdf2863a9"
+  },
+  {
+    "id": "ds-549fdf2863a9-sales-and-marketing-executive",
+    "company": "Gold Zone media Co.,Ltd",
+    "title": "Sales and Marketing Executive",
+    "location": "Diamond Twin Tower, Koh Pich City, 12th floor, Sangkat Tonle Bassac, Khan Chamkamon, Phnom Penh",
+    "work_type": "Monday to Saturday 8:00am – 5:30pm (Mon-Sat), Break hour (12:00pm – 1:30pm)",
+    "salary": "450$-700$ (for Business Development Executive)",
+    "benefits": "",
+    "category": "Marketing, Media & Design",
+    "summary": "Develop new clients and meet the company's sales targets.\nSupport supervisors on sales tasks, expand the client base, and maintain long-term relationships through follow-ups and visits.\nMaintain client and supplier records and coordinate communication between them.",
+    "responsibilities": "",
+    "source_file": "Gold Zone media Co.,Ltd/PPNJ-Gold Zone Media-JD - Gold Zone Media.pdf",
+    "requirements": {
+      "skills": [
+        "Sales",
+        "Marketing",
+        "Customer Relationship"
+      ],
+      "experience": [],
+      "education": [
+        "Bachelor's Degree"
+      ],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Client Acquisition",
+        "Sales Targets",
+        "Client Visits"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-549fdf2863a9"
   },
   {
     "id": "ds-e517c37c5965",
@@ -1833,7 +2464,7 @@
   {
     "id": "ds-d26a69a022c5",
     "company": "J.Y.PARK CO.,LTD",
-    "title": "Professional Photo Video Editor Job Description",
+    "title": "Professional Photo & Video Editor",
     "location": "Phnom Penh",
     "work_type": "Full-time",
     "salary": "Negotiable",
@@ -1912,10 +2543,10 @@
     "title": "Finance Manager",
     "location": "Phnom Penh, Cambodia",
     "work_type": "Full-time",
-    "salary": "$1,000 to $1,300",
+    "salary": "1,000 - 1,300 USD/month",
     "benefits": "",
     "category": "IT, CSE & Finance",
-    "summary": "",
+    "summary": "Prepare monthly sales, stock, and gross-profit reports, and cost analysis by sales head and associate.\nVerify daily sales invoices and sales agreements, and check customer rebates, product schemes, and selling prices each quarter.\nRun accounts receivable and credit control: weekly credit reports, credit exposure, and overdue balances.\nCompute and process monthly staff and customer incentive payments.",
     "responsibilities": "• Management Reporting — Prepare monthly Sales Reports (all principals), Stock & Gross Profit Reports (generic products), and Cost Head/Associate-wise Sales & Marketing Analysis.\n• Sales Invoice & Agreement Control — Review and verify daily sales invoices; review and acknowledge sales agreements, ensuring credit terms are correctly applied.\n• Pricing, Scheme & Rebate Verification — Review and verify customer rebates, product schemes, and product selling prices on a quarterly or as-required basis, and process rebate releases.\n• Accounts Receivable & Credit Management — Prepare weekly credit reports, and monitor customer credit exposure and overdue balances.\n• Incentive Payment Management — Compute, validate, and process monthly staff and customer incentive payments in line with approved policies.\n• Principal Reimbursement Claims — Prepare and submit principal reimbursement claims on quarterly and monthly cycles.\n• Expense & Payment Processing — Review operating expenses, process payments, and maintain/update the pending payment requisition list monthly.\n• Letter of Credit (LC) Management — Process and monitor LC transactions, update LC payment status, and provide regular feedback to principals.\n• Accounting, Reconciliation & Audit — Perform monthly bank reconciliations and journal entries, assist bookkeeping for financial statements, and support annual FS audits including clearance of pending supporting documents.\n• Payroll, Tax & Staff Records — Review and upload monthly payroll, prepare monthly tax declarations and annual Tax on Income (TOI) filings, and maintain staff information and medical allowance trackers.",
     "source_file": "JHC SERVICE (CAMBODIA) CO., LTD/Finance Manager_JD - Khiev Sreyleak.pdf",
     "requirements": {
@@ -2427,14 +3058,14 @@
   },
   {
     "id": "ds-60919e00f1c4",
-    "company": "khmer Alldrim",
-    "title": "Retail Store & Souvenir Shop Staff (Khmer Alldrim)",
+    "company": "Khmer Alldrim",
+    "title": "Retail Store & Souvenir Shop Staff",
     "location": "Phnom Penh, Cambodia",
     "work_type": "Full-time",
     "salary": "Negotiable",
     "benefits": "",
     "category": "Sales, Business & Customer Service",
-    "summary": "Information extracted from Khmer Alldrim store display photos (7 images in folder showing retail products and pricing).",
+    "summary": "Retail store and souvenir shop in Phnom Penh hiring shop staff.\nServe walk-in customers, present and sell the shop's products, handle payment, and keep the shop floor tidy.",
     "responsibilities": "Retail store operations and customer service for Cambodian organic food & handicraft shop (cashew nuts, mango, cinnamon honey sticks, Kampot pepper, noni powder, palm sugar, woven baskets, scarves, souvenirs).",
     "source_file": "khmer Alldrim/20261104_105452 - 강미선.jpg",
     "requirements": {
@@ -3354,65 +3985,285 @@
     }
   },
   {
-    "id": "ds-cc6491898a64",
+    "id": "ds-cc6491898a64-welder",
     "company": "R&S STEEL (CAMBODIA) CO., LTD",
-    "title": "RS job requirement",
+    "title": "Welder",
     "location": "Phnom Penh, Cambodia",
     "work_type": "Full-time",
     "salary": "Negotiable",
     "benefits": "",
     "category": "Engineering, Construction & Technical",
-    "summary": "1. Welders\nIndividuals capable of operating welding equipment.\nThose with experience in welding at construction sites or manufacturing plants.\nExperience in welding general machinery, gas piping, or ship hulls.\nIndividuals who already possess welding skills.\nIndividuals interested in learning welding skills.\n2. Machinists/Machine Operators\nIndividuals with experience in manufacturing products using machinery.\nThose with experience in or an interest in operating injection molding machines.\nIndividuals with experience in machinery fabrication.\nIndividuals interested in learning machinery fabrication.\n3. General Laborers\nIndividuals interested in working as general laborers in a manufacturing plant.\n4. Construction Workers\nIndividuals with experience in—or an interest in learning—rebar work.\nIndividuals with experience in—or an interest in learning—formwork.\nIndividuals with experience in—or an interest in—concrete work.\nIndividuals with experience in—or an interest in—other construction-related tasks.\n5. Managers/Supervisors\nIndividuals with an understanding of machinery and electrical systems, and the ability to oversee their operation.\nIndividuals with strong personnel management skills.",
+    "summary": "Weld steel and metal components for rebar and construction products.\nOperate welding equipment on construction sites or in a manufacturing plant.\nExperience welding general machinery, gas piping, or ship hulls is an advantage.\nApplicants who want to learn welding are considered.",
     "responsibilities": "",
     "source_file": "R&S STEEL (CAMBODIA) CO., LTD/RS job requirement.docx",
     "requirements": {
       "skills": [
-        "Leadership",
-        "Electrical"
+        "Welding"
       ],
-      "experience": [
-        "Engineering, Construction & Technical"
-      ],
+      "experience": [],
       "education": [],
       "languages": [
         "English"
       ],
-      "education_fields": [
-        "Management"
+      "education_fields": [],
+      "duty_keywords": [
+        "Welding",
+        "Metal Fabrication"
       ],
-      "duty_keywords": [],
       "inferred_note": ""
-    }
+    },
+    "split_from": "ds-cc6491898a64"
   },
   {
-    "id": "ds-314c0b787fa6",
-    "company": "Roadstar Kh Auto Co., Ltd",
-    "title": "General service technician, EV battery specialist technician, Auto body paint technician, Vehicle body repair technician",
+    "id": "ds-cc6491898a64-machinist-machine-operator",
+    "company": "R&S STEEL (CAMBODIA) CO., LTD",
+    "title": "Machinist / Machine Operator",
     "location": "Phnom Penh, Cambodia",
     "work_type": "Full-time",
     "salary": "Negotiable",
     "benefits": "",
     "category": "Engineering, Construction & Technical",
-    "summary": "",
-    "responsibilities": "• General service technician: vehicle service and repair for ICE and Diesel models.\n• EV battery specialist technician: specialized in battery, diagnosis, repair and troubleshooting.\n• Auto body paint technician: professional vehicle painting and refinishing.\n• Vehicle body repair technician: repairs dents, deformation, and accident damage.",
-    "source_file": "Roadstar Kh Auto Co., Ltd/Core Responsibilities of Technician - Kim Sreang.pdf",
+    "summary": "Manufacture products using machinery, including injection molding machines.\nFabricate machine parts and keep production equipment running.\nExperience in machinery fabrication is an advantage.\nApplicants who want to learn machinery fabrication are considered.",
+    "responsibilities": "",
+    "source_file": "R&S STEEL (CAMBODIA) CO., LTD/RS job requirement.docx",
     "requirements": {
       "skills": [
-        "Problem-Solving"
+        "Machine Operation"
       ],
-      "experience": [
-        "Engineering, Construction & Technical"
-      ],
-      "education": [
-        "High School / Vocational"
-      ],
+      "experience": [],
+      "education": [],
       "languages": [
         "English"
       ],
       "education_fields": [],
-      "duty_keywords": [],
-      "inferred_note": "Education and experience inferred from duties (no Qualification & Requirements section)."
-    }
+      "duty_keywords": [
+        "Machining",
+        "Injection Molding",
+        "Machinery Fabrication"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-cc6491898a64"
+  },
+  {
+    "id": "ds-cc6491898a64-general-laborer",
+    "company": "R&S STEEL (CAMBODIA) CO., LTD",
+    "title": "General Laborer",
+    "location": "Phnom Penh, Cambodia",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "General labour inside a manufacturing plant.\nLoad, move, and prepare materials for production and site work.\nNo previous experience is required.",
+    "responsibilities": "",
+    "source_file": "R&S STEEL (CAMBODIA) CO., LTD/RS job requirement.docx",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "General Labor",
+        "Material Handling"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-cc6491898a64"
+  },
+  {
+    "id": "ds-cc6491898a64-construction-worker",
+    "company": "R&S STEEL (CAMBODIA) CO., LTD",
+    "title": "Construction Worker",
+    "location": "Phnom Penh, Cambodia",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "Rebar, formwork, and concrete work on construction sites.\nExperience in any of the three trades is welcome.\nApplicants who want to learn the trade are considered.",
+    "responsibilities": "",
+    "source_file": "R&S STEEL (CAMBODIA) CO., LTD/RS job requirement.docx",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Rebar",
+        "Formwork",
+        "Concrete Work"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-cc6491898a64"
+  },
+  {
+    "id": "ds-cc6491898a64-manager-supervisor",
+    "company": "R&S STEEL (CAMBODIA) CO., LTD",
+    "title": "Manager / Supervisor",
+    "location": "Phnom Penh, Cambodia",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "Supervise machinery and electrical systems and oversee their operation.\nManage production staff and day-to-day plant supervision.\nRequires an understanding of machinery and electrical systems plus strong personnel management skills.",
+    "responsibilities": "",
+    "source_file": "R&S STEEL (CAMBODIA) CO., LTD/RS job requirement.docx",
+    "requirements": {
+      "skills": [
+        "Leadership"
+      ],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Personnel Management",
+        "Machinery Oversight"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-cc6491898a64"
+  },
+  {
+    "id": "ds-314c0b787fa6-general-service-technician",
+    "company": "Roadstar Kh Auto Co., Ltd",
+    "title": "General Service Technician",
+    "location": "Phnom Penh, Cambodia",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "Service and repair petrol, diesel, and ICE vehicles.\nRun diagnostics, carry out scheduled maintenance, and report faults to the workshop supervisor.",
+    "responsibilities": "",
+    "source_file": "Roadstar Kh Auto Co., Ltd/Core Responsibilities of Technician - Kim Sreang.pdf",
+    "requirements": {
+      "skills": [
+        "Vehicle Repair",
+        "Troubleshooting"
+      ],
+      "experience": [],
+      "education": [
+        "High School / Vocational"
+      ],
+      "languages": [
+        "Khmer"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Vehicle Service",
+        "Diagnostics"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-314c0b787fa6"
+  },
+  {
+    "id": "ds-314c0b787fa6-ev-battery-specialist-technician",
+    "company": "Roadstar Kh Auto Co., Ltd",
+    "title": "EV Battery Specialist Technician",
+    "location": "Phnom Penh, Cambodia",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "Diagnose, repair, and troubleshoot electric-vehicle battery packs.\nTest cells and battery management systems, and document every repair.",
+    "responsibilities": "",
+    "source_file": "Roadstar Kh Auto Co., Ltd/Core Responsibilities of Technician - Kim Sreang.pdf",
+    "requirements": {
+      "skills": [
+        "Battery Systems",
+        "Electrical",
+        "Troubleshooting"
+      ],
+      "experience": [],
+      "education": [
+        "High School / Vocational"
+      ],
+      "languages": [
+        "Khmer"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Battery Diagnosis",
+        "EV Repair"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-314c0b787fa6"
+  },
+  {
+    "id": "ds-314c0b787fa6-auto-body-paint-technician",
+    "company": "Roadstar Kh Auto Co., Ltd",
+    "title": "Auto Body Paint Technician",
+    "location": "Phnom Penh, Cambodia",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "Prepare, paint, and refinish vehicle bodywork to a professional standard.\nMatch colours, sand and mask panels, and keep the paint booth clean.",
+    "responsibilities": "",
+    "source_file": "Roadstar Kh Auto Co., Ltd/Core Responsibilities of Technician - Kim Sreang.pdf",
+    "requirements": {
+      "skills": [
+        "Painting",
+        "Attention to Detail"
+      ],
+      "experience": [],
+      "education": [
+        "High School / Vocational"
+      ],
+      "languages": [
+        "Khmer"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Vehicle Painting",
+        "Refinishing"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-314c0b787fa6"
+  },
+  {
+    "id": "ds-314c0b787fa6-vehicle-body-repair-technician",
+    "company": "Roadstar Kh Auto Co., Ltd",
+    "title": "Vehicle Body Repair Technician",
+    "location": "Phnom Penh, Cambodia",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "Repair dents, deformation, and accident damage on vehicle bodies.\nStraighten panels, replace damaged parts, and restore the body to shape.",
+    "responsibilities": "",
+    "source_file": "Roadstar Kh Auto Co., Ltd/Core Responsibilities of Technician - Kim Sreang.pdf",
+    "requirements": {
+      "skills": [
+        "Vehicle Repair",
+        "Metalwork"
+      ],
+      "experience": [],
+      "education": [
+        "High School / Vocational"
+      ],
+      "languages": [
+        "Khmer"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Body Repair",
+        "Panel Beating"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-314c0b787fa6"
   },
   {
     "id": "ds-d758fbd97c15",
@@ -4920,7 +5771,7 @@
     "salary": "Negotiable",
     "benefits": "",
     "category": "Marketing, Media & Design",
-    "summary": "",
+    "summary": "Marketing Manager for Saisons Brother Holding in Phnom Penh, reporting to the Chief Marketing Officer on a permanent contract.",
     "responsibilities": "",
     "source_file": "SAISONS BROTHER HOLDING CO.,LTD/JDRA-Marketing Manager - dara post.pdf",
     "requirements": {
@@ -5529,7 +6380,7 @@
   {
     "id": "ds-fa423236ddb6",
     "company": "SUN & MOON HOTELS",
-    "title": "JD-001 SMR Chief Manager",
+    "title": "Chief Manager - Engineering (SMR Hotel)",
     "location": "Phnom Penh, Cambodia",
     "work_type": "Full-time",
     "salary": "Negotiable",
@@ -5658,51 +6509,159 @@
     }
   },
   {
-    "id": "ds-ffeed7be21e6",
+    "id": "ds-ffeed7be21e6-korean-khmer-interpreter",
     "company": "TAEIL TECH(CAMBODIA) CO.,LTD",
-    "title": "TAEILTECH (CAMBODIA) CO.,LTD",
+    "title": "Korean-Khmer Interpreter (Manager Level)",
     "location": "Kandal",
     "work_type": "Full-time",
     "salary": "Negotiable",
     "benefits": "",
-    "category": "Logistics, Warehouse & Driver",
-    "summary": "Bachelor's degree or higher.\nFluent in Korean, Khmer, and English.\nStrong communication and interpersonal skills.\nExperience in manufacturing environments preferred.\nManagerial experience is an advantage.\nExperience in automotive parts manufacturing or wire harness production.\nExperience supporting Korean expatriate managers.\n2. Position: Accounting Manager\nDepartment: Finance & Accounting\nJob Description\nManage accounting and financial operations of the company.\nPrepare monthly, quarterly, and annual financial reports.\nEnsure compliance with Cambodian accounting, tax, and regulatory requirements.\nCoordinate tax filings, audits, and statutory reporting.\nMonitor company budgets, cash flow, and financial controls.\nSupport cost analysis and financial planning for manufacturing operations.\nConduct cost analysis and support financial planning for automotive wire harness manufacturing operations.\nQualifications\nBachelor's degree in Accounting, Finance, or related field.\nStrong knowledge of accounting and taxation.\nExperience in manufacturing accounting preferred.\nGood analytical and reporting skills.\nManagement experience preferred.\n3. Position: HR & Administration Manager\nDepartment: Human Resources & Administration\nJob Description\nManage recruitment, onboarding, and employee relations.\nDevelop and implement HR policies and procedures.\nOversee payroll, attendance, leave records, and personnel administration.\nEnsure compliance with labor laws and company regulations.\nOrganize employee training and development programs.\nManage general administration and office operations.\nCoordinate communication and engagement activities between management and employees.\nSupport communication between management and employees.\nPrepare HR reports, manpower planning, and workforce analysis for management.\nSupport the operational requirements of automotive wire harness manufacturing activities.\nQualifications\nBachelor's degree in Human Resources, Business Administration, or related field.\nKnowledge of labor laws and HR management practices.\nStrong leadership and organizational skills.\nExperience in manufacturing companies preferred.\nGood communication skills in English.\n  Previous managerial or supervisory experience is preferred.\n  Knowledge of Cambodian labor regulations and employee relations is an advantage\n4. Position: Technical Manager (Machine Installation & Maintenance)\nDepartment: Engineering & Maintenance\nJob Description\nManage installation, maintenance, and repair of wire harness production machinery and equipment.\nLead preventive and corrective maintenance programs.\nTroubleshoot equipment failures and minimize production downtime.\nImprove machine efficiency, productivity, and operational reliability.\nEnsure compliance with safety, quality, and maintenance standards.\nSupport production line setup, process improvement, and equipment commissioning.\nSupervise maintenance technicians and technical staff.\nQualifications\nBachelor's degree in Mechanical Engineering, Electrical Engineering, Mechatronics, or related field.\nExperience in machinery installation and maintenance.\nStrong troubleshooting and problem-solving skills.\nExperience in automotive parts or wire harness manufacturing is preferred.\nLeadership and team management experience preferred.",
+    "category": "HR & Administration",
+    "summary": "Interpret between Korean management and Khmer staff in meetings, training sessions, and daily operations.\nTranslate production, quality, technical, and administrative documents.\nSupport recruitment, labour relations, and coordination with government agencies, customers, and suppliers.\nRequires a bachelor's degree and fluency in Korean, Khmer, and English.",
     "responsibilities": "",
     "source_file": "TAEIL TECH(CAMBODIA) CO.,LTD/TAEILTECH (CAMBODIA) CO.,LTD - Hing Channrorttana.docx",
     "requirements": {
       "skills": [
-        "Operations Coordination",
-        "Communication",
-        "Teamwork",
-        "Problem-Solving",
-        "Leadership",
+        "Interpretation",
+        "Translation"
+      ],
+      "experience": [],
+      "education": [
+        "Bachelor's Degree"
+      ],
+      "languages": [
+        "Korean",
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [
+        "Administration"
+      ],
+      "duty_keywords": [
+        "Interpretation",
+        "Document Translation"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-ffeed7be21e6"
+  },
+  {
+    "id": "ds-ffeed7be21e6-accounting-manager",
+    "company": "TAEIL TECH(CAMBODIA) CO.,LTD",
+    "title": "Accounting Manager",
+    "location": "Kandal",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "IT, CSE & Finance",
+    "summary": "Manage the accounting and financial operations of the company.\nPrepare monthly, quarterly, and annual financial reports and coordinate tax filings, audits, and statutory reporting.\nMonitor budgets, cash flow, and financial controls, and support cost analysis for wire-harness manufacturing.\nRequires a bachelor's degree in Accounting or Finance; manufacturing accounting experience is preferred.",
+    "responsibilities": "",
+    "source_file": "TAEIL TECH(CAMBODIA) CO.,LTD/TAEILTECH (CAMBODIA) CO.,LTD - Hing Channrorttana.docx",
+    "requirements": {
+      "skills": [
         "Accounting",
         "Tax",
-        "Electrical",
-        "Mechanical"
+        "Financial Reporting"
       ],
-      "experience": [
-        "Logistics, Warehouse & Driver"
-      ],
+      "experience": [],
       "education": [
         "Bachelor's Degree"
       ],
       "languages": [
         "Khmer",
-        "English",
-        "Korean"
+        "English"
       ],
       "education_fields": [
-        "Business Administration",
-        "Operations",
         "Accounting",
-        "Finance",
-        "Management",
-        "Human Resources"
+        "Finance"
       ],
-      "duty_keywords": [],
+      "duty_keywords": [
+        "Tax Filing",
+        "Budgeting",
+        "Financial Reporting"
+      ],
       "inferred_note": ""
-    }
+    },
+    "split_from": "ds-ffeed7be21e6"
+  },
+  {
+    "id": "ds-ffeed7be21e6-hr-administration-manager",
+    "company": "TAEIL TECH(CAMBODIA) CO.,LTD",
+    "title": "HR & Administration Manager",
+    "location": "Kandal",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "HR & Administration",
+    "summary": "Manage recruitment, onboarding, and employee relations.\nDevelop HR policies, oversee payroll, attendance, leave records, and personnel administration.\nEnsure compliance with Cambodian labour law and company regulations.\nRequires a bachelor's degree in Human Resources or Business Administration.",
+    "responsibilities": "",
+    "source_file": "TAEIL TECH(CAMBODIA) CO.,LTD/TAEILTECH (CAMBODIA) CO.,LTD - Hing Channrorttana.docx",
+    "requirements": {
+      "skills": [
+        "Human Resources",
+        "Payroll",
+        "Recruitment"
+      ],
+      "experience": [],
+      "education": [
+        "Bachelor's Degree"
+      ],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [
+        "Human Resources",
+        "Business Administration"
+      ],
+      "duty_keywords": [
+        "Recruitment",
+        "Payroll",
+        "Labor Law"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-ffeed7be21e6"
+  },
+  {
+    "id": "ds-ffeed7be21e6-technical-manager-machine-maintenance",
+    "company": "TAEIL TECH(CAMBODIA) CO.,LTD",
+    "title": "Technical Manager (Machine Installation & Maintenance)",
+    "location": "Kandal",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "Manage installation, maintenance, and repair of wire-harness production machinery and equipment.\nLead preventive and corrective maintenance programs and troubleshoot equipment failures to minimise downtime.\nSupervise maintenance technicians and support line setup and commissioning.\nRequires a bachelor's degree in Mechanical Engineering, Electrical Engineering, or Mechatronics.",
+    "responsibilities": "",
+    "source_file": "TAEIL TECH(CAMBODIA) CO.,LTD/TAEILTECH (CAMBODIA) CO.,LTD - Hing Channrorttana.docx",
+    "requirements": {
+      "skills": [
+        "Mechanical",
+        "Electrical",
+        "Maintenance"
+      ],
+      "experience": [],
+      "education": [
+        "Bachelor's Degree"
+      ],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [
+        "Mechanical Engineering",
+        "Electrical Engineering",
+        "Mechatronics"
+      ],
+      "duty_keywords": [
+        "Machine Installation",
+        "Preventive Maintenance",
+        "Troubleshooting"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-ffeed7be21e6"
   },
   {
     "id": "ds-225745aed925",
@@ -5751,33 +6710,262 @@
     }
   },
   {
-    "id": "ds-afb107451e0f",
+    "id": "ds-afb107451e0f-hostess-ticketing",
     "company": "VET Express Co.,Ltd",
-    "title": "Multiple Positions (សំនើជ្រើសរើសបុគ្គលិកប្រចាំខែវិច្ឆិកា ឆ្នាំ ២០២៣)",
-    "location": "Various",
+    "title": "Hostess / Ticketing Officer",
+    "location": "Phnom Penh (Khuong Nuong branch)",
     "work_type": "Full-time",
     "salary": "Negotiable",
     "benefits": "",
-    "category": "HR & Administration",
-    "summary": "",
+    "category": "Sales, Business & Customer Service",
+    "summary": "Welcome passengers and handle ticketing at the VET AIR BUS counter in Phnom Penh (Khuong Nuong branch).\nFive positions open.",
     "responsibilities": "",
     "source_file": "VET Express Co.,Ltd/202611_Job vacancy Career Fair.pdf",
     "requirements": {
-      "skills": [],
-      "experience": [
-        "HR & Administration"
+      "skills": [
+        "Customer Service",
+        "Communication"
       ],
-      "education": [
-        "High School / Vocational"
-      ],
+      "experience": [],
+      "education": [],
       "languages": [
         "Khmer",
         "English"
       ],
       "education_fields": [],
-      "duty_keywords": [],
-      "inferred_note": "Education and experience inferred from duties (no Qualification & Requirements section)."
-    }
+      "duty_keywords": [
+        "Ticketing",
+        "Passenger Service"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-afb107451e0f"
+  },
+  {
+    "id": "ds-afb107451e0f-marketing-officer",
+    "company": "VET Express Co.,Ltd",
+    "title": "Marketing Officer (Logistics)",
+    "location": "Phnom Penh (head office)",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Marketing, Media & Design",
+    "summary": "Run marketing activities for the logistics business unit from the Phnom Penh head office.",
+    "responsibilities": "",
+    "source_file": "VET Express Co.,Ltd/202611_Job vacancy Career Fair.pdf",
+    "requirements": {
+      "skills": [
+        "Marketing",
+        "Communication"
+      ],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Marketing Campaigns",
+        "Logistics"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-afb107451e0f"
+  },
+  {
+    "id": "ds-afb107451e0f-training-supervisor",
+    "company": "VET Express Co.,Ltd",
+    "title": "Training Supervisor",
+    "location": "Phnom Penh (head office)",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "HR & Administration",
+    "summary": "Plan and run staff training for the Training and Development unit at the Phnom Penh head office.",
+    "responsibilities": "",
+    "source_file": "VET Express Co.,Ltd/202611_Job vacancy Career Fair.pdf",
+    "requirements": {
+      "skills": [
+        "Training",
+        "Leadership"
+      ],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Staff Training",
+        "Training Programs"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-afb107451e0f"
+  },
+  {
+    "id": "ds-afb107451e0f-operations-supervisor-agriculture",
+    "company": "VET Express Co.,Ltd",
+    "title": "Operations Supervisor (Agriculture)",
+    "location": "Phnom Penh (head office)",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Logistics, Warehouse & Driver",
+    "summary": "Supervise day-to-day operations for VET Agriculture at the Phnom Penh head office.",
+    "responsibilities": "",
+    "source_file": "VET Express Co.,Ltd/202611_Job vacancy Career Fair.pdf",
+    "requirements": {
+      "skills": [
+        "Leadership",
+        "Operations"
+      ],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Operations Supervision",
+        "Agriculture"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-afb107451e0f"
+  },
+  {
+    "id": "ds-afb107451e0f-operations-manager-cool-heavy-truck",
+    "company": "VET Express Co.,Ltd",
+    "title": "Operations Manager (Cool & Heavy Truck)",
+    "location": "Phnom Penh branch",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Logistics, Warehouse & Driver",
+    "summary": "Manage the cool-chain and heavy-truck fleet from the Phnom Penh branch.",
+    "responsibilities": "",
+    "source_file": "VET Express Co.,Ltd/202611_Job vacancy Career Fair.pdf",
+    "requirements": {
+      "skills": [
+        "Leadership",
+        "Fleet Management"
+      ],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Fleet Operations",
+        "Cold Chain"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-afb107451e0f"
+  },
+  {
+    "id": "ds-afb107451e0f-it-support",
+    "company": "VET Express Co.,Ltd",
+    "title": "IT Support",
+    "location": "Phnom Penh (head office)",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "IT, CSE & Finance",
+    "summary": "Provide IT support for VET Energy: hardware, software, and network troubleshooting for staff.",
+    "responsibilities": "",
+    "source_file": "VET Express Co.,Ltd/202611_Job vacancy Career Fair.pdf",
+    "requirements": {
+      "skills": [
+        "IT Support",
+        "Troubleshooting"
+      ],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "IT Support",
+        "Network Troubleshooting"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-afb107451e0f"
+  },
+  {
+    "id": "ds-afb107451e0f-accounting-officer",
+    "company": "VET Express Co.,Ltd",
+    "title": "Accounting Officer",
+    "location": "Phnom Penh (head office)",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "IT, CSE & Finance",
+    "summary": "Handle day-to-day accounting for VET Energy: records, invoices, and monthly reports.",
+    "responsibilities": "",
+    "source_file": "VET Express Co.,Ltd/202611_Job vacancy Career Fair.pdf",
+    "requirements": {
+      "skills": [
+        "Accounting",
+        "Excel"
+      ],
+      "experience": [],
+      "education": [
+        "Bachelor's Degree"
+      ],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [
+        "Accounting"
+      ],
+      "duty_keywords": [
+        "Bookkeeping",
+        "Monthly Reporting"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-afb107451e0f"
+  },
+  {
+    "id": "ds-afb107451e0f-night-shift-driver",
+    "company": "VET Express Co.,Ltd",
+    "title": "Night-Shift Driver",
+    "location": "Phnom Penh branch",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Logistics, Warehouse & Driver",
+    "summary": "Drive cool and heavy trucks on the night shift for the Phnom Penh branch.\nTwo positions open.",
+    "responsibilities": "",
+    "source_file": "VET Express Co.,Ltd/202611_Job vacancy Career Fair.pdf",
+    "requirements": {
+      "skills": [
+        "Driving"
+      ],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Truck Driving",
+        "Night Shift"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-afb107451e0f"
   },
   {
     "id": "ds-811918442b53",
@@ -6309,13 +7497,13 @@
   {
     "id": "ds-5f8211661cc1",
     "company": "VET Express Co.,Ltd",
-    "title": "ប្រធានរដ្ឋបាលប្រចាំតំបន់",
+    "title": "Regional Admin Manager",
     "location": "Phnom Penh, Cambodia",
     "work_type": "Full-time",
     "salary": "Negotiable",
     "benefits": "",
     "category": "HR & Administration",
-    "summary": "",
+    "summary": "Lead and supervise the administrative operation of one region, reporting to the head of administration at head office.\nSet daily, monthly, and annual administration plans, assign work, and review the performance of administration staff.\nLead and develop the administration team, and resolve day-to-day administration problems.\nManage office facilities, equipment, stationery, and company assets.",
     "responsibilities": "• រៀបចំផែនការការងាររដ្ឋបាលប្រចាំថ្ងៃ ប្រចាំខែ និងប្រចាំឆ្នាំ\n• បែងចែកការងារ និងត្រួតពិនិត្យលទ្ធផលការងាររបស់បុគ្គលិករដ្ឋបាល\n• ដឹកនាំ និងអភិវឌ្ឍសមត្ថភាពក្រុមការងារ\n• ដោះស្រាយបញ្ហារដ្ឋបាល និងបញ្ហាប្រឈមក្នុងការងារ\n• គ្រប់គ្រង Office Facilities, Equipment និង Stationery\n• ត្រួតពិនិត្យការថែទាំអគារ ការិយាល័យ និងបរិក្ខារ\n• គ្រប់គ្រងបញ្ជីទ្រព្យសម្បត្តិរបស់ក្រុមហ៊ុន\n• ធានាឱ្យការប្រើប្រាស់សម្ភារមានប្រសិទ្ធភាព និងចៀសវាងការខាតបង់\n• គ្រប់គ្រងការងារ Reception, Messenger, Driver, Cleaner និងសេវារដ្ឋបាលផ្សេងៗ\n• រៀបចំ និងសម្របសម្រួលកិច្ចប្រជុំ ព្រឹត្តិការណ៍ និងកម្មវិធីរបស់ក្រុមហ៊ុន\n• គាំទ្រការងាររបស់គ្រប់នាយកដ្ឋានតាមតម្រូវការ\n• រៀបចំ និងគ្រប់គ្រង Administrative Budget\n• ត្រួតពិនិត្យ Administrative Expenses\n• ពិនិត្យ និងអនុម័តសំណើទិញសម្ភារតាមសិទ្ធិអំណាចដែលបានកំណត់\n• ស្វែងរកវិធីកាត់បន្ថយចំណាយដោយមិនប៉ះពាល់ដល់គុណភាពការងារ\n• ស្វែងរក និងវាយតម្លៃអ្នកផ្គត់ផ្គង់\n• ចរចាតម្លៃ និងលក្ខខណ្ឌសេវាកម្ម\n• តាមដានគុណភាព និងការអនុវត្តតាមកិច្ចសន្យា\n• រៀបចំ និងអនុវត្ត Administrative Policy & Procedure\n• ត្រួតពិនិត្យឱ្យបុគ្គលិកអនុវត្តតាមបទបញ្ជារបស់ក្រុមហ៊ុន\n• ធានាសុវត្ថិភាព និងរៀបរៀបរយក្នុការិយាល័យ\n• រៀបចំ Daily/Weekly/Monthly Administrative Report\n• រាយការណ៍ពីបញ្ហា ចំណាយ ទ្រព្យសម្បត្តិ និងលទ្ធផលការងារទៅថ្នាក់គ្រប់គ្រង\n• ផ្តល់យោបល់កែលម្អប្រព័ន្ធ និងប្រសិទ្ធភាពការងាររដ្ឋបាល\n• សម្របសម្រួល និងធ្វើការសហការយ៉ាងជិតស្និទ្ធជាមួយនិងប្រធានភូមិភាគ ឬប្រធានសាខា ដើម្បីឱ្យប្រតិបត្តិការសាខាប្រចាំថ្ងៃមានភាពរលូន\n• ការងារផ្សេងទៀតដែលប្រធានដាក់ជូន...",
     "source_file": "VET Express Co.,Ltd/Regional Admin Manager_New Update.pdf",
     "requirements": {
@@ -6351,13 +7539,13 @@
   {
     "id": "ds-cd18728f109a",
     "company": "VET Express Co.,Ltd",
-    "title": "ប្រធានធនធានមនុស្សប្រចាំតំបន់",
+    "title": "Regional HR Manager",
     "location": "Phnom Penh, Cambodia",
     "work_type": "Full-time",
     "salary": "Negotiable",
     "benefits": "",
     "category": "HR & Administration",
-    "summary": "",
+    "summary": "Lead human resources for one region, reporting to the Head of HR and the Head of Training.\nRoll out HR policy and make sure it is applied in the region.\nTrack attendance, staff movements, and probation, and enforce HR policy and labour regulations.\nRecruit new staff, complete the paperwork, and report to the HR department at head office.",
     "responsibilities": "• ផ្សព្វផ្សាយគោលនយោបាយធនធានមនុស្ស។\n• រៀបចំ និងធ្វើឲ្យប្រសើរឡើងនូវគោលនយោបាយធនធានមនុស្ស។\n• តាមដានម៉ោងចូល-ចេញបម្រើការងារនិយោជិត-កម្មករ និងការអនុវត្តន៍គោលនយោបាយនិងនីតិវិធីធនធានមនុស្សដល់និយោជិត។\n• ធ្វើរបាយការណ៍ជូនប្រធានធនធានមនុស្ស។\n• ជ្រើសរើសបុគ្គលិកថ្មី និងបំពេញទម្រង់កិច្ចសន្យាការងារនិយោជិត។\n• រៀបចំធ្វើឯកសារផ្សេងៗដែលទាក់ទងនឹងនាយកដ្ឋានធនធានមនុស្ស មកកាន់ការិយាល័យកណ្ដាលដើម្បីរក្សាទុក (ក្នុងប្រព័ន្ធ និងសំណុំឯកសារ)។\n• រៀបចំ និងគណនាប្រាក់ខែបុគ្គលិក\n• គណនាប្រាក់លើកទឹកចិត្ត។\n• រៀបចំចាត់ចែង និងធ្វើរបាយការណ៍ស្តីពីសិទ្ធិលាឈប់ប្រចាំឆ្នាំតំបន់មកនាយកដ្ឋានធនធានមនុស្សនិងរដ្ឋបាល។\n• ចុះបេសកកម្មត្រួតពិនិត្យចំនួនកម្មករនិយោជិតជាក់ស្តែងតាមសាខានៅក្នុងតំបន់ប្រតិបត្តិការរបស់ខ្លួនទទួលខុសត្រូវ។\n• រៀបចំការធ្វើតេស្តសម្រាប់ការជ្រើសរើសនិយោជិតថ្មី។\n• ចុះទៅបណ្តុះបណ្តាលបុគ្គលិកថ្មី នៅតាមសាខាដែលខ្លួនទទួលខុសត្រូវ និងរៀបចំរបាយការណ៍បណ្តុះបណ្តាលផ្ញើមកកាន់ប្រធានបណ្តុះបណ្តាល ៖\n• តាមដាននិងវាយតម្លៃប្រសិទ្ធភាពនៃការបណ្តុះបណ្តាលនិងប្រតិបត្តិការបុគ្គលិក។\n• ចូលរួមក្នុងការរៀបចំការវាយតម្លៃតម្រូវការការបណ្តុះបណ្តាល (TNA)។\n• ធ្វើការបណ្តុះបណ្តាល និងផ្សព្វផ្សាយ នូវការកែសម្រួលផលិតផលថ្មីនិងសេវាកម្មថ្មីដល់និយោជិត។\n• បណ្តុះបណ្តាលជំនាញថ្មីៗឲ្យដល់និយោជិតដែលពាក់ព័ន្ធ។\n• ចូលរួមក្នុងការរៀបចំ និងធ្វើឲ្យប្រសើរឡើងនូវការបណ្តុះបណ្តាលប្រចាំឆ្នាំ។\n• ទំនាក់ទំនង និងប្រមូលព័ត៌មានពីស្ថាប័នបណ្តុះបណ្តាលនៅខាងក្រៅផ្សេងៗទៀត។\n• សម្របសម្រួល និងធ្វើការសហការយ៉ាងជិតស្និទ្ធជាមួយនិងប្រធានភូមិភាគ ឬប្រធានសាខា ដើម្បីឱ្យប្រតិបត្តិការសាខាប្រចាំថ្ងៃមានភាពរលូន។\n• ការងារផ្សេងទៀតដែលប្រធានដាក់ជូន...",
     "source_file": "VET Express Co.,Ltd/Regional HR Manager_New Update.pdf",
     "requirements": {
@@ -6431,26 +7619,23 @@
     }
   },
   {
-    "id": "ds-84c155ed2fe8",
+    "id": "ds-84c155ed2fe8-real-estate-officer",
     "company": "VnP Investment",
-    "title": "VnP Job Descriptions Combined - sakal mony",
+    "title": "Real Estate Officer",
     "location": "Phnom Penh, Cambodia",
     "work_type": "Full-time",
     "salary": "Negotiable",
     "benefits": "",
-    "category": "IT, CSE & Finance",
-    "summary": "Bachelor’s degree or currently pursuing a degree in Business Administration, Marketing, Finance, Real Estate or a related field.\nFresh graduates are encouraged to apply; 0–1 year of relevant experience is preferred.\nWillingness to conduct fieldwork and learn about the real estate market.\nSkills & Competencies\nGood communication and interpersonal skills.\nBasic Microsoft Office and social media marketing skills.\nTeamwork, attention to detail and a proactive attitude.",
-    "responsibilities": "Support property sales, leasing, marketing, market research and property inspections to help the company manage and maximize the value of its real estate assets.\n\nConduct property market research and collect comparable prices.\nAssist with property sales, leasing and marketing activities.\nPrepare property photos, listings and promotional information.\nArrange property visits and follow up with potential customers and agencies.\nInspect property conditions and report maintenance, security or occupancy issues.\nMaintain property records and prepare regular activity reports.",
+    "category": "Sales, Business & Customer Service",
+    "summary": "Support property sales, leasing, marketing, market research, and property inspections so the company gets the most from its real estate assets.\nResearch the market and collect comparable prices, prepare photos, listings, and promotional material, arrange property visits, and follow up with customers and agencies.\nInspect property condition and report maintenance, security, or occupancy issues, and keep property records and activity reports.\nRequires a bachelor's degree (or currently studying) in business administration, marketing, finance, or real estate; fresh graduates are encouraged to apply.",
+    "responsibilities": "",
     "source_file": "VnP Investment/VnP_Job_Descriptions_Combined - sakal mony.docx",
     "requirements": {
       "skills": [
-        "Microsoft Office",
-        "Communication",
-        "Teamwork",
-        "Attention to Detail",
         "Sales",
         "Marketing",
-        "Social Media"
+        "Communication",
+        "Microsoft Office"
       ],
       "experience": [
         "0-1 Years' Experience"
@@ -6459,17 +7644,65 @@
         "Bachelor's Degree"
       ],
       "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [
+        "Business Administration",
+        "Marketing",
+        "Finance",
+        "Real Estate"
+      ],
+      "duty_keywords": [
+        "Market Research",
+        "Property Inspections",
+        "Listings"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-84c155ed2fe8"
+  },
+  {
+    "id": "ds-84c155ed2fe8-senior-real-estate-officer",
+    "company": "VnP Investment",
+    "title": "Senior Real Estate Officer",
+    "location": "Phnom Penh, Cambodia",
+    "work_type": "Full-time",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Sales, Business & Customer Service",
+    "summary": "Lead real estate sales and marketing, evaluate investment opportunities, and support property management.\nIdentify and appraise investment opportunities, analyse the market and pricing, and set sales, leasing, and marketing strategies.\nNegotiate with buyers, tenants, and partners within approved terms, monitor property condition and occupancy, and build relationships with agencies and customers.\nPrepare investment recommendations, business proposals, and management reports.\nRequires a bachelor's degree in business administration, finance, or real estate and at least two years in real estate or property management.",
+    "responsibilities": "",
+    "source_file": "VnP Investment/VnP_Job_Descriptions_Combined - sakal mony.docx",
+    "requirements": {
+      "skills": [
+        "Negotiation",
+        "Market Analysis",
+        "Microsoft Office"
+      ],
+      "experience": [
+        "2 Years' Experience"
+      ],
+      "education": [
+        "Bachelor's Degree"
+      ],
+      "languages": [
+        "Khmer",
         "English"
       ],
       "education_fields": [
         "Business Administration",
         "Finance",
-        "Marketing",
-        "Sales"
+        "Real Estate"
       ],
-      "duty_keywords": [],
+      "duty_keywords": [
+        "Investment Appraisal",
+        "Property Management",
+        "Business Proposals"
+      ],
       "inferred_note": ""
-    }
+    },
+    "split_from": "ds-84c155ed2fe8"
   },
   {
     "id": "ds-94da67ac00d6",
@@ -6715,34 +7948,61 @@
     }
   },
   {
-    "id": "ds-c022193729ac",
+    "id": "ds-c022193729ac-construction-agriculture-japan",
     "company": "អ៊ឹង រិទ្ធី គ្រុប ឯ.ក (UNG RITHY GROUP CO., LTD.)",
-    "title": "JOB DESCRIPTIONS",
-    "location": "ខេត្តសៃតាម៉ា និងគីម៉ាម៉ុតុ, ប្រទេសសិង្ហបុរី",
-    "work_type": "តម្រូវឱ្យធ្វើការថែមម៉ោង យ៉ាងតិច 2ម៉ោង/1ថ្ងៃ",
-    "salary": "1092យ៉េន - 1196យ៉េន/1ថ្ងៃ, 28សិង្ហបុរី/1ថ្ងៃ (ប្រាក់ខែទទួលប្រហែល 700 - 800ដុល្លារអាមេរិក/1ខែ)",
-    "benefits": "មានធាន៉ារ៉ាប់រងសុខភាព ធានារ៉ាប់រងសង្គម និងធានារ៉ាប់រងផ្សេងៗតាមច្បាប់ប្រទេសជប៉ុន, ផ្តល់កន្លែងស្នាក់នៅ ទឹកភ្លើង និងមធ្យោបាយធ្វើដំណើរ រ៉ាប់រងដោយថៅកែ, មានធាន៉ារ៉ាប់រងសុខភាព ធានារ៉ាប់រងសង្គម និងធានារ៉ាប់រងផ្សេងៗតាមច្បាប់សិង្ហបុរី",
+    "title": "Construction & Agriculture Worker (Japan)",
+    "location": "Saitama and Kumamoto, Japan",
+    "work_type": "",
+    "salary": "1,092 - 1,196 yen/day",
+    "benefits": "Health, social, and other insurance per Japanese law.",
     "category": "Engineering, Construction & Technical",
-    "summary": "• I. ប្រទេសជប៉ុន\n• ភេទ៖ ទាំង 2ភេទ\n• អាយុ៖ 18 - 35ឆ្នាំ\n• II. ប្រទេសសិង្ហបុរី\n• ភេទ៖ ប្រុស\n• អាយុ៖ 20 - 42ឆ្នាំ\n• មានសាក់ក៏អាចចុះឈ្មោះទៅបានដែរ\n• កម្រិតវប្បធម៌ការសិក្សា៖ អាចអានអក្សរខ្មែរបាន\n• អ្នកធ្លាប់មានបទពិសោធន៍ធ្វើការសំណង់ មានអាទិភាព (ធ្លាប់ធ្វើផ្នែករៀបការ៉ូ និងបូកជញ្ជាំង)",
+    "summary": "Construction and agriculture work on placement in Japan, in Saitama and Kumamoto prefectures.\nOpen to both men and women aged 18-35 who can read Khmer.\nPay is 1,092-1,196 yen per day, with health, social, and other insurance provided under Japanese law.",
     "responsibilities": "",
     "source_file": "អ៊ឹង រិទ្ធី គ្រុប ឯ.ក (UNG RITHY GROUP CO., LTD.)/JD_ផ្នែកសំណង់ និងកសិកម្ម,សំណង់រៀបការ៉ូ និងបូកជញ្ជាំង_អ៊ឹង រិទ្ធី គ្រុប ឯ.ក (UNG RITHY GROUP CO., LTD.).pdf",
     "requirements": {
       "skills": [],
-      "experience": [
-        "18-35 Years' Experience",
-        "20-42 Years' Experience"
-      ],
+      "experience": [],
       "education": [],
       "languages": [
         "Khmer",
         "Japanese"
       ],
-      "education_fields": [
-        "Law"
+      "education_fields": [],
+      "duty_keywords": [
+        "Construction",
+        "Agriculture"
       ],
-      "duty_keywords": [],
       "inferred_note": ""
-    }
+    },
+    "split_from": "ds-c022193729ac"
+  },
+  {
+    "id": "ds-c022193729ac-wedding-car-wall-plastering-singapore",
+    "company": "អ៊ឹង រិទ្ធី គ្រុប ឯ.ក (UNG RITHY GROUP CO., LTD.)",
+    "title": "Wedding-Car Fabrication & Wall Plastering Worker (Singapore)",
+    "location": "Singapore",
+    "work_type": "",
+    "salary": "28 SGD/day (about 700 - 800 USD/month)",
+    "benefits": "Dormitory, utilities, and transport provided; meals at the worker's own cost; insurance per Singapore law.",
+    "category": "Engineering, Construction & Technical",
+    "summary": "Build and decorate wedding cars and plaster walls on placement in Singapore.\nOpen to men aged 20-42; tattoos are accepted, and applicants only need to read Khmer.\nConstruction experience is preferred, especially in wedding-car fabrication or wall plastering.\nPay is 28 Singapore dollars per day plus 700-800 USD per month for at least two hours of overtime a day.",
+    "responsibilities": "",
+    "source_file": "អ៊ឹង រិទ្ធី គ្រុប ឯ.ក (UNG RITHY GROUP CO., LTD.)/JD_ផ្នែកសំណង់ និងកសិកម្ម,សំណង់រៀបការ៉ូ និងបូកជញ្ជាំង_អ៊ឹង រិទ្ធី គ្រុប ឯ.ក (UNG RITHY GROUP CO., LTD.).pdf",
+    "requirements": {
+      "skills": [],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Wall Plastering",
+        "Vehicle Fabrication"
+      ],
+      "inferred_note": ""
+    },
+    "split_from": "ds-c022193729ac"
   },
   {
     "id": "ds-03096b021b23",
@@ -7473,131 +8733,6 @@
     }
   },
   {
-    "id": "ds-0042f7af49ae",
-    "company": "VERYWORDS",
-    "title": "Sales & Marketing Manager",
-    "location": "Phnom Penh, Cambodia",
-    "work_type": "Full-time",
-    "salary": "Negotiable",
-    "benefits": "",
-    "category": "Sales, Business & Customer Service",
-    "summary": "Lead sales and marketing for electric motorbikes, battery-swap subscriptions, and fleet accounts.",
-    "responsibilities": "• Manage B2B, B2G, and B2C customers and marketing campaigns.\n• Lead, train, and set targets for the sales team.\n• Requires 3+ years in sales or marketing, 2+ years managing a team, and good English.",
-    "source_file": "VW&C/VERYWORDS_JD",
-    "requirements": {
-      "skills": [
-        "Teamwork",
-        "Sales",
-        "Marketing"
-      ],
-      "experience": [
-        "Sales, Business & Customer Service"
-      ],
-      "education": [],
-      "languages": [
-        "English"
-      ],
-      "education_fields": [
-        "Marketing",
-        "Sales"
-      ],
-      "duty_keywords": [],
-      "inferred_note": ""
-    }
-  },
-  {
-    "id": "ds-003162b27bdc",
-    "company": "VERYWORDS",
-    "title": "Sales Executive",
-    "location": "Phnom Penh, Cambodia",
-    "work_type": "Full-time",
-    "salary": "Negotiable",
-    "benefits": "",
-    "category": "Sales, Business & Customer Service",
-    "summary": "Find customers and close sales for electric motorbikes and battery-swapping services.",
-    "responsibilities": "• Explain products, battery swapping, and payment options.\n• Arrange test rides, follow up after sales, and report leads and sales daily.\n• 1–2 years in sales or customer service preferred; fresh graduates welcome.",
-    "source_file": "VW&C/VERYWORDS_JD",
-    "requirements": {
-      "skills": [
-        "Customer Service",
-        "Accountability",
-        "Sales"
-      ],
-      "experience": [
-        "Sales, Business & Customer Service"
-      ],
-      "education": [],
-      "languages": [
-        "English"
-      ],
-      "education_fields": [
-        "Sales"
-      ],
-      "duty_keywords": [],
-      "inferred_note": ""
-    }
-  },
-  {
-    "id": "ds-5af92746c358",
-    "company": "VERYWORDS",
-    "title": "Electrical Engineer",
-    "location": "Cambodia",
-    "work_type": "Full-time",
-    "salary": "Negotiable",
-    "benefits": "",
-    "category": "Engineering, Construction & Technical",
-    "summary": "Maintain electrical systems for electric motorbikes, battery stations, and factory equipment.",
-    "responsibilities": "• Troubleshoot motorbike electrical systems, controllers, wiring, lithium battery packs, and BMS.\n• Maintain battery-swap cabinets and factory electrical equipment and enforce safety procedures.",
-    "source_file": "VW&C/VERYWORDS_JD",
-    "requirements": {
-      "skills": [
-        "Problem-Solving",
-        "Electrical"
-      ],
-      "experience": [
-        "Engineering, Construction & Technical"
-      ],
-      "education": [],
-      "languages": [
-        "English"
-      ],
-      "education_fields": [],
-      "duty_keywords": [],
-      "inferred_note": ""
-    }
-  },
-  {
-    "id": "ds-2003acb73ced",
-    "company": "VERYWORDS",
-    "title": "Mechanical Engineer",
-    "location": "Cambodia",
-    "work_type": "Full-time",
-    "salary": "Negotiable",
-    "benefits": "",
-    "category": "Engineering, Construction & Technical",
-    "summary": "Maintain mechanical systems and equipment supporting electric motorbikes and battery-swap operations.",
-    "responsibilities": "• Repair motorbike brakes, suspension, frames, and drivetrain.\n• Plan preventive maintenance for customer and fleet vehicles.\n• Maintain factory machines and tools, manage spare parts, and keep service records.",
-    "source_file": "VW&C/VERYWORDS_JD",
-    "requirements": {
-      "skills": [
-        "Fault Tracking",
-        "Mechanical"
-      ],
-      "experience": [
-        "Engineering, Construction & Technical"
-      ],
-      "education": [],
-      "languages": [
-        "English"
-      ],
-      "education_fields": [
-        "Operations"
-      ],
-      "duty_keywords": [],
-      "inferred_note": ""
-    }
-  },
-  {
     "id": "ds-714889fbb406",
     "company": "TAING KIM SRENG CO., LTD (KSR)",
     "title": "Painter",
@@ -7800,5 +8935,370 @@
       "duty_keywords": [],
       "inferred_note": ""
     }
+  },
+  {
+    "id": "ds-3c566823c6ce",
+    "company": "VW&C Co., LTD (VERYWORDS)",
+    "title": "Sales & Marketing Manager",
+    "location": "Phnom Penh, Cambodia",
+    "work_type": "",
+    "salary": "",
+    "benefits": "",
+    "category": "Sales, Business & Customer Service",
+    "summary": "Lead the sales plan for electric motorbikes, battery-swap subscriptions, and fleet accounts.\nManage B2B customers such as delivery fleets and dealers, plus B2G and B2C customers.\nRun marketing campaigns on social media and at events, and lead, train, and set targets for the sales team.\nRequires 3+ years in sales or marketing with 2+ years managing a team, good English, and strong negotiation and reporting skills.",
+    "responsibilities": "",
+    "source_file": "VW&C Co., LTD (VERYWORDS)/VERYWORDS_JD_Sales & Marketing Manager, Sales Executive, Electrical Engineer, Mechanical Engineer.pdf",
+    "requirements": {
+      "skills": [
+        "Sales",
+        "Marketing",
+        "Leadership",
+        "Negotiation"
+      ],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Sales Planning",
+        "Marketing Campaigns",
+        "Team Management"
+      ],
+      "inferred_note": ""
+    },
+    "curated_added": true
+  },
+  {
+    "id": "ds-eecfe7f1bc7f",
+    "company": "VW&C Co., LTD (VERYWORDS)",
+    "title": "Sales Executive",
+    "location": "Phnom Penh, Cambodia",
+    "work_type": "",
+    "salary": "",
+    "benefits": "",
+    "category": "Sales, Business & Customer Service",
+    "summary": "Find new customers and close sales to meet monthly targets.\nExplain products, battery swapping, and payment options, arrange test rides, and follow up with customers after the sale.\nReport sales and leads daily.\nRequires 1-2 years in sales or customer service; fresh graduates are welcome. Good English.",
+    "responsibilities": "",
+    "source_file": "VW&C Co., LTD (VERYWORDS)/VERYWORDS_JD_Sales & Marketing Manager, Sales Executive, Electrical Engineer, Mechanical Engineer.pdf",
+    "requirements": {
+      "skills": [
+        "Sales",
+        "Customer Service",
+        "Negotiation"
+      ],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Lead Generation",
+        "Customer Follow-up"
+      ],
+      "inferred_note": ""
+    },
+    "curated_added": true
+  },
+  {
+    "id": "ds-d3fcd518c3ce",
+    "company": "VW&C Co., LTD (VERYWORDS)",
+    "title": "Electrical Engineer",
+    "location": "Phnom Penh, Cambodia",
+    "work_type": "",
+    "salary": "",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "Repair electric motorbike electrical systems, controllers, and wiring.\nTest and maintain lithium battery packs and battery management systems.\nMaintain battery swap cabinets and factory electrical equipment, and enforce battery and electrical safety rules.\nRequires a degree in Electrical or Electronic Engineering, the ability to read schematics and use test tools, and good English; 1+ years of electrical maintenance or EV experience is a plus and fresh graduates are welcome.",
+    "responsibilities": "",
+    "source_file": "VW&C Co., LTD (VERYWORDS)/VERYWORDS_JD_Sales & Marketing Manager, Sales Executive, Electrical Engineer, Mechanical Engineer.pdf",
+    "requirements": {
+      "skills": [
+        "Electrical",
+        "Maintenance",
+        "Troubleshooting"
+      ],
+      "experience": [],
+      "education": [
+        "Bachelor's Degree"
+      ],
+      "languages": [
+        "English"
+      ],
+      "education_fields": [
+        "Electrical Engineering",
+        "Electronic Engineering"
+      ],
+      "duty_keywords": [
+        "Electrical Maintenance",
+        "Battery Systems"
+      ],
+      "inferred_note": ""
+    },
+    "curated_added": true
+  },
+  {
+    "id": "ds-028326ad2edd",
+    "company": "VW&C Co., LTD (VERYWORDS)",
+    "title": "Mechanical Engineer",
+    "location": "Phnom Penh, Cambodia",
+    "work_type": "",
+    "salary": "",
+    "benefits": "",
+    "category": "Engineering, Construction & Technical",
+    "summary": "Repair motorbike brakes, suspension, frames, and drivetrain.\nPlan preventive maintenance for customer and fleet vehicles, maintain factory machines and tools, and manage spare parts and service records.\nRequires a degree in Mechanical or Automotive Engineering and good English; 1+ years of motorcycle or equipment maintenance is welcome and fresh graduates are considered.",
+    "responsibilities": "",
+    "source_file": "VW&C Co., LTD (VERYWORDS)/VERYWORDS_JD_Sales & Marketing Manager, Sales Executive, Electrical Engineer, Mechanical Engineer.pdf",
+    "requirements": {
+      "skills": [
+        "Mechanical",
+        "Maintenance",
+        "Troubleshooting"
+      ],
+      "experience": [],
+      "education": [
+        "Bachelor's Degree"
+      ],
+      "languages": [
+        "English"
+      ],
+      "education_fields": [
+        "Mechanical Engineering",
+        "Automotive Engineering"
+      ],
+      "duty_keywords": [
+        "Preventive Maintenance",
+        "Vehicle Repair"
+      ],
+      "inferred_note": ""
+    },
+    "curated_added": true
+  },
+  {
+    "id": "ds-51a04cf32b79",
+    "company": "Prime MF Microfinace Plc,",
+    "title": "Credit Officer",
+    "location": "",
+    "work_type": "",
+    "salary": "",
+    "benefits": "",
+    "category": "IT, CSE & Finance",
+    "summary": "Find potential clients for the company's loan products in an assigned area.\nAnalyze borrowers' business plans and cash flow, assess collateral at market price, and explain credit policy before the loan documents are processed.\nFollow up repayment closely and report daily to the Chief Credit Officer.\nRequires a BBA in management, finance, banking, or accounting, at least one year in microfinance or banking operations, and good Khmer and English.",
+    "responsibilities": "",
+    "source_file": "Prime MF Microfinace Plc,/SCO CO - Lao Veasna.pdf",
+    "requirements": {
+      "skills": [
+        "Customer Service",
+        "Communication",
+        "Report Writing"
+      ],
+      "experience": [],
+      "education": [
+        "Bachelor's Degree"
+      ],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [
+        "Finance",
+        "Banking",
+        "Accounting",
+        "Management"
+      ],
+      "duty_keywords": [
+        "Loan Processing",
+        "Credit Analysis",
+        "Field Visits"
+      ],
+      "inferred_note": ""
+    },
+    "curated_added": true
+  },
+  {
+    "id": "ds-59ef33105c46",
+    "company": "Prime MF Microfinace Plc,",
+    "title": "Chief Credit Officer",
+    "location": "",
+    "work_type": "",
+    "salary": "",
+    "benefits": "",
+    "category": "IT, CSE & Finance",
+    "summary": "Guide and train credit officers on loan policy, borrower assessment, and security requirements.\nReview loan documents for accuracy before they go to higher management, approve loans within authority, and monitor borrowers and mortgaged property at least every six months.\nReview loan reports and take part in educating applicants about repayment.\nRequires a BBA in management, finance, banking, or accounting and at least one year in microfinance or banking.",
+    "responsibilities": "",
+    "source_file": "Prime MF Microfinace Plc,/CCO - Lao Veasna.pdf",
+    "requirements": {
+      "skills": [
+        "Leadership",
+        "Credit Analysis",
+        "Training"
+      ],
+      "experience": [],
+      "education": [
+        "Bachelor's Degree"
+      ],
+      "languages": [
+        "Khmer",
+        "English"
+      ],
+      "education_fields": [
+        "Finance",
+        "Banking"
+      ],
+      "duty_keywords": [
+        "Loan Approval",
+        "Credit Policy",
+        "Team Supervision"
+      ],
+      "inferred_note": ""
+    },
+    "curated_added": true
+  },
+  {
+    "id": "ds-9a369793655b",
+    "company": "Chery Cambodia",
+    "title": "Senior & Sales Consultant",
+    "location": "Phnom Penh, Cambodia",
+    "work_type": "",
+    "salary": "",
+    "benefits": "",
+    "category": "Sales, Business & Customer Service",
+    "summary": "Greet customers, explain vehicle features and benefits, overcome objections, and guide them through a purchase.\nBuild customer relationships and provide excellent service through the whole buying experience.\nRequires product knowledge, strong communication, and the ability to close deals.",
+    "responsibilities": "",
+    "source_file": "Chery Cambodia/Senior & Sales Consultant_Job Description - Pech Sophavin.pdf",
+    "requirements": {
+      "skills": [
+        "Sales",
+        "Customer Service",
+        "Communication"
+      ],
+      "experience": [],
+      "education": [],
+      "languages": [
+        "Khmer",
+        "English",
+        "Chinese"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Vehicle Sales",
+        "Customer Relationship"
+      ],
+      "inferred_note": ""
+    },
+    "curated_added": true
+  },
+  {
+    "id": "ds-4529f0ba29cf",
+    "company": "S&V Cambodia Jobs",
+    "title": "Property Consultant (Real Estate)",
+    "location": "",
+    "work_type": "",
+    "salary": "",
+    "benefits": "",
+    "category": "Sales, Business & Customer Service",
+    "summary": "Sell and market real estate to buyers and investors.\nBuild a client pipeline, present properties, and follow each deal through to closing.\nRequires a bachelor's degree and at least two years in sales or marketing, strong communication and organizational skills, and good written and spoken English. Chinese, Japanese, or Korean is an advantage.",
+    "responsibilities": "",
+    "source_file": "S&V Cambodia Jobs/Property Consultant_Real Estate.pdf",
+    "requirements": {
+      "skills": [
+        "Sales",
+        "Marketing",
+        "Negotiation",
+        "Organization"
+      ],
+      "experience": [],
+      "education": [
+        "Bachelor's Degree"
+      ],
+      "languages": [
+        "English"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Property Sales",
+        "Client Relationship"
+      ],
+      "inferred_note": ""
+    },
+    "curated_added": true
+  },
+  {
+    "id": "ds-cb0f9c08f751",
+    "company": "S&V Cambodia Jobs",
+    "title": "Customer Service Senior / Manager - Logistics",
+    "location": "",
+    "work_type": "",
+    "salary": "",
+    "benefits": "",
+    "category": "Logistics, Warehouse & Driver",
+    "summary": "Own freight-forwarding customer service: find new customers, present the company's services, and answer service questions.\nHandle cross-border and in-transit land-sea and land-air shipments with the operations team.\nRequires a bachelor's degree, three years in freight-forwarding services, knowledge of customs regulations and transport routes, and monthly reporting to the department head and country manager. English is required; Thai is an advantage.",
+    "responsibilities": "",
+    "source_file": "S&V Cambodia Jobs/Customer Service Sr.or Manager_Logistic.pdf",
+    "requirements": {
+      "skills": [
+        "Customer Service",
+        "Logistics",
+        "Freight Forwarding"
+      ],
+      "experience": [],
+      "education": [
+        "Bachelor's Degree"
+      ],
+      "languages": [
+        "English",
+        "Thai"
+      ],
+      "education_fields": [],
+      "duty_keywords": [
+        "Freight Forwarding",
+        "Customs Regulations",
+        "Monthly Reporting"
+      ],
+      "inferred_note": ""
+    },
+    "curated_added": true
+  },
+  {
+    "id": "4njqwcw",
+    "company": "ZINUS Cambodia",
+    "title": "Inventory Controller",
+    "location": "",
+    "work_type": "",
+    "salary": "Negotiable",
+    "benefits": "",
+    "category": "Logistics, Warehouse & Driver",
+    "summary": "Manage and monitor raw materials, work in progress, and finished-goods inventory so records stay accurate and production never runs short or overstocked.\nIssue materials, track consumption, reconcile stock counts, and investigate discrepancies.\nPrepare inventory reports, flag slow-moving and obsolete stock, and run inventory controls, audits, and 5S.\nRequires a bachelor's degree in supply chain, logistics, or business administration, 2-3 years of inventory control in manufacturing, ERP experience such as SAP or Oracle, and basic English.",
+    "responsibilities": "",
+    "source_file": "",
+    "requirements": {
+      "skills": [
+        "Inventory Control",
+        "ERP",
+        "Attention to Detail",
+        "Problem-Solving"
+      ],
+      "experience": [],
+      "education": [
+        "Bachelor's Degree"
+      ],
+      "languages": [
+        "English"
+      ],
+      "education_fields": [
+        "Supply Chain",
+        "Logistics",
+        "Business Administration"
+      ],
+      "duty_keywords": [
+        "Stock Counting",
+        "Inventory Reconciliation",
+        "Material Planning"
+      ],
+      "inferred_note": ""
+    },
+    "curated_added": true
   }
 ]

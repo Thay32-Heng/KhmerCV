@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "test:job-import": "node --experimental-strip-types --test src/jobImport.test.mjs",
     "test:matching-stats": "node --experimental-strip-types --test src/companies.test.mjs src/matchingStats.test.mjs src/candidateSearch.test.mjs src/exports/companyExport.test.mjs",
-    "format": "oxfmt"
+    "format": "oxfmt",
+    "test:validation": "node --experimental-strip-types --test src/validation.test.mjs"
   },
   "dependencies": {
     "@neon/config": "^1.14.3",

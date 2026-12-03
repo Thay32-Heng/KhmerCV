@@ -28,11 +28,12 @@ from app.job_pdf_vision import (  # noqa: E402
     map_vision_jd_to_listing,
     pdf_bytes_to_jpg_pages,
 )
-from app.khmer_detector import detect_garbled_khmer  # noqa: E402
+from app.khmer_detector import detect_garbled_khmer, source_names_khmer  # noqa: E402
 from app.keyword_extractor import extract_job_keywords  # noqa: E402
 from app.models import JobListing  # noqa: E402
 from app.schemas import JobRequirements  # noqa: E402
 from app.service import replace_requirements  # noqa: E402
+from app.job_role_splits import curate_catalog, multi_role_sheets  # noqa: E402
 from app.util import utcnow_iso  # noqa: E402
 
 VISION_OUTPUT_DIR = REPO_ROOT / "datasheet_output"
@@ -96,7 +97,7 @@ def _load_or_extract_vision_pdf(company: str, file_path: Path) -> list[dict]:
                     "\n".join(str(x) for x in (data.get("duties_and_responsibilities") or [])),
                     "\n".join(str(x) for x in (data.get("qualifications") or [])),
                 ])
-                if not detect_garbled_khmer(combined, expect_khmer=("khmer" in file_path.stem.lower())):
+                if not detect_garbled_khmer(combined, expect_khmer=source_names_khmer(str(file_path))):
                     parsed = data
                     break
 
@@ -116,7 +117,7 @@ def _load_or_extract_vision_pdf(company: str, file_path: Path) -> list[dict]:
                 "\n".join(str(x) for x in (parsed.get("duties_and_responsibilities") or [])),
                 "\n".join(str(x) for x in (parsed.get("qualifications") or [])),
             ])
-            if detect_garbled_khmer(combined, expect_khmer=("khmer" in file_path.stem.lower())):
+            if detect_garbled_khmer(combined, expect_khmer=source_names_khmer(str(file_path))):
                 print(f"NEEDS REVIEW (garbled after Vision): {company}/{file_path.name}")
                 return []
             out_file.parent.mkdir(parents=True, exist_ok=True)
@@ -526,6 +527,14 @@ def match_company_profiles(company_names: set[str]) -> dict[str, dict]:
 def main() -> None:
     init_db()
     records = build_records()
+    # A document that advertises several positions must become several listings,
+    # or every role collapses into one row titled after the document heading.
+    records = curate_catalog(records)
+    for listing_id, title, headings in multi_role_sheets(records):
+        print(
+            f"Multi-position sheet not curated: {listing_id} {title} "
+            f"({headings} role headings)"
+        )
     now = utcnow_iso()
 
     with SessionLocal() as session:
@@ -577,13 +586,18 @@ def main() -> None:
                 replace_requirements(existing, JobRequirements.model_validate(rec["requirements"]))
                 updated += 1
 
+        # A row the new records no longer contain is hidden, never deleted:
+        # job_suggestions cascade off job_listings, so deleting a listing takes
+        # every volunteer match that pointed at it with it.
         valid_ids = {rec["id"] for rec in records}
         stale = session.query(JobListing).filter(JobListing.id.like("ds-%")).all()
-        deleted = 0
+        archived = 0
         for row in stale:
-            if row.id not in valid_ids:
-                session.delete(row)
-                deleted += 1
+            if row.id not in valid_ids and row.archived_at is None:
+                row.archived_at = now
+                row.active = False
+                row.updated_at = now
+                archived += 1
 
         session.commit()
 
@@ -595,7 +609,7 @@ def main() -> None:
     cats = {}
     for r in records:
         cats[r["category"]] = cats.get(r["category"], 0) + 1
-    print(f"Companies: {len(companies)}, Matched Sheet Profiles: {len(profiles)}, Jobs: {len(records)}, Inserted: {inserted}, Updated: {updated}")
+    print(f"Companies: {len(companies)}, Matched Sheet Profiles: {len(profiles)}, Jobs: {len(records)}, Inserted: {inserted}, Updated: {updated}, Archived: {archived}")
     print("Categories:", dict(sorted(cats.items(), key=lambda x: -x[1])))
 
 

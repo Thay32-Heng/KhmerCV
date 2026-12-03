@@ -13,7 +13,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .khmer_detector import detect_garbled_khmer
+from .khmer_detector import detect_garbled_khmer, source_names_khmer
 
 from .models import (
     Certificate,
@@ -62,9 +62,24 @@ def seed_datasheet_jobs(session: Session) -> int:
         responsibilities = str(rec.get("responsibilities") or "").strip()
         benefits = str(rec.get("benefits") or "").strip()
         source_file = str(rec.get("source_file") or "").strip()
+        location = str(rec.get("location") or "").strip()
+        work_type = str(rec.get("work_type") or "").strip()
+        category = str(rec.get("category") or "").strip()
+        salary = str(rec.get("salary") or "").strip()
+        try:
+            headcount = int(rec.get("headcount") or 1)
+        except (TypeError, ValueError):
+            headcount = 1
 
         combined = "\n".join(x for x in (title, responsibilities, summary, benefits) if x)
-        if detect_garbled_khmer(combined, expect_khmer="khmer" in source_file.lower()):
+        # The guard exists to catch text a PDF extractor mangled. Curated records
+        # are written by hand in English on purpose - a child of a Khmer document
+        # has a Khmer file name and an English body - so the guard must not
+        # second-guess them, or the roles never reach the database at all.
+        curated = bool(rec.get("split_from") or rec.get("curated_added"))
+        if not curated and detect_garbled_khmer(
+            combined, expect_khmer=source_names_khmer(source_file)
+        ):
             continue
 
         existing = session.get(JobListing, job_id)
@@ -77,12 +92,12 @@ def seed_datasheet_jobs(session: Session) -> int:
                 is_shared=True,
                 company=company,
                 title=title,
-                headcount=1,
-                location=str(rec.get("location") or "").strip(),
-                work_type=str(rec.get("work_type") or "").strip(),
+                headcount=headcount if headcount > 0 else 1,
+                location=location,
+                work_type=work_type,
                 summary=summary,
-                category=str(rec.get("category") or "").strip(),
-                salary=str(rec.get("salary") or "").strip(),
+                category=category,
+                salary=salary,
                 benefits=benefits,
                 responsibilities=responsibilities,
                 source_file=source_file,
@@ -98,23 +113,81 @@ def seed_datasheet_jobs(session: Session) -> int:
             existing.owner_id = None
             existing.source = "company"
             existing.is_shared = True
-            existing.company = company
-            existing.title = title
-            existing.location = str(rec.get("location") or "").strip()
-            existing.work_type = str(rec.get("work_type") or "").strip()
-            existing.summary = summary
-            existing.category = str(rec.get("category") or "").strip()
-            existing.salary = str(rec.get("salary") or "").strip()
-            existing.benefits = benefits
-            existing.responsibilities = responsibilities
-            existing.source_file = source_file
+            # A curated record can genuinely not know a field - the source sheet
+            # prints no salary, or the roles share one work type. Writing that
+            # blank would erase what production already holds, so an empty value
+            # means "keep the stored one".
+            existing.company = company or existing.company
+            existing.title = title or existing.title
+            existing.location = location or existing.location
+            existing.work_type = work_type or existing.work_type
+            existing.summary = summary or existing.summary
+            existing.category = category or existing.category
+            existing.salary = salary or existing.salary
+            existing.benefits = benefits or existing.benefits
+            existing.responsibilities = responsibilities or existing.responsibilities
+            existing.source_file = source_file or existing.source_file
             existing.updated_at = now
             replace_requirements(existing, JobRequirements.model_validate(rec.get("requirements") or {}))
             upserted += 1
 
     if upserted:
         session.commit()
+    archive_split_parents(session, records)
     return upserted
+
+
+def archive_split_parents(session: Session, records: list[dict] | None = None) -> int:
+    """Hide a document once a listing exists for every role on it.
+
+    The row is kept, not deleted: existing matches point at it, and a suggestion
+    to a hidden listing is filtered out rather than broken.
+
+    The gate reads the database, not the catalog. ``seed_datasheet_jobs`` skips a
+    record the garbled-Khmer guard rejects, so an id can be present in the JSON
+    with no row behind it; hiding the parent then takes the only visible copy of
+    those roles off the site. The same gate retires stale rows left by the old
+    one-document-one-row import.
+    """
+    from .job_role_splits import ROLE_SPLITS, STALE_LISTINGS, declared_child_ids
+
+    def live(listing_id: str) -> bool:
+        row = session.get(JobListing, listing_id)
+        return row is not None and row.archived_at is None
+
+    now = utcnow_iso()
+    hidden: list[str] = []
+    for parent_id, roles in ROLE_SPLITS.items():
+        if not roles:
+            continue
+        if all(live(f"{parent_id}-{role['slug']}") for role in roles):
+            hidden.append(parent_id)
+    for stale_id, replacements in STALE_LISTINGS.items():
+        if replacements and all(live(item) for item in replacements):
+            hidden.append(stale_id)
+
+    # A role retracted from the curation leaves its child row behind. It is not
+    # in the catalog any more, so nothing else would ever hide it.
+    declared = declared_child_ids()
+    for row in session.query(JobListing).filter(JobListing.id.like("ds-%")).all():
+        if row.id in declared:
+            continue
+        if any(row.id.startswith(f"{parent_id}-") for parent_id in ROLE_SPLITS):
+            hidden.append(row.id)
+
+    archived = 0
+    for listing_id in dict.fromkeys(hidden):
+        listing = session.get(JobListing, listing_id)
+        if listing is not None and listing.archived_at is None:
+            listing.archived_at = now
+            # The admin archive route clears both flags; leaving ``active`` set
+            # made a hidden listing read as active-but-archived to clients.
+            listing.active = False
+            listing.updated_at = now
+            archived += 1
+    if archived:
+        session.commit()
+    return archived
 
 
 def seed_demo_cv(session: Session) -> str:
