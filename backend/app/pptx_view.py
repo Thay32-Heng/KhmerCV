@@ -691,12 +691,8 @@ class _Entry(NamedTuple):
 
 
 def _approved_english(experience) -> str:
-    """Only reviewed English may be printed, exactly as the preview decides."""
-    source = _clean(experience.description_km)
-    english = _clean(experience.description_en)
-    if not source:
-        return english
-    return english if _clean(experience.source_snapshot) == source else ""
+    """The English text, printed as written — editing the Khmer never hides it."""
+    return _clean(experience.description_en)
 
 
 def _experience_entries(cv: CVOut) -> list[_Entry]:

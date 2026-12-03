@@ -174,14 +174,15 @@ def test_editing_khmer_and_english_together_makes_it_manual(
     assert binding["is_demo_output"] is False
 
 
-def test_editing_only_the_khmer_keeps_the_ai_label(client: TestClient, monkeypatch) -> None:
+def test_editing_only_the_khmer_keeps_the_english_usable(client: TestClient, monkeypatch) -> None:
     monkeypatch.setattr(
         "app.translation.default_translator", lambda: _FixedProvider("Production Assistant")
     )
     cv_id = _new_cv(client, position_km="ជំនួយការផលិតកម្ម")
     assert client.post(f"/api/cvs/{cv_id}/translations/contact-position/generate").status_code == 200
 
-    # Only the Khmer moved; the English sentence is still the model's.
+    # Only the Khmer moved; the English sentence is still the model's, and it stays
+    # linked to the text it now sits beside instead of being invalidated.
     saved = client.put(
         f"/api/cvs/{cv_id}",
         json={"position_km": "អ្នកគ្រប់គ្រងឃ្លាំង", "position_en": "Production Assistant"},
@@ -190,4 +191,4 @@ def test_editing_only_the_khmer_keeps_the_ai_label(client: TestClient, monkeypat
 
     binding = client.get(f"/api/cvs/{cv_id}").json()["translations"]["contact-position"]
     assert binding["result_type"] == "ai"
-    assert binding["source_snapshot"] == ""
+    assert binding["source_snapshot"] == "អ្នកគ្រប់គ្រងឃ្លាំង"

@@ -57,17 +57,6 @@ def get_completion_issues(cv: CVOut) -> list[CompletionIssue]:
                 )
             )
             continue
-        binding = cv.translations.get(key)
-        if not binding or clean(binding.source_snapshot) != source:
-            issues.append(
-                CompletionIssue(
-                    step=0,
-                    section="Personal Information",
-                    field=source_field.replace("_km", "").replace("_", " ").title(),
-                    message="English result is not linked to the current Khmer source.",
-                )
-            )
-            continue
         if not cv.review_approvals.get(key):
             issues.append(
                 CompletionIssue(
@@ -94,16 +83,6 @@ def get_completion_issues(cv: CVOut) -> list[CompletionIssue]:
                     section="Work Experience",
                     field=field,
                     message="English result is missing.",
-                )
-            )
-            continue
-        if clean(experience.source_snapshot) != source:
-            issues.append(
-                CompletionIssue(
-                    step=1,
-                    section="Work Experience",
-                    field=field,
-                    message="English result is not linked to the current Khmer source.",
                 )
             )
             continue

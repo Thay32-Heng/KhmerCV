@@ -206,7 +206,13 @@ def cv_to_out(cv: CV, *, photo_url: str | None = None) -> CVOut:
         ],
         translations=translations,
         review_approvals=approvals,
-        suggested_job_ids=sorted(item.listing_id for item in cv.suggestions),
+        # Suggestions pointing at an archived listing are not shown anywhere, so
+        # they must not count toward the five-position cap either.
+        suggested_job_ids=sorted(
+            item.listing_id
+            for item in cv.suggestions
+            if item.listing is not None and item.listing.archived_at is None
+        ),
     )
 
 
@@ -372,23 +378,24 @@ def _sync_field(
         return
 
     if new_source != clean(old_source):
-        # Khmer edited: keep the English text, but it is no longer bound.
-        #
-        # Provenance is only preserved when the English itself did not change. If
-        # the volunteer edited both in one save, the new text is theirs, so calling
-        # it a sample or a model output would be a lie in the other direction.
+        # Khmer edited: the English stays usable. On most of these CVs the English
+        # is the original text, not a translation of the Khmer beside it, so an
+        # edit to the Khmer must not invalidate it. A review that was already given
+        # survives when the English itself did not change; editing both in one save
+        # makes the text the volunteer's own, so provenance is dropped.
         previous = get_review(cv, field_key)
         kept_text = new_english == old_english.strip()
+        keep_approval = bool(previous and kept_text and previous.approved_at)
         _set_review(
             cv,
             field_key,
-            source="",
+            source=new_source,
             english=new_english,
             result_type=(previous.result_type if previous and kept_text else "manual"),
             is_demo=bool(previous and kept_text and previous.is_demo_output),
-            approved=False,
+            approved=keep_approval,
             now=now,
-            state="needs_review",
+            state="approved" if keep_approval else "needs_review",
         )
         return
 
@@ -414,6 +421,10 @@ def _sync_field(
         snapshot = clean(incoming.source_snapshot)
         result_type = incoming.result_type
         is_demo = incoming.is_demo_output
+    if not clean(snapshot) and new_english:
+        # An English result stored without a snapshot (older imports, or the English
+        # typed before the Khmer) is pointed at the text it now sits beside.
+        snapshot = new_source
     if approval is None:
         approved = bool(row and row.approved_at) and snapshot == clean(old_source)
     else:

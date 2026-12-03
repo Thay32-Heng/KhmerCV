@@ -1802,18 +1802,15 @@ function ContactEnglishField({
   onApprove: () => void;
 }) {
   const field = CONTACT_FIELDS[fieldKey];
-  const bound = Boolean(binding) && binding?.sourceSnapshot === source;
   const state = loading
     ? "loading"
     : !value.trim()
-      ? bound && binding?.state === "error"
+      ? binding?.state === "error"
         ? "error"
         : "empty"
-      : !bound
-        ? "stale"
-        : approved
-          ? "approved"
-          : "review";
+      : approved
+        ? "approved"
+        : "review";
 
   return (
     <div className="field-translation">
@@ -1853,8 +1850,6 @@ function ContactEnglishField({
           <Badge tone="blue">Generating</Badge>
         ) : state === "error" ? (
           <Badge tone="danger">No sample</Badge>
-        ) : state === "stale" ? (
-          <Badge tone="warning">Needs review</Badge>
         ) : state === "approved" ? (
           <Badge tone="success">Approved</Badge>
         ) : state === "review" ? (
@@ -1879,18 +1874,6 @@ function ContactEnglishField({
             <b>Sample output unavailable</b>
             <small>{binding?.error || TRANSLATION_UNAVAILABLE_MESSAGE}</small>
           </span>
-        </div>
-      )}
-      {state === "stale" && (
-        <div className="ai-state ai-state-error" role="alert">
-          <AlertCircle />
-          <span>
-            <b>This English text is not linked to the current Khmer source</b>
-            <small>Review the English result again and approve it for this exact Khmer text.</small>
-          </span>
-          <Button variant="secondary" icon={<Check size={15} />} onClick={onApprove}>
-            Approve for this Khmer text
-          </Button>
         </div>
       )}
       {state === "review" && (
@@ -1921,7 +1904,7 @@ function ContactEnglishField({
           <CircleCheckBig />
           <span>
             <b>Approved by volunteer</b>
-            <small>This English result is linked to the Khmer source above.</small>
+            <small>This English result was reviewed and approved.</small>
           </span>
         </div>
       )}
@@ -2280,30 +2263,25 @@ function ExperienceCard({
   autoTranslate,
 }: any) {
   const currentSource = experience.descriptionKm.trim();
-  const resultIsBound = Boolean(currentSource) && experience.sourceSnapshot === currentSource;
-  const visibleResult = resultIsBound ? experience.descriptionEn : "";
-  const hasUnlinkedResult = Boolean(experience.descriptionEn.trim()) && !resultIsBound;
+  const visibleResult = experience.descriptionEn;
   const state = loading
     ? "loading"
-    : hasUnlinkedResult
-      ? "unlinked"
-      : experience.translationState === "error"
-        ? "error"
-        : visibleResult
-          ? experience.approved
-            ? "approved"
-            : "success"
-          : "empty";
+    : experience.translationState === "error"
+      ? "error"
+      : visibleResult
+        ? experience.approved
+          ? "approved"
+          : "success"
+        : "empty";
 
   const updateSource = (descriptionKm: string) => {
     onSourceChange();
     onUpdate({
       descriptionKm,
-      // Editing the Khmer source unlinks any English result but must never delete
-      // work the volunteer typed — the unlinked panel offers Link or Discard.
-      approved: false,
+      // The English is the source text on most CVs, so editing the Khmer keeps it —
+      // and keeps the approval the volunteer already gave it.
       translationState: experience.descriptionEn.trim() ? experience.translationState : "idle",
-      sourceSnapshot: "",
+      sourceSnapshot: descriptionKm,
       translationError: "",
       isDemoOutput: false,
       resultType: experience.resultType,
@@ -2400,8 +2378,6 @@ function ExperienceCard({
               <Badge tone="success">Approved</Badge>
             ) : state === "loading" ? (
               <Badge tone="blue">Generating</Badge>
-            ) : state === "unlinked" ? (
-              <Badge tone="warning">Not linked</Badge>
             ) : state === "error" ? (
               <Badge tone="danger">Sample unavailable</Badge>
             ) : state === "success" ? (
@@ -2417,58 +2393,6 @@ function ExperienceCard({
                 <b>Generating English</b>
                 <small>Nothing is written until the result passes every check.</small>
               </span>
-            </div>
-          ) : state === "unlinked" ? (
-            <div className="ai-result-stack">
-              <div className="ai-state ai-state-error" role="alert">
-                <AlertCircle />
-                <span>
-                  <b>This English text is not linked to the current Khmer source</b>
-                  <small>
-                    It is stored but hidden from the CV preview and export until a volunteer links
-                    it to this exact Khmer description.
-                  </small>
-                </span>
-              </div>
-              <blockquote className="legacy-result">{experience.descriptionEn}</blockquote>
-              <div className="legacy-actions">
-                <Button
-                  variant="secondary"
-                  icon={<Check size={15} />}
-                  onClick={() =>
-                    onUpdate({
-                      sourceSnapshot: currentSource,
-                      approved: false,
-                      translationState: "success",
-                      translationError: "",
-                      isDemoOutput:
-                        Boolean(experience.generatedSample) &&
-                        experience.descriptionEn === experience.generatedSample,
-                      resultType: experience.isDemoOutput ? "prototype" : experience.resultType,
-                    })
-                  }
-                >
-                  Link to current Khmer source
-                </Button>
-                <Button
-                  variant="ghost"
-                  icon={<Trash2 size={15} />}
-                  onClick={() =>
-                    onUpdate({
-                      descriptionEn: "",
-                      approved: false,
-                      translationState: "idle",
-                      sourceSnapshot: "",
-                      generatedSample: "",
-                      translationError: "",
-                      isDemoOutput: false,
-                      resultType: "manual",
-                    })
-                  }
-                >
-                  Discard English
-                </Button>
-              </div>
             </div>
           ) : state === "error" ? (
             <div className="ai-result-stack">
@@ -3363,9 +3287,8 @@ function ReferenceCard({ reference, index, onUpdate, onRemove }: any) {
 
 function ReviewStep({ candidate, patch, aiNote }: any) {
   const approvals = candidate.reviewApprovals ?? {};
-  const readyExperiences = candidate.experiences.filter(
-    (experience: Experience) =>
-      experience.descriptionEn && experience.sourceSnapshot === experience.descriptionKm.trim(),
+  const readyExperiences = candidate.experiences.filter((experience: Experience) =>
+    Boolean(experience.descriptionEn),
   );
   const contactPairs = [
     {
@@ -3428,18 +3351,13 @@ function ReviewStep({ candidate, patch, aiNote }: any) {
     },
   ];
 
-  const contactReady = (pair: (typeof contactPairs)[number]) =>
-    Boolean(pair.source && pair.result) &&
-    candidate.translations?.[pair.key]?.sourceSnapshot === pair.source.trim();
+  const contactReady = (pair: (typeof contactPairs)[number]) => Boolean(pair.source && pair.result);
 
   const approveReady = () =>
     patch({
       experiences: candidate.experiences.map((experience: Experience) => ({
         ...experience,
-        approved:
-          experience.descriptionEn && experience.sourceSnapshot === experience.descriptionKm.trim()
-            ? true
-            : experience.approved,
+        approved: experience.descriptionEn ? true : experience.approved,
       })),
       reviewApprovals: {
         ...approvals,
@@ -3456,8 +3374,8 @@ function ReviewStep({ candidate, patch, aiNote }: any) {
         <div>
           <b>{aiNote || "Every generated result needs volunteer review."}</b>
           <p>
-            Each English result below is bound to the Khmer source beside it. Generated samples
-            remain “Needs review” until a volunteer approves them.
+            Each English result below belongs to the field beside it. Generated samples remain
+            “Needs review” until a volunteer approves them.
           </p>
         </div>
         <Button
@@ -3523,23 +3441,16 @@ function ReviewStep({ candidate, patch, aiNote }: any) {
         {candidate.experiences.length ? (
           candidate.experiences.map((experience: Experience, index: number) => {
             const source = experience.descriptionKm.trim();
-            const isBound = Boolean(source) && experience.sourceSnapshot === source;
             return (
               <ReviewPair
                 key={experience.id}
                 pairKey={experience.id}
                 label={`Experience ${index + 1} · ${experience.titleEn || experience.titleKm || "Untitled"}`}
                 source={source}
-                result={isBound ? experience.descriptionEn : ""}
-                restoreValue={isBound ? experience.generatedSample || experience.descriptionEn : ""}
-                approved={isBound && experience.approved}
-                error={
-                  experience.translationState === "error"
-                    ? experience.translationError
-                    : !isBound && experience.descriptionEn
-                      ? "This English text is not linked to the current Khmer source and is hidden."
-                      : ""
-                }
+                result={experience.descriptionEn}
+                restoreValue={experience.generatedSample || experience.descriptionEn}
+                approved={experience.approved}
+                error={experience.translationState === "error" ? experience.translationError : ""}
                 provenance={
                   experience.resultType === "ai"
                     ? "AI generated · verify every fact"

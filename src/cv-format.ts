@@ -53,12 +53,10 @@ export const sentenceList = (items: string[]) => {
 };
 
 /**
- * English that may be printed: bound to the exact Khmer source it was reviewed
- * against, or written directly when there is no Khmer source at all.
+ * English that may be printed. Most CVs arrive already in English, so the English
+ * is the text itself, not a translation of the Khmer beside it: editing the Khmer
+ * never hides it.
  */
 export function approvedEnglish(experience: Experience) {
-  const source = clean(experience.descriptionKm);
-  const english = clean(experience.descriptionEn);
-  if (!source) return english;
-  return clean(experience.sourceSnapshot) === source ? english : "";
+  return clean(experience.descriptionEn);
 }

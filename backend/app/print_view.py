@@ -43,17 +43,13 @@ def _paragraphs(value: str) -> str:
 
 
 def _linked_english(item: Experience) -> str:
-    """English only when it is bound to this exact Khmer text.
+    """The English text, printed as written.
 
-    Mirrors the preview rule. An unlinked or stale result is dropped rather than
-    printed: an English CV must never fall back to showing the Khmer paragraph,
-    and must never show English written for a different source.
+    Most CVs arrive already in English, so the English is the source, not a
+    translation of the Khmer beside it. Editing the Khmer must never blank the
+    printed English.
     """
-    khmer = (item.description_km or "").strip()
-    english = (item.description_en or "").strip()
-    if not khmer:
-        return english
-    return english if (item.source_snapshot or "").strip() == khmer else ""
+    return (item.description_en or "").strip()
 
 
 def _experience_block(item: Experience) -> str:

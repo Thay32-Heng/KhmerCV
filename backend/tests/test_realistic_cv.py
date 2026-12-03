@@ -264,3 +264,60 @@ def test_the_printed_page_uses_linked_english_never_khmer_and_flags_unreviewed_t
     )
     changed_html = client.get(f"/api/cvs/{cv_id}/print").text
     assert FARM_EN not in changed_html
+
+
+def test_editing_the_khmer_after_approval_never_blocks_completion(
+    client: TestClient, monkeypatch
+) -> None:
+    """Most CVs arrive already in English, so the Khmer beside it is not a contract.
+
+    Correcting the Khmer wording must leave the approved English usable instead of
+    forcing a re-link or a second approval.
+    """
+    provider = ScriptedProvider({POSITION_KM: POSITION_EN})
+    monkeypatch.setattr("app.translation.default_translator", lambda: provider)
+
+    cv_id = _build_cv(client)
+    contact = {
+        "name_km": "សុខ ដារា",
+        "name_en": "Sok Dara",
+        "phone": "012 345 678",
+    }
+    assert client.put(f"/api/cvs/{cv_id}", json=contact).status_code == 200
+    # A refused name generation still leaves the volunteer's spelling approvable.
+    assert client.post(f"/api/cvs/{cv_id}/translations/contact-name/generate").status_code == 200
+    assert client.post(f"/api/cvs/{cv_id}/translations/contact-name/approve").status_code == 200
+
+    experience_id = f"exp-{cv_id[:8]}"
+    experience = {
+        "id": experience_id,
+        "title_km": "កម្មករកសិដ្ឋាន",
+        "title_en": "Farm Worker",
+        "description_km": FARM_KM,
+        "description_en": FARM_EN,
+    }
+    assert (
+        client.put(
+            f"/api/cvs/{cv_id}", json={**contact, "experiences": [experience]}
+        ).status_code
+        == 200
+    )
+    approved = client.post(f"/api/cvs/{cv_id}/translations/experience:{experience_id}/approve")
+    assert approved.status_code == 200, approved.text
+
+    # Later the volunteer corrects the Khmer wording. The English is unchanged, so
+    # the approval must survive and nothing may ask for a re-link.
+    edited = client.put(
+        f"/api/cvs/{cv_id}",
+        json={
+            **contact,
+            "experiences": [{**experience, "description_km": FARM_KM + " ។"}],
+        },
+    )
+    assert edited.status_code == 200, edited.text
+
+    validation = client.get(f"/api/cvs/{cv_id}/validation").json()
+    assert validation["complete"] is True, validation["issues"]
+    finished = client.post(f"/api/cvs/{cv_id}/finish")
+    assert finished.status_code == 200, finished.text
+    assert finished.json()["status"] == "Completed"

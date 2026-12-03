@@ -84,15 +84,6 @@ export function getCompletionIssues(candidate: Candidate): CompletionIssue[] {
       });
       return;
     }
-    if (clean(experience.sourceSnapshot) !== source) {
-      issues.push({
-        step: 1,
-        section: "Work Experience",
-        field,
-        message: "English result is not linked to the current Khmer source.",
-      });
-      return;
-    }
     if (!experience.approved) {
       issues.push({
         step: 1,
