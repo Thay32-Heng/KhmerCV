@@ -12,10 +12,10 @@ type SuggestionCandidate = Pick<Candidate, "status" | "isDemo" | "archivedAt" | 
 
 export type CvMatchStatus = "matched" | "notMatched" | "notEligible";
 /** A CV can be put forward for at most this many positions. */
-export const MAX_SUGGESTIONS_PER_CANDIDATE = 5;
+export const MAX_SUGGESTIONS_PER_CANDIDATE = 10;
 
 export type SuggestionBlocker = {
-  /** `status` is about the CV itself; `candidateCap` is the five-position limit. */
+  /** `status` is about the CV itself; `candidateCap` is the ten-position limit. */
   kind: "status" | "candidateCap";
   message: string;
 };
@@ -31,7 +31,7 @@ export function countCandidateSuggestions(
  * Why a CV cannot be marked for a job, or null when the toggle is allowed.
  *
  * Removing an existing suggestion is always allowed, even at the cap — otherwise
- * a CV holding five positions could never be trimmed.
+ * a CV holding ten positions could never be trimmed.
  */
 export function getSuggestionBlocker(
   candidate: SuggestionCandidate,

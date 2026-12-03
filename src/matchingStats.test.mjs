@@ -20,28 +20,28 @@ const cv = (overrides = {}) => ({
   ...overrides,
 });
 
-test("a CV can hold at most five positions", () => {
-  const five = ["job-1", "job-2", "job-3", "job-4", "job-5"];
-  assert.equal(MAX_SUGGESTIONS_PER_CANDIDATE, 5);
-  assert.equal(countCandidateSuggestions(cv({ suggestedJobIds: five })), 5);
+test("a CV can hold at most ten positions", () => {
+  const ten = Array.from({ length: 10 }, (_, index) => `job-${index + 1}`);
+  assert.equal(MAX_SUGGESTIONS_PER_CANDIDATE, 10);
+  assert.equal(countCandidateSuggestions(cv({ suggestedJobIds: ten })), 10);
   // No suggestions at all is a legal state.
   assert.equal(countCandidateSuggestions(cv()), 0);
 });
 
-test("the fifth position blocks a sixth until one is removed", () => {
-  const five = ["job-1", "job-2", "job-3", "job-4", "job-5"];
-  const full = cv({ id: "full", suggestedJobIds: five });
+test("the tenth position blocks an eleventh until one is removed", () => {
+  const ten = Array.from({ length: 10 }, (_, index) => `job-${index + 1}`);
+  const full = cv({ id: "full", suggestedJobIds: ten });
 
-  assert.deepEqual(getSuggestionBlocker(full, "job-6"), {
+  assert.deepEqual(getSuggestionBlocker(full, "job-11"), {
     kind: "candidateCap",
-    message: "This CV already has 5 suggested positions",
+    message: "This CV already has 10 suggested positions",
   });
   assert.equal(
     getSuggestionBlocker(full, "job-1"),
     null,
     "an existing suggestion can always be removed",
   );
-  assert.equal(getSuggestionBlocker(cv({ suggestedJobIds: five.slice(0, 4) }), "job-6"), null);
+  assert.equal(getSuggestionBlocker(cv({ suggestedJobIds: ten.slice(0, 9) }), "job-11"), null);
 });
 
 test("an ineligible CV reports its status, never the cap note", () => {
@@ -52,7 +52,10 @@ test("an ineligible CV reports its status, never the cap note", () => {
     assert.equal(getSuggestionBlocker(ineligible, "job-2")?.kind, "status");
   }
   // A Draft CV that is also full is still a status block, not a cap note.
-  const fullDraft = cv({ status: "Draft", suggestedJobIds: ["a", "b", "c", "d", "e"] });
+  const fullDraft = cv({
+    status: "Draft",
+    suggestedJobIds: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"],
+  });
   assert.equal(getSuggestionBlocker(fullDraft, "job-2")?.kind, "status");
   assert.equal(getSuggestionBlocker(cv(), "job-2"), null);
 });

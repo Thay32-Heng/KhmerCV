@@ -57,16 +57,16 @@ test("worker sheet keeps the agreed two columns", () => {
   assert.deepEqual(rows[1], ["ACME", "Driver"]);
 });
 
-test("worker sheet keeps the five best positions, highest score first", () => {
-  const positions = Array.from({ length: 8 }, (_, index) => ({
+test("worker sheet keeps the ten best positions, highest score first", () => {
+  const positions = Array.from({ length: 12 }, (_, index) => ({
     company: `Company ${index}`,
     position: `Position ${index}`,
     score: index * 10,
   }));
   const rows = candidateSheetRows(positions);
   assert.equal(rows.length, 1 + MAX_POSITIONS_PER_CANDIDATE);
-  assert.deepEqual(rows[1], ["Company 7", "Position 7"]);
-  assert.deepEqual(rows[5], ["Company 3", "Position 3"]);
+  assert.deepEqual(rows[1], ["Company 11", "Position 11"]);
+  assert.deepEqual(rows[10], ["Company 2", "Position 2"]);
 });
 
 test("equal scores keep a stable company-then-position order", () => {

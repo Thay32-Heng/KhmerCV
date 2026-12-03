@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app.auth import Principal
 from app.config import settings
 from app.db import SessionLocal
-from app.models import CV, JobListing, JobSuggestion
+from app.models import CV, JobListing
 from app.routers import common, cvs
 
 
@@ -224,8 +224,8 @@ def test_unreviewed_job_can_still_be_suggested(client: TestClient) -> None:
     assert job_id in accepted.json()["suggested_job_ids"]
 
 
-def test_cv_suggestion_cap_is_five_and_removal_frees_a_slot(client: TestClient) -> None:
-    """A CV can be put forward for five positions, and trimming one frees the slot."""
+def test_cv_suggestion_cap_is_ten_and_removal_frees_a_slot(client: TestClient) -> None:
+    """A CV can be put forward for ten positions, and trimming one frees the slot."""
     cv_id = _create_owned_cv(client, "cv-cap-owner", "CV Cap")
     with SessionLocal() as session:
         cv = session.get(CV, cv_id)
@@ -234,7 +234,7 @@ def test_cv_suggestion_cap_is_five_and_removal_frees_a_slot(client: TestClient) 
         session.commit()
 
     job_ids = []
-    for index in range(6):
+    for index in range(11):
         response = client.post(
             "/api/jobs",
             json={"title": f"Opening {index}", "company": "CV cap test"},
@@ -242,21 +242,27 @@ def test_cv_suggestion_cap_is_five_and_removal_frees_a_slot(client: TestClient) 
         assert response.status_code == 201, response.text
         job_ids.append(response.json()["id"])
 
-    for job_id in job_ids[:5]:
+    for job_id in job_ids[:10]:
         response = client.post(f"/api/cvs/{cv_id}/suggestions/{job_id}")
         assert response.status_code == 200, response.text
 
-    over_limit = client.post(f"/api/cvs/{cv_id}/suggestions/{job_ids[5]}")
+    over_limit = client.post(f"/api/cvs/{cv_id}/suggestions/{job_ids[10]}")
     assert over_limit.status_code == 409, over_limit.text
     assert over_limit.json()["error"]["code"] == "suggestion_cv_limit"
 
     removed = client.post(f"/api/cvs/{cv_id}/suggestions/{job_ids[0]}")
     assert removed.status_code == 200, removed.text
-    added = client.post(f"/api/cvs/{cv_id}/suggestions/{job_ids[5]}")
+    added = client.post(f"/api/cvs/{cv_id}/suggestions/{job_ids[10]}")
     assert added.status_code == 200, added.text
 
 
-def test_cv_suggestion_cap_is_safe_under_concurrent_requests(client: TestClient) -> None:
+def test_cv_suggestion_cap_holds_under_parallel_requests(client: TestClient) -> None:
+    """Parallel adds never exceed ten.
+
+    On SQLite the listing write lock serialises the whole add path, so this cannot
+    exercise the CV row lock itself; that lock is what protects Postgres, where
+    adds for different jobs do not contend on the listing row.
+    """
     from concurrent.futures import ThreadPoolExecutor
 
     cv_id = _create_owned_cv(client, "cv-cap-concurrent", "Concurrent Cap")
@@ -267,7 +273,7 @@ def test_cv_suggestion_cap_is_safe_under_concurrent_requests(client: TestClient)
         session.commit()
 
     job_ids = []
-    for index in range(6):
+    for index in range(11):
         response = client.post(
             "/api/jobs",
             json={"title": f"Concurrent opening {index}", "company": "CV cap race"},
@@ -278,11 +284,46 @@ def test_cv_suggestion_cap_is_safe_under_concurrent_requests(client: TestClient)
     def suggest(job_id: str) -> int:
         return client.post(f"/api/cvs/{cv_id}/suggestions/{job_id}").status_code
 
-    with ThreadPoolExecutor(max_workers=6) as executor:
+    with ThreadPoolExecutor(max_workers=11) as executor:
         statuses = list(executor.map(suggest, job_ids))
 
-    assert statuses.count(200) == 5
+    assert statuses.count(200) == 10
     assert statuses.count(409) == 1
+
+
+def test_archived_listing_does_not_consume_a_position_slot(client: TestClient) -> None:
+    """A suggestion on an archived listing is invisible, so it must not block a slot."""
+    cv_id = _create_owned_cv(client, "archived-listing-owner", "Archived Listing CV")
+    with SessionLocal() as session:
+        cv = session.get(CV, cv_id)
+        assert cv is not None
+        cv.status = "Completed"
+        session.commit()
+
+    job_ids = []
+    for index in range(11):
+        response = client.post(
+            "/api/jobs",
+            json={"title": f"Archive slot {index}", "company": "Archive slot test"},
+        )
+        assert response.status_code == 201, response.text
+        job_ids.append(response.json()["id"])
+
+    for job_id in job_ids[:10]:
+        assert client.post(f"/api/cvs/{cv_id}/suggestions/{job_id}").status_code == 200
+
+    assert client.post(f"/api/cvs/{cv_id}/suggestions/{job_ids[10]}").status_code == 409
+
+    archived = client.post(f"/api/jobs/{job_ids[0]}/archive")
+    assert archived.status_code == 200, archived.text
+
+    shown = client.get(f"/api/cvs/{cv_id}")
+    assert shown.status_code == 200, shown.text
+    assert job_ids[0] not in shown.json()["suggested_job_ids"]
+    assert len(shown.json()["suggested_job_ids"]) == 9
+
+    moved = client.post(f"/api/cvs/{cv_id}/suggestions/{job_ids[10]}")
+    assert moved.status_code == 200, moved.text
 
 
 def test_api_rejects_suggestions_for_ineligible_cvs(client: TestClient) -> None:

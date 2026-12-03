@@ -358,7 +358,6 @@ const levelLabel: Record<NonNullable<JobListing["level"]>, string> = {
 
 export function JobMatching({
   candidates,
-  allCandidates,
   listings,
   serverMode,
   language,
@@ -372,8 +371,6 @@ export function JobMatching({
   onClearTargetJob,
 }: {
   candidates: Candidate[];
-  /** Unfiltered pool preserves the cross-owner per-job suggestion cap. */
-  allCandidates: Candidate[];
   listings: JobListing[];
   serverMode: boolean;
   language: Language;
@@ -405,7 +402,7 @@ export function JobMatching({
   const suggestionBlocker = (item: Candidate, jobId: string) => getSuggestionBlocker(item, jobId);
   const canToggleSuggestion = (item: Candidate, jobId: string) =>
     suggestionBlocker(item, jobId) === null;
-  /** The five-position message only — null when the block is about the CV's status. */
+  /** The ten-position message only — null when the block is about the CV's status. */
   const suggestionLimitMessage = (item: Candidate, jobId: string): string | null => {
     const blocker = suggestionBlocker(item, jobId);
     return blocker?.kind === "candidateCap" ? blocker.message : null;
@@ -461,7 +458,7 @@ export function JobMatching({
 
   /**
    * Every opening this person is suggested for, with the score the screen shows.
-   * The worker sheet keeps the five best, so the order here only has to be total.
+   * The worker sheet keeps the ten best, so the order here only has to be total.
    */
   const positionsForCandidate = (item: Candidate): CandidatePosition[] =>
     companySummaries.flatMap((group) =>
@@ -889,7 +886,7 @@ export function JobMatching({
                 loading={exporting === "allCandidates"}
                 disabled={exportableCandidates.length === 0 || exporting !== null}
                 onClick={() => void exportAllCandidates()}
-                title="One sheet per candidate, each with up to five suggested positions"
+                title="One sheet per candidate, each with up to ten suggested positions"
               >
                 Export all ({exportableCandidates.length})
               </Button>
@@ -1725,7 +1722,7 @@ function JobReviewDialog({
   result: MatchResult;
   candidate: Candidate;
   suggested: boolean;
-  /** Required: a dialog that forgets it would silently bypass the five-position cap. */
+  /** Required: a dialog that forgets it would silently bypass the ten-position cap. */
   canToggle: boolean;
   allowSuggestion?: boolean;
   limitMessage?: string | null;

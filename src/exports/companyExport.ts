@@ -8,7 +8,7 @@
 
 import { MAX_SUGGESTIONS_PER_CANDIDATE } from "../matchingStats.ts";
 
-/** A migration worker sheet lists at most five suggested positions per person. */
+/** A migration worker sheet lists at most ten suggested positions per person. */
 export const MAX_POSITIONS_PER_CANDIDATE = MAX_SUGGESTIONS_PER_CANDIDATE;
 
 /** Column headers, exactly as agreed with the volunteer centre. */
@@ -30,7 +30,7 @@ export interface CompanyPerson {
 export interface CandidatePosition {
   company: string;
   position: string;
-  /** Match percentage, used only to keep the best five positions. */
+  /** Match percentage, used only to keep the best ten positions. */
   score: number;
 }
 
@@ -54,7 +54,7 @@ export function companySheetRows(people: readonly CompanyPerson[]): SheetRow[] {
 }
 
 /**
- * Migration-worker sheet: company + position, best five by match score.
+ * Migration-worker sheet: company + position, best ten by match score.
  *
  * Ties keep a stable order (company, then position) so two exports of the same
  * data are byte-identical.
