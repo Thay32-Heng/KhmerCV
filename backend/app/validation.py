@@ -1,8 +1,8 @@
 """Completion rules — the single source of truth for "can this CV be Completed?".
 
-Mirrors the frontend contract: Khmer name, position, a contact method, an
-English result for every non-empty Khmer contact field, and an approved English
-description for every experience that has a Khmer description.
+Mirrors the frontend contract: a name (Khmer or English), a contact method, and
+an English result with a volunteer approval for every field that holds any text.
+English is the language that prints, so no Khmer text is ever required.
 """
 
 from __future__ import annotations
@@ -21,13 +21,15 @@ CONTACT_FIELDS: tuple[tuple[str, str, str], ...] = (
 def get_completion_issues(cv: CVOut) -> list[CompletionIssue]:
     issues: list[CompletionIssue] = []
 
-    if not clean(cv.name_km):
+    # English-only CVs are the norm here: a scanned CV arrives in English, so the
+    # Khmer spelling is optional and only the name itself is required.
+    if not clean(cv.name_km) and not clean(cv.name_en):
         issues.append(
             CompletionIssue(
                 step=0,
                 section="Personal Information",
-                field="Khmer name",
-                message="Khmer name is required.",
+                field="Name",
+                message="Name is required in Khmer or English.",
             )
         )
     # Position is optional on purpose: volunteers often learn it after the first
@@ -44,9 +46,12 @@ def get_completion_issues(cv: CVOut) -> list[CompletionIssue]:
 
     for key, result_field, source_field in CONTACT_FIELDS:
         source = clean(getattr(cv, source_field))
-        if not source:
-            continue
         result = clean(getattr(cv, result_field))
+        # English is the language that prints, so any text at all in the pair —
+        # Khmer, English, or both — means the English result must exist and be
+        # reviewed. Khmer itself is never required.
+        if not source and not result:
+            continue
         if not result:
             issues.append(
                 CompletionIssue(
@@ -69,14 +74,17 @@ def get_completion_issues(cv: CVOut) -> list[CompletionIssue]:
 
     for index, experience in enumerate(cv.experiences, start=1):
         source = clean(experience.description_km)
-        if not source:
+        result = clean(experience.description_en)
+        # Same rule as the contact pairs: any description at all means the English
+        # that prints must exist and be approved. Khmer stays optional.
+        if not source and not result:
             continue
         field = (
             clean(experience.title_en)
             or clean(experience.title_km)
             or f"Experience {index}"
         )
-        if not clean(experience.description_en):
+        if not result:
             issues.append(
                 CompletionIssue(
                     step=1,

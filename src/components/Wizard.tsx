@@ -172,28 +172,28 @@ const CONTACT_FIELDS = {
   "contact-name": {
     khmer: "nameKm",
     english: "nameEn",
-    label: "Full name (English)",
-    placeholder: "AI suggestion — confirm the spelling with the candidate",
+    label: "Full name (English) — printed on the CV",
+    placeholder: "Type the name as it should print, or ask the AI for a spelling",
     multiline: false,
   },
   "contact-position": {
     khmer: "positionKm",
     english: "positionEn",
-    label: "Position in English",
+    label: "Position (English) — printed on the CV",
     placeholder: "English position title",
     multiline: false,
   },
   "contact-address": {
     khmer: "addressKm",
     english: "addressEn",
-    label: "Address in English",
+    label: "Address (English) — printed on the CV",
     placeholder: "English address",
     multiline: true,
   },
   "contact-profile": {
     khmer: "profileKm",
     english: "profileEn",
-    label: "About me in English",
+    label: "About me (English) — printed on the CV",
     placeholder: "Two or three sentences, written the way the candidate would say them",
     multiline: true,
   },
@@ -510,8 +510,8 @@ export function Wizard({
   const validate = () => {
     if (step !== 0) return true;
     const nextErrors: Record<string, string> = {};
-    if (!candidate.nameKm.trim())
-      nextErrors.nameKm = "សូមបញ្ចូលឈ្មោះជាភាសាខ្មែរ។ / Khmer name is required.";
+    if (!candidate.nameKm.trim() && !candidate.nameEn.trim())
+      nextErrors.nameKm = "សូមបញ្ចូលឈ្មោះ (ខ្មែរ ឬអង់គ្លេស)។ / Add the name in Khmer or English.";
     if (!candidate.phone.trim() && !candidate.email.trim())
       nextErrors.phone = "សូមបញ្ចូលលេខទូរស័ព្ទ ឬអ៊ីមែល។ / Add a phone number or an email address.";
     setErrors(nextErrors);
@@ -1513,7 +1513,11 @@ function PersonalStep({
         )}
       </div>
       <div className="form-grid">
-        <Field required label="ឈ្មោះពេញ (ខ្មែរ) / Full name in Khmer" error={errors.nameKm}>
+        <Field
+          label="ឈ្មោះពេញ / Full name (Khmer)"
+          hint="Khmer is optional — a name typed only in English is enough. The CV prints the English."
+          error={errors.nameKm}
+        >
           <Input
             value={candidate.nameKm}
             onChange={(e) => updateLinkedField({ nameKm: e.target.value }, "contact-name")}
@@ -1523,7 +1527,7 @@ function PersonalStep({
         </Field>
         <Field
           label="Full name (English)"
-          hint="AI can suggest a romanised spelling; only the volunteer confirms it."
+          hint="The printed name. Fill this one when the CV arrived in English."
         >
           <Input
             value={candidate.nameEn}
@@ -1625,7 +1629,10 @@ function PersonalStep({
             <option>Prefer not to say</option>
           </Select>
         </Field>
-        <Field label="អាសយដ្ឋាន (ខ្មែរ) / Address in Khmer">
+        <Field
+          label="អាសយដ្ឋាន / Address (Khmer)"
+          hint="Khmer is optional. The English line below is what the CV prints."
+        >
           <Textarea
             value={candidate.addressKm}
             onChange={(e) => updateLinkedField({ addressKm: e.target.value }, "contact-address")}
@@ -1645,8 +1652,8 @@ function PersonalStep({
           onApprove={() => approveContact("contact-address")}
         />
         <Field
-          label="អំពីខ្ញុំ (ខ្មែរ) / About me in Khmer"
-          hint="Optional: two or three sentences in the candidate's own words. The CV shows this as an About me block."
+          label="អំពីខ្ញុំ / About me (Khmer)"
+          hint="Optional: two or three sentences in the candidate's own words. The English line prints on the CV."
         >
           <Textarea
             value={candidate.profileKm}
@@ -1814,10 +1821,7 @@ function ContactEnglishField({
 
   return (
     <div className="field-translation">
-      <Field
-        label={field.label}
-        hint="Paired only with the Khmer field directly above. Never reused from another field."
-      >
+      <Field label={field.label} hint="Printed on the CV. The Khmer field above is optional.">
         {multiline ? (
           <Textarea
             value={value}
@@ -2300,10 +2304,19 @@ function ExperienceCard({
         </button>
       </div>
       <div className="form-grid three">
-        <Field label="Job title in Khmer">
+        <Field label="Job title (Khmer, optional)">
           <Input
             value={experience.titleKm}
             onChange={(e) => onUpdate({ titleKm: e.target.value })}
+          />
+        </Field>
+        <Field
+          label="Job title (English)"
+          hint="The printed title. Fill this when the CV arrived in English."
+        >
+          <Input
+            value={experience.titleEn}
+            onChange={(e) => onUpdate({ titleEn: e.target.value })}
           />
         </Field>
         <Field label="Company name">
@@ -2346,7 +2359,7 @@ function ExperienceCard({
       </div>
       <div className="translation-workspace">
         <div>
-          <Field label="Original Khmer description">
+          <Field label="Description (Khmer, optional)">
             <Textarea
               rows={5}
               value={experience.descriptionKm}
@@ -2363,7 +2376,7 @@ function ExperienceCard({
             />
           </Field>
           <small className="source-binding-note">
-            This source is linked only to Experience {index + 1}.
+            Optional. When this is empty the English on the right is the whole entry.
           </small>
         </div>
         <div className="translate-arrow">
@@ -2372,7 +2385,7 @@ function ExperienceCard({
         <div>
           <div className="ai-result-label">
             <span>
-              <Sparkles size={15} /> English result for Experience {index + 1}
+              <Sparkles size={15} /> English description for Experience {index + 1}
             </span>
             {state === "approved" ? (
               <Badge tone="success">Approved</Badge>
@@ -2403,11 +2416,11 @@ function ExperienceCard({
                   <small>{experience.translationError}</small>
                 </span>
               </div>
-              <Field label="Manual English result">
+              <Field label="English description — printed on the CV">
                 <Textarea
                   rows={4}
                   value={visibleResult}
-                  placeholder="Enter an English result that matches only the Khmer source shown on the left."
+                  placeholder="Type the English description used on the CV."
                   onChange={(e) =>
                     onUpdate({
                       descriptionEn: e.target.value,
@@ -2467,7 +2480,7 @@ function ExperienceCard({
                   <CircleCheckBig />
                   <span>
                     <b>Approved by volunteer</b>
-                    <small>This English result is ready for the CV preview.</small>
+                    <small>This English description is ready for the CV preview.</small>
                   </span>
                 </div>
               ) : (
@@ -2486,36 +2499,44 @@ function ExperienceCard({
                 <WandSparkles />
                 <span>
                   {currentSource
-                    ? "Ready to generate English for this exact Khmer source. Any result is labelled until a volunteer approves it."
-                    : "Enter a Khmer description first. No English result is attached yet."}
+                    ? "Ready to generate English from the Khmer above. Any result is labelled until a volunteer approves it."
+                    : "Type the English description on the right — no Khmer is needed for an English CV."}
                 </span>
               </div>
-              {currentSource && (
-                <Field label="Manual English result (optional)">
-                  <Textarea
-                    rows={4}
-                    value={visibleResult}
-                    placeholder="Type the English yourself if no sample is needed. It must be approved before use."
-                    onChange={(e) =>
-                      onUpdate({
-                        descriptionEn: e.target.value,
-                        approved: false,
-                        translationState: "success",
-                        sourceSnapshot: currentSource,
-                        translationError: "",
-                        isDemoOutput: false,
-                        resultType: "manual",
-                      })
-                    }
-                  />
-                </Field>
-              )}
+              <Field label="English description — printed on the CV">
+                <Textarea
+                  rows={4}
+                  value={visibleResult}
+                  placeholder="Type the English description used on the CV. It must be approved before use."
+                  onChange={(e) =>
+                    onUpdate({
+                      descriptionEn: e.target.value,
+                      approved: false,
+                      translationState: "success",
+                      sourceSnapshot: currentSource,
+                      translationError: "",
+                      isDemoOutput: false,
+                      resultType: "manual",
+                    })
+                  }
+                />
+              </Field>
             </>
           )}
         </div>
       </div>
       <div className="ai-actions">
-        <Button loading={loading} icon={<WandSparkles size={16} />} onClick={onEnhance}>
+        <Button
+          loading={loading}
+          icon={<WandSparkles size={16} />}
+          disabled={!currentSource || loading}
+          title={
+            currentSource
+              ? "Generate English from the Khmer above"
+              : "Type the English description directly"
+          }
+          onClick={onEnhance}
+        >
           {visibleResult ? "Generate again" : "Generate English"}
         </Button>
         <Button
@@ -3351,7 +3372,7 @@ function ReviewStep({ candidate, patch, aiNote }: any) {
     },
   ];
 
-  const contactReady = (pair: (typeof contactPairs)[number]) => Boolean(pair.source && pair.result);
+  const contactReady = (pair: (typeof contactPairs)[number]) => Boolean(pair.result);
 
   const approveReady = () =>
     patch({
@@ -3593,18 +3614,16 @@ function ReviewPair({
 
   const status = error
     ? "error"
-    : !source
-      ? "missing"
-      : !result
-        ? "empty"
-        : approved
-          ? "approved"
-          : "review";
+    : !result
+      ? "empty"
+      : approved
+        ? "approved"
+        : "review";
   return (
     <article className={`review-pair review-pair-${status}`}>
       <div className="review-pair-head">
         <div>
-          <span>LINKED FIELD</span>
+          <span>FIELD</span>
           <h4>{label}</h4>
         </div>
         {status === "approved" ? (
@@ -3613,22 +3632,20 @@ function ReviewPair({
           <Badge tone="warning">Needs review</Badge>
         ) : status === "error" ? (
           <Badge tone="danger">Error</Badge>
-        ) : status === "missing" ? (
-          <Badge>Missing source</Badge>
         ) : (
           <Badge>Empty result</Badge>
         )}
       </div>
       <div className="review-pair-body">
         <div className="review-source">
-          <small>ព័ត៌មានខ្មែរដើម / Khmer source</small>
-          <p>{source || "No Khmer source entered."}</p>
+          <small>ព័ត៌មានខ្មែរដើម / Khmer source (optional)</small>
+          <p>{source || "No Khmer text — this field is English only."}</p>
         </div>
         <div className="review-link" aria-hidden="true">
           <ChevronRight />
         </div>
         <div className="review-result">
-          <small>English result · paired only with this source</small>
+          <small>English result · printed on the CV</small>
           {error && (
             <div className="review-inline-error">
               <AlertCircle />
@@ -3640,10 +3657,10 @@ function ReviewPair({
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               rows={4}
-              placeholder="Enter English for this Khmer source only."
+              placeholder="Type the English for this field."
             />
           ) : (
-            <p>{result || "No English result is linked to this source."}</p>
+            <p>{result || "No English result yet."}</p>
           )}
           {result && <em>{provenance}</em>}
         </div>
@@ -3663,7 +3680,6 @@ function ReviewPair({
         <Button
           variant="secondary"
           icon={<Pencil size={15} />}
-          disabled={!source}
           onClick={() => {
             if (editing) onCommit(draft, false);
             setEditing(!editing);
@@ -3674,7 +3690,7 @@ function ReviewPair({
         <Button
           variant={approved ? "success" : "primary"}
           icon={<Check size={15} />}
-          disabled={!source || !(editing ? draft : result)}
+          disabled={!(editing ? draft : result)}
           onClick={() => {
             onCommit(editing ? draft : result, true);
             setEditing(false);

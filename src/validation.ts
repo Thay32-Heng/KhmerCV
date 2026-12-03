@@ -25,12 +25,12 @@ export function getCompletionIssues(candidate: Candidate): CompletionIssue[] {
   const addressKm = clean(candidate.addressKm);
   const addressEn = clean(candidate.addressEn);
 
-  if (!nameKm) {
+  if (!nameKm && !nameEn) {
     issues.push({
       step: 0,
       section: "Personal Information",
-      field: "Khmer name",
-      message: "Khmer name is required.",
+      field: "Name",
+      message: "Name is required in Khmer or English.",
     });
   }
   if (!positionKm) {
@@ -54,7 +54,7 @@ export function getCompletionIssues(candidate: Candidate): CompletionIssue[] {
     step = 0,
     section = "Personal Information",
   ) => {
-    if (!source) return;
+    if (!source && !result) return;
     if (!result) {
       issues.push({ step, section, field, message: "English result is missing." });
       return;
@@ -72,10 +72,13 @@ export function getCompletionIssues(candidate: Candidate): CompletionIssue[] {
 
   candidate.experiences.forEach((experience, index) => {
     const source = clean(experience.descriptionKm);
-    if (!source) return;
+    const result = clean(experience.descriptionEn);
+    // Any description at all — Khmer, English or both — must have an approved
+    // English result. Khmer is optional: most CVs arrive already in English.
+    if (!source && !result) return;
     const field =
       clean(experience.titleEn) || clean(experience.titleKm) || `Experience ${index + 1}`;
-    if (!clean(experience.descriptionEn)) {
+    if (!result) {
       issues.push({
         step: 1,
         section: "Work Experience",

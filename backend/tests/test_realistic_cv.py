@@ -321,3 +321,66 @@ def test_editing_the_khmer_after_approval_never_blocks_completion(
     finished = client.post(f"/api/cvs/{cv_id}/finish")
     assert finished.status_code == 200, finished.text
     assert finished.json()["status"] == "Completed"
+
+
+def test_an_english_only_cv_completes_without_any_khmer(client: TestClient) -> None:
+    """Scanned CVs arrive in English; the Khmer columns are optional extras.
+
+    A CV with an English name, an English job and an English description must
+    reach Completed without a single Khmer character.
+    """
+    cv_id = _build_cv(client)
+    experience_id = f"exp-{cv_id[:8]}"
+    saved = client.put(
+        f"/api/cvs/{cv_id}",
+        json={
+            "name_en": "Sok Dara",
+            "phone": "012 345 678",
+            "experiences": [
+                {
+                    "id": experience_id,
+                    "title_en": "Farm Worker",
+                    "company": "Fictional Farm Co.",
+                    "start": "2019",
+                    "end": "2023",
+                    "description_en": FARM_EN,
+                    "approved": True,
+                }
+            ],
+            "review_approvals": {"contact-name": True},
+        },
+    )
+    assert saved.status_code == 200, saved.text
+
+    validation = client.get(f"/api/cvs/{cv_id}/validation").json()
+    assert validation["complete"] is True, validation["issues"]
+    finished = client.post(f"/api/cvs/{cv_id}/finish")
+    assert finished.status_code == 200, finished.text
+    assert finished.json()["status"] == "Completed"
+
+
+def test_a_khmer_description_still_needs_its_english(client: TestClient) -> None:
+    """English is what prints, so Khmer text without English cannot complete."""
+    cv_id = _build_cv(client)
+    experience_id = f"exp-{cv_id[:8]}"
+    contact = {"name_en": "Sok Dara", "phone": "012 345 678"}
+    saved = client.put(
+        f"/api/cvs/{cv_id}",
+        json={
+            **contact,
+            "experiences": [
+                {
+                    "id": experience_id,
+                    "title_km": "កម្មករកសិដ្ឋាន",
+                    "company": "Fictional Farm Co.",
+                    "description_km": FARM_KM,
+                }
+            ],
+        },
+    )
+    assert saved.status_code == 200, saved.text
+
+    validation = client.get(f"/api/cvs/{cv_id}/validation").json()
+    assert validation["complete"] is False
+    messages = [issue["message"] for issue in validation["issues"]]
+    assert "English result is missing." in messages, messages
