@@ -14,6 +14,8 @@
  */
 
 /** Legal forms and country words that do not identify an employer. */
+import type { JobListing, JobStatus } from "./types";
+
 const GENERIC_TOKENS = new Set([
   "co",
   "ltd",
@@ -147,4 +149,53 @@ function displayNameScore(name: string): number {
     .replace(/[\u200B-\u200D\uFEFF]/g, "")
     .trim()
     .replace(/\s+/g, " ").length;
+}
+
+/* ------------------------------------------------------------ status */
+
+/** Archived wins, then an unpublished listing is a draft, otherwise live. */
+export function jobStatus(
+  job: Pick<JobListing, "status" | "publishedAt" | "archivedAt">,
+): JobStatus {
+  if (job.archivedAt) return "archived";
+  if (job.status) return job.status;
+  // A row with neither field predates publish state (local mode, bundled
+  // catalog): it was always visible, so it is live, not a draft.
+  if (job.publishedAt === null) return "draft";
+  return "live";
+}
+
+export interface CompanyStatusCounts {
+  total: number;
+  live: number;
+  draft: number;
+  archived: number;
+}
+
+/** Count one company's listings so the filter tabs and cards agree. */
+export function companyStatusCounts(
+  jobs: readonly Pick<JobListing, "status" | "publishedAt" | "archivedAt">[],
+): CompanyStatusCounts {
+  const counts: CompanyStatusCounts = { total: 0, live: 0, draft: 0, archived: 0 };
+  for (const job of jobs) {
+    counts.total += 1;
+    counts[jobStatus(job)] += 1;
+  }
+  return counts;
+}
+
+/**
+ * A company matches a status tab when at least one of its listings is in that
+ * state. "live" is what makes it a live employer; "draft" surfaces work still
+ * waiting for a publish.
+ */
+export function companyMatchesStatus(
+  company: Pick<CompanyStatusCounts, "live" | "draft" | "archived"> & {
+    archivedAt?: string | null;
+  },
+  status: "all" | JobStatus,
+): boolean {
+  if (status === "all") return true;
+  if (status === "archived") return Boolean(company.archivedAt) || company.archived > 0;
+  return company[status] > 0;
 }

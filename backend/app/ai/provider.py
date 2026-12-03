@@ -11,6 +11,7 @@ provider outage produces "nothing was generated" instead of a 500.
 
 from __future__ import annotations
 
+import base64
 import http.client
 import json
 import logging
@@ -18,7 +19,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -265,9 +266,46 @@ class OpenAICompatTranslator:
             return None, "malformed_response"
         return payload, ""
 
+    def read_images(
+        self,
+        system: str,
+        user: str,
+        images: list[bytes],
+        *,
+        max_tokens: int | None = None,
+        timeout: float | None = None,
+    ) -> tuple[str, str]:
+        """One vision completion over ordered JPEG pages.
+
+        Used by the CV importer when a document has no selectable text (a scan
+        or a phone photo). Same provider, auth and retry path as translation;
+        only the message content shape differs.
+        """
+        if not images:
+            return "", "no_images"
+        parts: list[dict[str, Any]] = [{"type": "text", "text": user}]
+        for image in images:
+            parts.append(
+                {
+                    "type": "image_url",
+                    "image_url": {
+                        "url": "data:image/jpeg;base64,"
+                        + base64.b64encode(image).decode("ascii")
+                    },
+                }
+            )
+        return self._post_resilient(
+            [
+                {"role": "system", "content": system},
+                {"role": "user", "content": parts},
+            ],
+            timeout=timeout or self.timeout,
+            max_tokens=max_tokens or self.max_tokens,
+        )
+
     def _post_resilient(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         *,
         timeout: float | None = None,
         max_tokens: int | None = None,
@@ -295,7 +333,7 @@ class OpenAICompatTranslator:
 
     def _post(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         *,
         timeout: float | None = None,
         max_tokens: int | None = None,
@@ -304,15 +342,21 @@ class OpenAICompatTranslator:
         """POST one chat completion. Returns ``(content, error_code)``."""
         active_model = model or self.model
         uses_gpt_oss = self.name == "groq" and active_model.startswith("openai/gpt-oss-")
-        request_messages = messages
+        request_messages: list[dict[str, Any]] = messages
         if uses_gpt_oss:
             # Groq recommends putting GPT-OSS instructions in the user message.
             # This model also returns reasoning separately; suppress it so only
             # the requested JSON/text reaches the existing response parser.
             instructions = "\n\n".join(
-                message["content"] for message in messages if message["role"] == "system"
+                str(message["content"])
+                for message in messages
+                if message["role"] == "system"
             )
-            tasks = [message["content"] for message in messages if message["role"] != "system"]
+            tasks = [
+                str(message["content"])
+                for message in messages
+                if message["role"] != "system"
+            ]
             request_messages = [
                 {"role": "user", "content": "\n\n".join([instructions, *tasks])}
             ]
@@ -410,6 +454,14 @@ class OpenAICompatTranslator:
             content = envelope["choices"][0]["message"]["content"]
         except (json.JSONDecodeError, KeyError, IndexError, TypeError):
             return "", "malformed_response"
+        if isinstance(content, list):
+            # Some OpenAI-compatible vision endpoints answer with content parts
+            # instead of one string; keep the text parts in order.
+            content = "".join(
+                str(part.get("text", ""))
+                for part in content
+                if isinstance(part, dict)
+            )
         if not isinstance(content, str):
             return "", "malformed_response"
         return content, ""

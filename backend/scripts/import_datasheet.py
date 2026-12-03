@@ -28,7 +28,7 @@ from app.job_pdf_vision import (  # noqa: E402
     map_vision_jd_to_listing,
     pdf_bytes_to_jpg_pages,
 )
-from app.khmer_detector import detect_garbled_khmer, source_names_khmer  # noqa: E402
+from app.khmer_detector import detect_garbled_khmer  # noqa: E402
 from app.keyword_extractor import extract_job_keywords  # noqa: E402
 from app.models import JobListing  # noqa: E402
 from app.schemas import JobRequirements  # noqa: E402
@@ -97,7 +97,7 @@ def _load_or_extract_vision_pdf(company: str, file_path: Path) -> list[dict]:
                     "\n".join(str(x) for x in (data.get("duties_and_responsibilities") or [])),
                     "\n".join(str(x) for x in (data.get("qualifications") or [])),
                 ])
-                if not detect_garbled_khmer(combined, expect_khmer=source_names_khmer(str(file_path))):
+                if not detect_garbled_khmer(combined):
                     parsed = data
                     break
 
@@ -117,7 +117,7 @@ def _load_or_extract_vision_pdf(company: str, file_path: Path) -> list[dict]:
                 "\n".join(str(x) for x in (parsed.get("duties_and_responsibilities") or [])),
                 "\n".join(str(x) for x in (parsed.get("qualifications") or [])),
             ])
-            if detect_garbled_khmer(combined, expect_khmer=source_names_khmer(str(file_path))):
+            if detect_garbled_khmer(combined):
                 print(f"NEEDS REVIEW (garbled after Vision): {company}/{file_path.name}")
                 return []
             out_file.parent.mkdir(parents=True, exist_ok=True)

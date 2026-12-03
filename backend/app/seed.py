@@ -7,16 +7,21 @@ browser data.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .khmer_detector import detect_garbled_khmer, source_names_khmer
+from .company_keys import company_identity
+from .khmer_detector import detect_garbled_khmer
 
 from .models import (
+    AppState,
     Certificate,
+    Company,
     CV,
     Education,
     Experience,
@@ -31,6 +36,8 @@ from .schemas import JobRequirements
 from .service import replace_requirements
 from .util import new_id, utcnow_iso
 
+logger = logging.getLogger("khmercv.seed")
+
 DEMO_EXPERIENCE_ONE = (
     "ធ្វើការជាជំនួយការសេវាអតិថិជននៅមជ្ឈមណ្ឌលគាំទ្រទន្លេ។ ទទួលសំណួររបស់ភ្ញៀវ "
     "កត់ត្រាព័ត៌មាន និងបញ្ជូនសំណើទៅក្រុមការងារ"
@@ -41,11 +48,64 @@ DEMO_EXPERIENCE_TWO = (
 )
 
 
-def seed_datasheet_jobs(session: Session) -> int:
-    """Upsert clean company job listings from src/data/datasheetJobs.json."""
-    catalog_path = Path(__file__).resolve().parents[2] / "src" / "data" / "datasheetJobs.json"
+CATALOG_STATE_KEY = "datasheet_catalog_fingerprint"
+
+
+def _catalog_fingerprint(catalog_path: Path) -> str:
+    return hashlib.sha256(catalog_path.read_bytes()).hexdigest()
+
+
+def _remember_catalog_fingerprint(session: Session, fingerprint: str) -> None:
+    state = session.get(AppState, CATALOG_STATE_KEY)
+    if state is None:
+        session.add(
+            AppState(
+                key=CATALOG_STATE_KEY,
+                value=fingerprint,
+                updated_at=utcnow_iso(),
+            )
+        )
+    else:
+        state.value = fingerprint
+        state.updated_at = utcnow_iso()
+    session.commit()
+
+
+def seed_datasheet_jobs(session: Session, *, force: bool = False) -> int:
+    """Upsert clean company job listings from src/data/datasheetJobs.json.
+
+    The catalog only changes when a deploy ships a new file, but this used to
+    replay all 271 upserts (and their requirement rows) on every boot, which
+    dominated the serverless cold start. A fingerprint of the catalog bytes is
+    stored in ``app_state``; an unchanged catalog skips the replay. ``force``
+    re-runs it, which is what tests and a manual re-import need.
+    """
+    # The deployed function only contains this package, so the catalog is
+    # mirrored to app/datasheet_catalog.json by
+    # backend/scripts/split_multi_role_listings.py. The repo copy is still read
+    # when running from a checkout.
+    here = Path(__file__).resolve().parent
+    catalog_path = here / "datasheet_catalog.json"
     if not catalog_path.exists():
+        catalog_path = here.parents[1] / "src" / "data" / "datasheetJobs.json"
+    if not catalog_path.exists():
+        # This used to return 0 in silence. That is exactly how production sat at
+        # 219 of 247 listings for days: the function bundle had no catalog, the
+        # seed no-oped, and nothing in the logs said so.
+        logger.error(
+            "Job catalog not found (looked for %s and the repo copy). "
+            "No employer listings were seeded.",
+            here / "datasheet_catalog.json",
+        )
         return 0
+    fingerprint = _catalog_fingerprint(catalog_path)
+    if not force:
+        state = session.get(AppState, CATALOG_STATE_KEY)
+        if state is not None and state.value == fingerprint:
+            # Nothing changed since the last successful seed. The hide pass is
+            # still cheap and keeps its promise, so run only that.
+            archive_split_parents(session)
+            return 0
     records = json.loads(catalog_path.read_text(encoding="utf-8"))
     if not isinstance(records, list) or not records:
         return 0
@@ -66,20 +126,19 @@ def seed_datasheet_jobs(session: Session) -> int:
         work_type = str(rec.get("work_type") or "").strip()
         category = str(rec.get("category") or "").strip()
         salary = str(rec.get("salary") or "").strip()
-        try:
-            headcount = int(rec.get("headcount") or 1)
-        except (TypeError, ValueError):
-            headcount = 1
+        headcount: int | None = None
+        if rec.get("headcount") is not None:
+            try:
+                headcount = max(1, int(rec["headcount"]))
+            except (TypeError, ValueError):
+                headcount = None
 
         combined = "\n".join(x for x in (title, responsibilities, summary, benefits) if x)
-        # The guard exists to catch text a PDF extractor mangled. Curated records
-        # are written by hand in English on purpose - a child of a Khmer document
-        # has a Khmer file name and an English body - so the guard must not
-        # second-guess them, or the roles never reach the database at all.
+        # The guard catches Khmer text an extractor mangled. It must not demand
+        # Khmer: a Khmer-language document is routinely read to English, and
+        # asking for Khmer characters rejects every one of those listings.
         curated = bool(rec.get("split_from") or rec.get("curated_added"))
-        if not curated and detect_garbled_khmer(
-            combined, expect_khmer=source_names_khmer(source_file)
-        ):
+        if not curated and detect_garbled_khmer(combined):
             continue
 
         existing = session.get(JobListing, job_id)
@@ -92,7 +151,7 @@ def seed_datasheet_jobs(session: Session) -> int:
                 is_shared=True,
                 company=company,
                 title=title,
-                headcount=headcount if headcount > 0 else 1,
+                headcount=headcount or 1,
                 location=location,
                 work_type=work_type,
                 summary=summary,
@@ -102,12 +161,22 @@ def seed_datasheet_jobs(session: Session) -> int:
                 responsibilities=responsibilities,
                 source_file=source_file,
                 active=True,
+                # The curated datasheet is the published catalog it always was;
+                # only listings created through the admin UI start as drafts.
+                published_at=now,
+                requirements_reviewed_at=now,
                 created_at=now,
                 updated_at=now,
             )
             session.add(listing)
             session.flush()
             replace_requirements(listing, JobRequirements.model_validate(rec.get("requirements") or {}))
+            # `replace_requirements` stamps the review only when the requirement
+            # signature is unchanged, and a brand-new row has no stored one. The
+            # catalog is curated, so it is reviewed; without this the whole
+            # seeded feed was live but unreviewed and returned 0 CV matches.
+            listing.published_at = now
+            listing.requirements_reviewed_at = now
             upserted += 1
         else:
             existing.owner_id = None
@@ -127,13 +196,31 @@ def seed_datasheet_jobs(session: Session) -> int:
             existing.benefits = benefits or existing.benefits
             existing.responsibilities = responsibilities or existing.responsibilities
             existing.source_file = source_file or existing.source_file
+            if headcount:
+                existing.headcount = headcount
+            # The catalog is the source of truth for a curated row, so a row it
+            # declares visible cannot stay hidden for ever because one boot ran
+            # while the role was briefly missing from the curation. An archive an
+            # administrator made is different: the seed re-asserts the catalog's
+            # visibility, not its own, so it must never undo a human's decision.
+            if curated and existing.archived_at is not None and not existing.admin_archived:
+                existing.archived_at = None
+                existing.active = True
             existing.updated_at = now
             replace_requirements(existing, JobRequirements.model_validate(rec.get("requirements") or {}))
+            # A deploy that changes a catalog requirement clears the review.
+            # The catalog is curated, so a published row keeps it instead of
+            # silently dropping out of matching. The seed never *publishes* a
+            # row: an admin's Unpublish has to survive the next boot.
+            if existing.published_at is not None and not existing.requirements_reviewed_at:
+                existing.requirements_reviewed_at = now
             upserted += 1
 
     if upserted:
         session.commit()
     archive_split_parents(session, records)
+    if upserted:
+        _remember_catalog_fingerprint(session, fingerprint)
     return upserted
 
 
@@ -381,3 +468,61 @@ def seed_demo_cv(session: Session) -> str:
 
     session.commit()
     return cv.id
+
+
+def link_listings_to_companies(session: Session) -> int:
+    """Adopt listings created before companies existed.
+
+    Matches on the same normalised key the browser uses, so ``VINH & CO`` and
+    ``VINH and CO., Ltd`` share one employer row. Idempotent: linked rows are
+    skipped, and a company is only created for a key that has no row yet.
+    """
+    known: dict[str, Company] = {
+        company.canonical_key: company
+        for company in session.scalars(select(Company))
+        if company.canonical_key
+    }
+    orphan_names = session.scalars(
+        select(JobListing.company)
+        .where(JobListing.company_id.is_(None))
+        .distinct()
+    ).all()
+    if not orphan_names:
+        return 0
+
+    now = utcnow_iso()
+    created = 0
+    by_name: dict[str, Company] = {}
+    for raw_name in orphan_names:
+        name = (raw_name or "").strip()
+        if not name:
+            continue
+        identity = company_identity(name)
+        company = known.get(identity)
+        if company is None:
+            company = Company(
+                id=new_id(),
+                name=name,
+                canonical_key=identity,
+                created_at=now,
+                updated_at=now,
+            )
+            session.add(company)
+            session.flush()
+            if identity:
+                known[identity] = company
+            created += 1
+        by_name[name] = company
+
+    for listing in session.scalars(
+        select(JobListing).where(JobListing.company_id.is_(None))
+    ):
+        company = by_name.get((listing.company or "").strip())
+        if company is not None:
+            listing.company_id = company.id
+
+    session.commit()
+    if created:
+        logger.info("Linked existing job listings to %s new company rows.", created)
+    return created
+

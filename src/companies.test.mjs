@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { companyKey, companyKeys, groupByCompany } from "./companies.ts";
+import {
+  companyKey,
+  companyKeys,
+  companyMatchesStatus,
+  companyStatusCounts,
+  groupByCompany,
+  jobStatus,
+} from "./companies.ts";
 
 const job = (company, id = company) => ({ id, company });
 
@@ -74,4 +81,41 @@ test("grouping keeps every listing and picks the fullest name", () => {
   assert.equal(groups.length, 1);
   assert.equal(groups[0].jobs.length, 3);
   assert.equal(groups[0].name, "Gubic and Partners Co., Ltd");
+});
+
+test("publish state wins in this order: archived, draft, live", () => {
+  assert.equal(jobStatus({ status: "live", publishedAt: "2026-01-01", archivedAt: null }), "live");
+  assert.equal(jobStatus({ status: "draft", publishedAt: null, archivedAt: null }), "draft");
+  assert.equal(
+    jobStatus({ status: "live", publishedAt: "2026-01-01", archivedAt: "2026-02-01" }),
+    "archived",
+  );
+  // Older API rows carry no status; the timestamps still decide.
+  assert.equal(jobStatus({ publishedAt: "2026-01-01" }), "live");
+  assert.equal(jobStatus({ publishedAt: null }), "draft");
+  // Neither field: a local or bundled row that was always visible.
+  assert.equal(jobStatus({}), "live");
+});
+
+test("company counts split live, draft and archived listings", () => {
+  const counts = companyStatusCounts([
+    { status: "live", publishedAt: "2026-01-01", archivedAt: null },
+    { status: "live", publishedAt: "2026-01-01", archivedAt: null },
+    { status: "draft", publishedAt: null, archivedAt: null },
+    { status: "archived", publishedAt: "2026-01-01", archivedAt: "2026-02-01" },
+  ]);
+  assert.deepEqual(counts, { total: 4, live: 2, draft: 1, archived: 1 });
+});
+
+test("a status tab matches a company with at least one listing in it", () => {
+  const mixed = { live: 1, draft: 2, archived: 1 };
+  assert.equal(companyMatchesStatus(mixed, "all"), true);
+  assert.equal(companyMatchesStatus(mixed, "live"), true);
+  assert.equal(companyMatchesStatus(mixed, "draft"), true);
+  assert.equal(companyMatchesStatus(mixed, "archived"), true);
+  assert.equal(companyMatchesStatus({ live: 0, draft: 1, archived: 0 }, "live"), false);
+  assert.equal(
+    companyMatchesStatus({ live: 0, draft: 0, archived: 0, archivedAt: "2026-02-01" }, "archived"),
+    true,
+  );
 });

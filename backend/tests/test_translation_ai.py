@@ -696,10 +696,9 @@ def test_a_proxy_key_wall_is_not_reported_as_a_wrong_api_key(monkeypatch) -> Non
     assert result.code == "provider_key_required"
 
 
-def test_a_plain_401_names_the_status_and_the_provider_body(monkeypatch) -> None:
-    """A bare 401 is not a private "auth" code: the caller gets the status plus the
-    provider's own words, so "wrong key" and "key belongs to another product" stay
-    distinguishable in the sentence a volunteer reads."""
+def test_a_401_that_names_the_key_is_reported_as_a_wrong_key(monkeypatch) -> None:
+    """A body that names the key is the one 401 an admin can fix by re-pasting it,
+    so it gets the short auth wording instead of a raw body dump."""
 
     def rejected(*_args, **_kwargs):
         raise _http_error(401, b'{"error":"invalid_api_key"}')
@@ -708,8 +707,24 @@ def test_a_plain_401_names_the_status_and_the_provider_body(monkeypatch) -> None
 
     code = _translator().translate("contact-position", "អត្ថបទ", "Professional").code
 
+    assert code == "auth_error"
+    assert "key" in message_for(code).lower()
+
+
+def test_a_401_that_names_something_else_keeps_the_provider_body(monkeypatch) -> None:
+    """A suspension or a model the key may not use also answers 401. Those are not
+    a mistyped key, so the caller keeps the status plus the provider's own words
+    and the two cases stay distinguishable in the sentence a volunteer reads."""
+
+    def rejected(*_args, **_kwargs):
+        raise _http_error(401, b'{"error":"model_not_enabled"}')
+
+    monkeypatch.setattr(provider_module._OPENER, "open", rejected)
+
+    code = _translator().translate("contact-position", "អត្ថបទ", "Professional").code
+
     assert code.startswith("provider_http_401")
-    assert "invalid_api_key" in code
+    assert "model_not_enabled" in code
     assert "HTTP 401" in message_for(code)
 
 

@@ -23,9 +23,11 @@ from ..cv_file_import import (
     MAX_CV_DIRECT_FILE_BYTES,
     MAX_CV_FILE_BYTES,
     SUPPORTED_SUFFIXES,
+    ExtractedDocument,
     read_cv_upload,
 )
 from ..cv_file_import import extract_cv_document as extract_cv_file_document
+from ..cv_ocr import read_cv_text
 from ..db import get_session
 from ..errors import ApiError
 from ..import_cv import (
@@ -350,6 +352,46 @@ async def store_cv_import_chunk(
     return {"chunk_index": chunk_index, "bytes_received": len(data)}
 
 
+async def _read_scanned_cv(
+    filename: str, data: bytes, document: ExtractedDocument
+) -> tuple[str, bool]:
+    """Read an image-only CV, or explain in plain words why it cannot be read.
+
+    A scan is not a server error and not a dead end: the deployment has a chat
+    provider that can read page images, which is the only way a photographed CV
+    ever becomes a draft.
+    """
+    text, code = await run_in_threadpool(
+        read_cv_text, filename, data, document.scanned_pages, settings=settings
+    )
+    if not code:
+        return text, True
+    if code == "ocr_not_configured":
+        raise ApiError(
+            422,
+            "ocr_not_configured",
+            "This CV is a scan or a photo, and automatic reading is turned off on "
+            "this deployment. Upload a PDF with selectable text, or ask an "
+            "administrator to enable the AI provider.",
+        )
+    if code.startswith("provider_") or code in {
+        "provider_timeout",
+        "provider_unreachable",
+        "malformed_response",
+    }:
+        raise ApiError(
+            503,
+            "ocr_failed",
+            f"The scan could not be read right now ({code}). Try again in a moment.",
+        )
+    raise ApiError(
+        422,
+        "ocr_failed",
+        "This CV is a scan or a photo and could not be read automatically "
+        f"({code}). Upload a PDF with selectable text, or retry with a clearer scan.",
+    )
+
+
 async def _create_imported_cv(
     session: Session,
     filename: str,
@@ -364,9 +406,22 @@ async def _create_imported_cv(
     is not the caller; the HTTP routes leave it unset so the signed-in account
     stays the owner.
     """
-    document = await run_in_threadpool(extract_cv_file_document, filename, data)
+    try:
+        document = await run_in_threadpool(extract_cv_file_document, filename, data)
+    except CVFileRejected as error:
+        # Both upload routes end here. A rejected document is the volunteer's to
+        # fix (a scan, an oversized file), not a server fault: without this it
+        # escaped as an unhandled 500, the client reported "the server could not
+        # be reached", and the assembled upload was thrown away.
+        raise ApiError(422, "invalid_cv_file", str(error)) from error
+
+    source_text = document.text
+    ocr_used = False
+    if not source_text.strip():
+        source_text, ocr_used = await _read_scanned_cv(filename, data, document)
+
     person, code = await run_in_threadpool(
-        extract_cv_document, document.text, None, filename
+        extract_cv_document, source_text, None, filename
     )
     if person is None:
         raise ApiError(422, code or "import_failed", message_for(code))
@@ -500,7 +555,9 @@ async def _create_imported_cv(
         for asset in scanned_assets:
             discard_asset(asset)
         raise
-    return ImportResult(cv=cv_out(cv), scanned_certificates=scanned_count)
+    return ImportResult(
+        cv=cv_out(cv), scanned_certificates=scanned_count, ocr_used=ocr_used
+    )
 
 
 @router.post("/import-file", response_model=ImportResult, status_code=201)

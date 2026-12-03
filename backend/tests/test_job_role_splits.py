@@ -396,7 +396,7 @@ def test_reseeding_never_blanks_a_field_production_already_knows(client) -> None
         row.work_type = "Contract"
         session.commit()
 
-        seed_datasheet_jobs(session)
+        seed_datasheet_jobs(session, force=True)
 
         session.expire_all()
         row = session.get(JobListing, listing_id)
@@ -428,7 +428,7 @@ def test_a_hiring_plan_becomes_one_listing_per_advertised_position(client) -> No
     # job description (11 of them on the plan) + Senior Project Sales Executive.
     assert len(listings) == len(uncovered) + len(_ALREADY_DESCRIBED) + 1
 
-    assert by_title["Electrical Design Engineer"]["headcount"] >= 1
+    assert by_title["ID Sales Manager"]["headcount"] == 1
     assert by_title["Branch Manager (Retail)"]["location"] == "Sihanoukville"
     # Document codes are gone from the titles.
     assert not [title for title in titles if "V1.0" in title or "JDS" in title]
@@ -471,11 +471,6 @@ def test_every_listing_has_a_readable_body_and_a_title() -> None:
 
 def test_an_english_document_from_a_khmer_named_company_is_not_dropped(client) -> None:
     """"Khmer Alldrim" is a shop, not a Khmer document; the guard dropped it."""
-    from app.khmer_detector import source_names_khmer
-
-    assert source_names_khmer("khmer Alldrim/20261104_105452 - 강미선.jpg") is False
-    assert source_names_khmer("អ៊ឹង រិទ្ធី គ្រប/JD_ផ្នែកសំណង់.pdf") is True
-
     titles = {item["title"] for item in client.get("/api/jobs").json()}
     assert "Retail Store & Souvenir Shop Staff" in titles
 
@@ -493,3 +488,142 @@ def test_a_curated_child_of_a_khmer_document_reaches_the_database(client) -> Non
             row = session.get(JobListing, f"ds-c022193729ac-{slug}")
             assert row is not None, slug
             assert row.archived_at is None, slug
+
+
+def test_every_catalog_listing_becomes_a_live_database_row() -> None:
+    """The one invariant that matters: the catalog is what the volunteers see.
+
+    Seeded into an empty database, so a leftover row from another test cannot
+    hide the failure. A guard that quietly rejects a record leaves a position in
+    the file and out of the site - 4 KSR listings were in exactly that state.
+    """
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.models import Base, JobListing
+    from app.seed import seed_datasheet_jobs
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        seed_datasheet_jobs(session, force=True)
+        session.commit()
+        live = {
+            row.id
+            for row in session.query(JobListing).filter(JobListing.archived_at.is_(None))
+        }
+
+    catalog = _catalog()
+    missing = [record["id"] for record in catalog if record["id"] not in live]
+    assert missing == []
+    assert len(live) == len(catalog)
+
+
+def test_the_deployed_copy_of_the_catalog_is_identical() -> None:
+    """The API ships as one package, so the boot seed reads app/datasheet_catalog.json."""
+    repo_copy = CATALOG_PATH.read_text(encoding="utf-8")
+    mirror = Path(__file__).resolve().parents[1] / "app" / "datasheet_catalog.json"
+    assert mirror.exists(), "run backend/scripts/split_multi_role_listings.py"
+    assert mirror.read_text(encoding="utf-8") == repo_copy
+
+
+def test_every_employer_with_a_job_document_has_at_least_one_listing() -> None:
+    """Five fair employers had a document and zero listings.
+
+    Starts Cambodia posts 13 separate jobs, MONGKOL HR recruits for six overseas
+    sectors, SOK CHAMNOL has three roles in one file, and Cambodia Securities and
+    Kyungshin have one each. A volunteer could not find any of them.
+    """
+    from app.job_role_splits import (
+        CAMBODIA_SECURITIES,
+        KYUNGSHIN,
+        MONGKOL,
+        SOK_CHAMNOL,
+        STARTS,
+    )
+
+    catalog = _catalog()
+    expected = {
+        STARTS: 13,
+        MONGKOL: 6,
+        SOK_CHAMNOL: 3,
+        CAMBODIA_SECURITIES: 1,
+        KYUNGSHIN: 1,
+    }
+    for company, minimum in expected.items():
+        rows = [record for record in catalog if record["company"] == company]
+        assert len(rows) >= minimum, (
+            f"{company} has {len(rows)} listings, expected {minimum}"
+        )
+        for record in rows:
+            assert record["title"].strip()
+            assert record["summary"].strip(), record["id"]
+            assert record["source_file"].strip(), record["id"]
+            assert record["category"].strip(), record["id"]
+
+
+def test_a_role_added_to_an_already_split_document_appears() -> None:
+    """Once the parent is gone, the new role is built from a sibling."""
+    from app.job_role_splits import ROLE_SPLITS, apply_role_splits
+
+    parent_id = "ds-84c155ed2fe8"
+    catalog = [record for record in _catalog() if record.get("split_from") == parent_id]
+    assert catalog, "the VnP document must already be split"
+
+    extra = {"slug": "property-manager", "title": "Property Manager", "summary": "Run it."}
+    roles = ROLE_SPLITS[parent_id]
+    ROLE_SPLITS[parent_id] = (*roles, extra)
+    try:
+        grown = {record["id"]: record for record in apply_role_splits(catalog)}
+    finally:
+        ROLE_SPLITS[parent_id] = roles
+
+    created = grown.get(f"{parent_id}-property-manager")
+    assert created is not None
+    assert created["title"] == "Property Manager"
+    assert created["split_from"] == parent_id
+    assert created["company"] == catalog[0]["company"]
+
+
+def test_reseeding_brings_back_a_curated_row_the_catalog_still_lists(client) -> None:
+    """A row hidden during one bad boot must not stay hidden for ever."""
+    from app.db import SessionLocal
+    from app.models import JobListing
+    from app.seed import seed_datasheet_jobs
+    from app.util import utcnow_iso
+
+    listing_id = "ds-a3ced1dbec04-e-commerce-manager"
+    with SessionLocal() as session:
+        row = session.get(JobListing, listing_id)
+        assert row is not None
+        row.archived_at, row.active = utcnow_iso(), False
+        session.commit()
+
+        seed_datasheet_jobs(session, force=True)
+        session.expire_all()
+
+        row = session.get(JobListing, listing_id)
+        assert row is not None
+        assert row.archived_at is None
+        assert row.active is True
+
+
+def test_every_position_the_plan_skips_resolves_to_a_live_listing(client) -> None:
+    """_ALREADY_DESCRIBED is a hand-written set; each title must match a row."""
+    from app.job_role_splits import _ALREADY_DESCRIBED
+
+    listings = [item for item in client.get("/api/jobs").json() if "GGear" in item["company"]]
+    titles = [item["title"] for item in listings]
+    for covered, title in _ALREADY_DESCRIBED.items():
+        assert titles.count(title) == 1, (covered, title)
+
+
+def test_every_stale_row_has_a_replacement_in_the_catalog() -> None:
+    from app.job_role_splits import STALE_LISTINGS
+
+    catalog_ids = {record["id"] for record in _catalog()}
+    for stale_id, replacements in STALE_LISTINGS.items():
+        assert replacements, stale_id
+        assert stale_id not in catalog_ids, stale_id
+        for replacement in replacements:
+            assert replacement in catalog_ids, (stale_id, replacement)

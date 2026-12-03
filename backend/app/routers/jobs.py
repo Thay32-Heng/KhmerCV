@@ -6,13 +6,14 @@ import json
 import re
 
 from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from starlette.concurrency import run_in_threadpool
 
 from ..ai.provider import NoopTranslator, build_translator
 from ..auth import current_principal
+from ..company_keys import company_identity
 from ..config import settings
 from ..cv_file_import import CVFileRejected, extract_cv_text, read_cv_upload
 from ..db import get_session
@@ -26,7 +27,7 @@ from ..job_pdf_vision import (
     pdf_bytes_to_jpg_pages,
 )
 from ..matching import calculate_match
-from ..models import CV, JobListing, JobSuggestion
+from ..models import CV, Company, JobListing, JobSuggestion
 from ..schemas import (
     CVOut,
     JobListingCreate,
@@ -342,21 +343,52 @@ def _idempotent_job_response(
 @router.get("/jobs", response_model=list[JobListingOut])
 def list_jobs(
     include_archived: bool = False,
+    status: str = "all",
     session: Session = Depends(get_session),
 ) -> list[JobListingOut]:
+    if status not in ("all", "live", "draft", "archived"):
+        raise ApiError(
+            422,
+            "invalid_job_status",
+            "Use status=all, live, draft or archived.",
+        )
     principal = current_principal() if settings.auth_enabled else None
     # `job_to_out()` reads every listing's requirements. Loaded lazily that is one
     # round trip per listing — measured 9 s for 223 rows against a hosted database.
     statement = select(JobListing).options(selectinload(JobListing.requirements))
     statement = statement.order_by(JobListing.created_at)
-    if not include_archived:
-        statement = statement.where(JobListing.archived_at.is_(None))
-    if principal is not None and not principal.is_admin:
+
+    if status == "archived":
+        statement = statement.where(JobListing.archived_at.is_not(None))
+    elif status == "live":
         statement = statement.where(
-            (JobListing.owner_id == principal.id)
-            | (JobListing.is_demo.is_(True))
-            | (JobListing.category != "")
-            | (JobListing.is_shared.is_(True))
+            JobListing.archived_at.is_(None),
+            JobListing.published_at.is_not(None),
+        )
+    elif status == "draft":
+        statement = statement.where(
+            JobListing.archived_at.is_(None),
+            JobListing.published_at.is_(None),
+        )
+    elif not include_archived:
+        statement = statement.where(JobListing.archived_at.is_(None))
+
+    if principal is not None and not principal.is_admin:
+        # A draft company listing is not public yet. Volunteers still see their
+        # own listings, the demo catalog, and published shared rows.
+        statement = statement.where(
+            or_(
+                JobListing.owner_id == principal.id,
+                JobListing.is_demo.is_(True),
+                and_(
+                    JobListing.is_shared.is_(True),
+                    JobListing.published_at.is_not(None),
+                ),
+                and_(
+                    JobListing.category != "",
+                    JobListing.published_at.is_not(None),
+                ),
+            )
         )
     include_source_file = principal is not None and principal.is_admin
     return [
@@ -393,8 +425,25 @@ def create_job(
             "admin_only",
             "Only an administrator can publish a shared company listing.",
         )
+    company: Company | None = None
+    if is_company:
+        if payload.company_id:
+            company = session.get(Company, payload.company_id)
+            if company is None:
+                raise ApiError(
+                    404, "company_not_found", "That company does not exist."
+                )
+        else:
+            identity = company_identity(payload.company)
+            if identity:
+                company = session.scalar(
+                    select(Company).where(Company.canonical_key == identity)
+                )
     listing = JobListing(
         id=payload.client_id or new_id(),
+        # Only a company listing may point at a company row; a volunteer's
+        # private listing must never land in an employer's counts.
+        company_id=company.id if company is not None else None,
         # Company listings are shared reference data, so they carry no owner.
         owner_id=None if is_company else (principal.id if principal else None),
         source="company" if is_company else "volunteer",
@@ -403,7 +452,7 @@ def create_job(
         source_file=payload.source_file.strip() if is_company else "",
         level=payload.level,
         title=payload.title.strip(),
-        company=payload.company.strip(),
+        company=(company.name if company is not None else payload.company.strip()),
         headcount=payload.headcount,
         location=payload.location.strip(),
         work_type=payload.work_type.strip(),
@@ -413,6 +462,7 @@ def create_job(
         benefits=payload.benefits.strip(),
         responsibilities=payload.responsibilities.strip(),
         active=True,
+        published_at=None,
         created_at=now,
         updated_at=now,
     )
@@ -466,6 +516,15 @@ def update_job(
     listing.source_file = payload.source_file.strip()
     listing.updated_at = utcnow_iso()
     replace_requirements(listing, payload.requirements)
+    if (
+        listing.published_at is not None
+        and listing.is_shared
+        and not listing.requirements_reviewed_at
+    ):
+        # An administrator editing a published company listing is the reviewer.
+        # Clearing the review here would leave the row live but drop it out of
+        # matching, which reads as "review is a gate" again.
+        listing.requirements_reviewed_at = listing.updated_at
     session.commit()
     session.refresh(listing)
     return job_to_out(listing, include_source_file=_can_view_source_file())
@@ -532,15 +591,106 @@ def review_job_requirements(
     )
 
 
+def _available_company(session: Session, listing: JobListing) -> Company | None:
+    """The listing's employer, or None when it has no company row."""
+    if not listing.company_id:
+        return None
+    return session.get(Company, listing.company_id)
+
+
+def _reject_archived_company(session: Session, listing: JobListing) -> None:
+    """A listing cannot be live while its employer is archived.
+
+    Archiving a company cascades to its listings; without this guard a single
+    ``POST /jobs/{id}/restore`` put one row back in the public feed and in
+    matching while the company stayed archived.
+    """
+    company = _available_company(session, listing)
+    if company is not None and company.archived_at:
+        raise ApiError(
+            409,
+            "company_archived",
+            "Restore the company before restoring or publishing its positions.",
+        )
+
+
+@router.post("/jobs/{job_id}/publish", response_model=JobListingOut)
+def publish_job(
+    job_id: str, session: Session = Depends(get_session)
+) -> JobListingOut:
+    """Make one listing visible to matching.
+
+    Publishing is explicit and gated: a listing with no requirements would show
+    up in matching with nothing to compare a CV against.
+    """
+    principal = current_principal() if settings.auth_enabled else None
+    if principal is not None and not principal.is_admin:
+        raise ApiError(
+            403,
+            "admin_only",
+            "Only an administrator can publish company listings.",
+        )
+    listing = _owned_listing(session, job_id)
+    _reject_archived_company(session, listing)
+    if listing.archived_at:
+        raise ApiError(
+            409,
+            "job_archived",
+            "Restore this position before publishing it.",
+        )
+    if not any(item.value.strip() for item in listing.requirements):
+        raise ApiError(
+            422,
+            "job_requirements_empty",
+            "Add at least one reviewed requirement before publishing this position.",
+        )
+    now = utcnow_iso()
+    if not listing.requirements_reviewed_at:
+        listing.requirements_reviewed_at = now
+    listing.published_at = now
+    listing.active = True
+    listing.updated_at = now
+    session.commit()
+    session.refresh(listing)
+    return job_to_out(listing, include_source_file=_can_view_source_file())
+
+
+@router.post("/jobs/{job_id}/unpublish", response_model=JobListingOut)
+def unpublish_job(
+    job_id: str, session: Session = Depends(get_session)
+) -> JobListingOut:
+    """Return a live listing to draft without archiving it."""
+    principal = current_principal() if settings.auth_enabled else None
+    if principal is not None and not principal.is_admin:
+        raise ApiError(
+            403,
+            "admin_only",
+            "Only an administrator can unpublish company listings.",
+        )
+    listing = _owned_listing(session, job_id)
+    if listing.published_at is not None:
+        listing.published_at = None
+        listing.updated_at = utcnow_iso()
+        session.commit()
+        session.refresh(listing)
+    return job_to_out(listing, include_source_file=_can_view_source_file())
+
+
 @router.post("/jobs/{job_id}/archive", response_model=JobListingOut)
 def archive_job(job_id: str, session: Session = Depends(get_session)) -> JobListingOut:
     listing = _owned_listing(session, job_id)
     _require_editable(listing)
+    # An already-archived row still records the intent: a human has now said this
+    # row stays hidden, which the catalog seed must not undo on the next boot.
+    changed = not listing.admin_archived
+    listing.admin_archived = True
     if not listing.archived_at:
         now = utcnow_iso()
         listing.archived_at = now
         listing.active = False
         listing.updated_at = now
+        changed = True
+    if changed:
         session.commit()
         session.refresh(listing)
     return job_to_out(listing, include_source_file=_can_view_source_file())
@@ -550,8 +700,10 @@ def archive_job(job_id: str, session: Session = Depends(get_session)) -> JobList
 def restore_job(job_id: str, session: Session = Depends(get_session)) -> JobListingOut:
     listing = _owned_listing(session, job_id)
     _require_editable(listing)
+    _reject_archived_company(session, listing)
     if listing.archived_at:
         listing.archived_at = None
+        listing.admin_archived = False
         listing.active = True
         listing.updated_at = utcnow_iso()
         session.commit()
@@ -569,6 +721,7 @@ def matches_for_cv(
         select(JobListing)
         .options(selectinload(JobListing.requirements))
         .where(JobListing.archived_at.is_(None))
+        .where(JobListing.published_at.is_not(None))
         .where(
             JobListing.requirements_reviewed_at.is_not(None)
             | JobListing.is_demo.is_(True)

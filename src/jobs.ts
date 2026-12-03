@@ -54,7 +54,15 @@ function catalogListing(item: DatasheetJob): JobListing {
 }
 
 /** Keep the bundled job catalog available for discovery and matching on every branch. */
-export function mergeDatasheetCatalog(listings: JobListing[]): JobListing[] {
+/**
+ * Fill listing metadata from the bundled datasheet.
+ *
+ * `includeMissing` appends catalog rows the feed does not carry, which is what
+ * makes the offline/local mode show the full catalog. With a real backend feed
+ * that already holds those jobs, appending would duplicate them under other
+ * ids, so callers pass `false`.
+ */
+export function mergeDatasheetCatalog(listings: JobListing[], includeMissing = true): JobListing[] {
   const mapped = listings.map((job) => {
     const meta = DATASHEET_BY_ID.get(job.id);
     if (!meta) return job;
@@ -67,6 +75,7 @@ export function mergeDatasheetCatalog(listings: JobListing[]): JobListing[] {
       sourceFile: job.sourceFile || meta.source_file || "",
     };
   });
+  if (!includeMissing) return mapped;
   const knownIds = new Set(mapped.map((job) => job.id));
   return [
     ...mapped,

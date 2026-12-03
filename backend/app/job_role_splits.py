@@ -555,11 +555,12 @@ ROLE_SPLITS: dict[str, tuple[dict[str, Any], ...]] = {
 
 
 # ---------------------------------------------------------------------------
-# GGear Group's hiring plan: one image listing 33 positions across four
-# departments. A row called "Hiring Plan Summary (33 Positions / 39 Headcount)"
-# cannot be found by trade name and matches nothing, so each advertised position
-# becomes its own listing. The sheet gives no duty text, so a child states the
-# department, the branch, and the headcount it was hired for.
+# GGear Group's hiring plan: one image advertising 33 positions / 39 headcount
+# across three department groups (Retail & Corporate, MEP & Elevator, Trading).
+# A row called "Hiring Plan Summary (33 Positions / 39 Headcount)" cannot be
+# found by trade name and matches nothing, so every position without its own job
+# description becomes its own listing. The sheet gives no duty text, so a child
+# states the department, the branch, and the headcount it was hired for.
 # ---------------------------------------------------------------------------
 
 GEAR_HIRING_PLAN: tuple[tuple[str, str, str, int], ...] = (
@@ -598,18 +599,20 @@ GEAR_HIRING_PLAN: tuple[tuple[str, str, str, int], ...] = (
 # These positions already have their own job description in the folder, imported
 # with a document code for a title (or as a version). The hiring plan must not
 # add a second row for them; the existing row is retitled by LISTING_OVERRIDES.
-_ALREADY_DESCRIBED = {
-    "Area Sales Manager",
-    "Branch Manager",
-    "Electrical Design Engineer",
-    "ID Sales Manager",
-    "ID Sales Supervisor",
-    "MVAC Design Engineer",
-    "PLFF Design Engineer",
-    "Retail Promotion & Planning Manager",
-    "Retail Training Manager",
-    "Sales Executive",
-    "Senior MVAC Design Engineer",
+# Position on the plan -> the title its own job description now carries. The
+# pair is written out so the skip and the retitle cannot drift apart.
+_ALREADY_DESCRIBED: dict[str, str] = {
+    "Area Sales Manager": "Area Sales Manager",
+    "Branch Manager": "Branch Manager (Retail)",
+    "Electrical Design Engineer": "Electrical Design Engineer",
+    "ID Sales Manager": "ID Sales Manager",
+    "ID Sales Supervisor": "ID Sales Supervisor",
+    "MVAC Design Engineer": "MVAC Design Engineer",
+    "PLFF Design Engineer": "Plumbing & Fire Fighting (PLFF) Design Engineer",
+    "Retail Promotion & Planning Manager": "Retail Promotion & Planning Manager",
+    "Retail Training Manager": "Retail Training & Merchandising Manager",
+    "Sales Executive": "Sales Executive",
+    "Senior MVAC Design Engineer": "Senior MVAC Design Engineer",
 }
 
 _DEPARTMENT_CATEGORY = {
@@ -883,16 +886,59 @@ def split_listing(record: dict[str, Any]) -> list[dict[str, Any]]:
     return children
 
 
+def _build_child(
+    template: dict[str, Any], parent_id: str, role: dict[str, Any]
+) -> dict[str, Any]:
+    """Build a child from a sibling that is already in the catalog."""
+    child = dict(template)
+    child["id"] = f"{parent_id}-{role['slug']}"
+    child["title"] = role["title"]
+    child["summary"] = role["summary"]
+    child["responsibilities"] = ""
+    for field in (
+        "company",
+        "category",
+        "location",
+        "work_type",
+        "salary",
+        "benefits",
+        "headcount",
+    ):
+        if field in role:
+            child[field] = role[field]
+    child["category"] = child.get("category") or ""
+    child["requirements"] = _requirements(role)
+    child["split_from"] = parent_id
+    return child
+
+
 def apply_role_splits(records: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """Replace every multi-position document with its child listings.
 
-    Idempotent: child ids are stable, so running it twice over an already split
-    catalog changes nothing (the parents are simply no longer present).
+    Once the parent has left the catalog there is no record left to read, so a
+    role added to (or re-slugged in) an already split document is built from a
+    sibling listing instead. Without that, the curation could never grow: the new
+    role would simply never appear, and dropping a slug would retire a position
+    nothing could bring back.
     """
     result: list[dict[str, Any]] = []
     for record in records:
         children = split_listing(record)
         result.extend(children or [record])
+
+    present = {str(record.get("id") or "") for record in result}
+    for parent_id, roles in ROLE_SPLITS.items():
+        siblings = [
+            record for record in result if record.get("split_from") == parent_id
+        ]
+        if not siblings:
+            continue
+        for role in roles:
+            child_id = f"{parent_id}-{role['slug']}"
+            if child_id in present:
+                continue
+            result.append(_build_child(siblings[0], parent_id, role))
+            present.add(child_id)
     return result
 
 
@@ -969,6 +1015,19 @@ VERYWORDS_SOURCE = (
     "VW&C Co., LTD (VERYWORDS)/VERYWORDS_JD_Sales & Marketing Manager, "
     "Sales Executive, Electrical Engineer, Mechanical Engineer.pdf"
 )
+
+# Employers whose documents live in the fair's shared "3.3 Job Description"
+# Drive folder rather than the local JD folder.
+STARTS = "Starts Cambodia Corporation"
+CAMBODIA_SECURITIES = "Cambodia Securities Plc."
+MONGKOL = "MONGKOL HR CO., LTD."
+MONGKOL_SOURCE = "MONGKOL HR CO., LTD./JD_Company_MONGKOL HR CO., LTD..pdf"
+SOK_CHAMNOL = "SOK CHAMNOL CO., LTD."
+SOK_CHAMNOL_SOURCE = (
+    "SOK CHAMNOL CO., LTD./JD_House Keeping, Public Area Attendants, "
+    "Construction_SOK CHAMNOL CO., LTD..pdf"
+)
+KYUNGSHIN = "Kyungshin (Cambodia) Corp"
 PRIME_MF = "Prime MF Microfinace Plc,"
 ZINUS = "ZINUS Cambodia"
 CHERY = "Chery Cambodia"
@@ -1185,6 +1244,517 @@ EXTRA_LISTINGS: tuple[dict[str, Any], ...] = (
             "languages": ["English"],
         },
         salary="Negotiable",
+    ),
+) + (
+    # Five employers from the fair's "3.3 Job Description" folder had no listing
+    # at all: 24 positions the Job Matching list could never show. Each row is
+    # transcribed from that employer's own document; nothing is inferred. The
+    # folder lives in the HRCC Job Fair Drive, not in the local JD folder, so
+    # source_file records the document path inside it.
+    _listing(
+        "ds-3406164f8d4e",
+        STARTS,
+        "BIM Design Engineer",
+        "Engineering, Construction & Technical",
+        "Build and maintain BIM models and design drawings for construction projects.\n"
+        "Fresh graduates in a related field are welcome; internship experience is "
+        "required.\n"
+        "Requires AutoCAD, SketchUp and MS Office, with good English.",
+        {
+            "skills": ["AutoCAD", "SketchUp", "MS Office", "BIM"],
+            "duty_keywords": ["BIM Modeling", "Design Drawings"],
+            "education_fields": ["Civil Engineering", "Architecture"],
+            "languages": ["English"],
+        },
+        salary="Negotiable",
+        source_file=f"{STARTS}/BIM Design Engineer.jpg",
+    ),
+    _listing(
+        "ds-1b4de0a4b52e",
+        STARTS,
+        "Car Loan Collection Officer",
+        "IT, CSE & Finance",
+        "Follow up with customers who have overdue car loans and visit them to collect "
+        "overdue payments.\n"
+        "Support vehicle repossession activities, monitor collection performance, and "
+        "prepare collection reports.\n"
+        "Loan collection at a bank or MFI, or auto-loan and leasing experience, is "
+        "preferred. Requires good communication and negotiation, willingness to work in "
+        "the field, and preferably a driving licence.",
+        {
+            "skills": ["Negotiation", "Communication", "Report Writing"],
+            "duty_keywords": ["Loan Collection", "Field Visits", "Repossession"],
+            "languages": ["Khmer", "English"],
+        },
+        location="Toul Tompong, Phnom Penh",
+        salary="USD 400 - 500",
+        source_file=f"{STARTS}/Car Loan Collection Officer.jpg",
+    ),
+    _listing(
+        "ds-4f08c5951dcd",
+        STARTS,
+        "Class Teacher",
+        "Hospitality, F&B & Services",
+        "Support daily care and safety, lifestyle habits, and a safe environment to "
+        "Japanese standards in a nursery and childcare school.\n"
+        "Teach basic English, arts, music and group play, and deliver basic Japanese "
+        "language and culture; prepare teaching materials and class documents.\n"
+        "Requires a bachelor's degree in education or early childhood education, "
+        "experience in early-childhood teaching, good English and Khmer (Japanese is a "
+        "plus), MS Office, and a caring, patient manner.",
+        {
+            "skills": ["Teaching", "Childcare", "MS Office", "Communication"],
+            "duty_keywords": ["Lesson Planning", "Child Supervision"],
+            "education": ["Bachelor's Degree"],
+            "education_fields": ["Education", "Early Childhood Education"],
+            "languages": ["Khmer", "English", "Japanese"],
+        },
+        location="Near Aeon 3, Phnom Penh",
+        salary="USD 400 - 700",
+        source_file=f"{STARTS}/Class Teacher.jpg",
+    ),
+    _listing(
+        "ds-1081ae976783",
+        STARTS,
+        "HVAC Engineering Manager",
+        "Engineering, Construction & Technical",
+        "Lead HVAC engineering projects including RAC, PAC and VRF systems.\n"
+        "Handle system design, cooling-load calculations and equipment selection, "
+        "conduct site assessments, and coordinate installation, testing and "
+        "commissioning.\n"
+        "Manage the engineering team and work with clients and contractors. Requires a "
+        "bachelor's degree in Mechanical or HVAC Engineering, 7-10 years of HVAC "
+        "experience including 5 in a senior or management role, HVAC design and AutoCAD "
+        "knowledge, and excellent English; Panasonic or international-brand experience "
+        "is an advantage.",
+        {
+            "skills": ["HVAC Design", "AutoCAD", "Leadership", "Project Management"],
+            "duty_keywords": ["Cooling Load Calculation", "Commissioning", "Team Management"],
+            "education": ["Bachelor's Degree"],
+            "education_fields": ["Mechanical Engineering", "HVAC Engineering"],
+            "languages": ["English"],
+        },
+        location="Boeng Salang, Phnom Penh",
+        salary="USD 1,500 - 3,000",
+        source_file=f"{STARTS}/HVAC Engineering Manager.jpg",
+    ),
+    _listing(
+        "ds-bc094f8ef41d",
+        STARTS,
+        "Legal & Asset Recovery Officer",
+        "IT, CSE & Finance",
+        "Handle legal debt recovery cases and manage property and vehicle sale cases.\n"
+        "Coordinate with lawyers and courts, handle Alternative Dispute Resolution "
+        "(ADR) cases, and follow up on debt-recovery progress.\n"
+        "Experience at a law firm, or in debt recovery at a bank or financial "
+        "institution, is preferred. Requires good communication and coordination, "
+        "willingness to visit customers, and preferably a driving licence.",
+        {
+            "skills": ["Legal Research", "Negotiation", "Coordination"],
+            "duty_keywords": ["Debt Recovery", "Dispute Resolution", "Asset Sale"],
+            "languages": ["Khmer", "English"],
+        },
+        location="Toul Tompong, Phnom Penh",
+        salary="USD 400 - 500",
+        source_file=f"{STARTS}/Legal & Asset Recovery Officer.jpg",
+    ),
+    _listing(
+        "ds-fb5ab31fcda5",
+        STARTS,
+        "Manager, Sales Logistic",
+        "Sales, Business & Customer Service",
+        "Drive sales growth and expand the customer base by developing sales plans and "
+        "identifying new market opportunities.\n"
+        "Manage forecasting and budgeting, lead and train the sales team, and build "
+        "long-term relationships with customers and partners.\n"
+        "Monitor competitors and market trends, and work with other departments on "
+        "process and policy compliance. Requires at least 4-7 years of proven sales "
+        "experience, preferably in logistics.",
+        {
+            "skills": ["Sales Planning", "Leadership", "Forecasting", "Negotiation"],
+            "duty_keywords": ["Sales Strategy", "Team Management", "Market Intelligence"],
+            "languages": ["Khmer", "English"],
+        },
+        location="Khan Chamkarmon, Phnom Penh",
+        salary="USD 1,000 - 2,000",
+        source_file=f"{STARTS}/Manager, Sales Logistics.jpg",
+    ),
+    _listing(
+        "ds-474783234a5a",
+        STARTS,
+        "Production Engineer",
+        "Engineering, Construction & Technical",
+        "Check the production plan and resolve issues within the scope of work, and "
+        "manage the manpower the plan needs.\n"
+        "Check materials, machines, tools and equipment, and keep production-line "
+        "quality to company and buyer standards.\n"
+        "Maintain a safe working environment and food sanitation in the factory. "
+        "Requires a bachelor's degree in management, engineering or a related field, at "
+        "least one year in food manufacturing or a production line, food-safety and "
+        "quality knowledge, business-level English, and willingness to work night shift "
+        "when necessary.",
+        {
+            "skills": ["Production Planning", "Quality Control", "Problem-Solving"],
+            "duty_keywords": ["Production Plan", "Food Safety", "Manpower Planning"],
+            "education": ["Bachelor's Degree"],
+            "education_fields": ["Management", "Engineering"],
+            "languages": ["English"],
+        },
+        location="Porsenchey, Phnom Penh",
+        salary="USD 300 - 400",
+        source_file=f"{STARTS}/Production Engineer.jpg",
+    ),
+    _listing(
+        "ds-4e9efce687da",
+        STARTS,
+        "QA/QC Controller, Auditor (Chinese Speaker)",
+        "Engineering, Construction & Technical",
+        "Run garment quality control and inspection: conduct on-site factory "
+        "inspections, drive quality improvement, and oversee mass-production "
+        "standards.\n"
+        "Investigate the root causes of fabric and sewing defects and design "
+        "countermeasures, and report productivity and quality data to the head office "
+        "in Japan.\n"
+        "Requires at least 4 years in QC inspection, audit or quality management with "
+        "garment manufacturing, and business-level English and Chinese.",
+        {
+            "skills": ["Quality Control", "Auditing", "Defect Analysis", "Reporting"],
+            "duty_keywords": ["Factory Inspection", "Root Cause Analysis", "Quality Reporting"],
+            "languages": ["English", "Chinese"],
+        },
+        location="Khan Chamkarmon, Phnom Penh",
+        salary="USD 1,200 - 2,000",
+        source_file=f"{STARTS}/QA.QC Controller (Chinese Speaker).jpg",
+    ),
+    _listing(
+        "ds-1c52de82b19e",
+        STARTS,
+        "Restaurant Service Staff",
+        "Hospitality, F&B & Services",
+        "Welcome and serve customers, take orders, and serve food and drinks.\n"
+        "Keep the dining area clean and support daily restaurant operations with good "
+        "customer service.\n"
+        "Requires a high-school diploma or equivalent, good communication and customer "
+        "service skills, a friendly and responsible manner, teamwork, and willingness "
+        "to work shifts, weekends and holidays. Previous restaurant experience is an "
+        "advantage and fresh graduates are welcome.",
+        {
+            "skills": ["Customer Service", "Communication", "Teamwork"],
+            "duty_keywords": ["Food Service", "Order Taking", "Dining Area Cleanliness"],
+            "languages": ["Khmer", "English"],
+        },
+        location="BKK 1, Phnom Penh",
+        salary="USD 300 - 350",
+        source_file=f"{STARTS}/Restaurant Service Staff.jpg",
+    ),
+    _listing(
+        "ds-8b0f7c60977a",
+        STARTS,
+        "Sales AC Engineer",
+        "Sales, Business & Customer Service",
+        "Build and keep good relationships with dealers, contractors and owners, and "
+        "communicate, negotiate and follow up with customers.\n"
+        "Prepare tender quotations for the manager's approval, carry out site planning "
+        "and progress inspections, and manage equipment delivery and payment "
+        "collection.\n"
+        "Requires a bachelor's degree in mechanical engineering or a related field, at "
+        "least one year in a related industry, good English communication, and strong "
+        "negotiation skills.",
+        {
+            "skills": ["Sales", "Negotiation", "AutoCAD", "Communication"],
+            "duty_keywords": ["Quotation", "Site Inspection", "Payment Collection"],
+            "education": ["Bachelor's Degree"],
+            "education_fields": ["Mechanical Engineering"],
+            "languages": ["English"],
+        },
+        location="Khan Toulkork, Phnom Penh",
+        salary="USD 300 - 600",
+        source_file=f"{STARTS}/Sales AC Engineer.jpg",
+    ),
+    _listing(
+        "ds-ee76037be4f4",
+        STARTS,
+        "Sales Loan Officer",
+        "Sales, Business & Customer Service",
+        "Find and develop new business partners and promote partnership loan "
+        "products.\n"
+        "Conduct sales activities and research market opportunities.\n"
+        "Corporate sales, or sales at a bank or financial institution, is preferred. "
+        "Requires good communication and negotiation, the ability to develop business "
+        "relationships, willingness to visit customers and partners, and preferably a "
+        "driving licence.",
+        {
+            "skills": ["Sales", "Negotiation", "Market Research"],
+            "duty_keywords": ["Business Development", "Loan Products", "Field Visits"],
+            "languages": ["Khmer", "English"],
+        },
+        location="Toul Tompong, Phnom Penh",
+        salary="USD 400 - 500",
+        source_file=f"{STARTS}/Sales Loan Officer.jpg",
+    ),
+    _listing(
+        "ds-77d38ff29363",
+        STARTS,
+        "Sales Logistics",
+        "Logistics, Warehouse & Driver",
+        "Find new customers and promote the company's logistics services.\n"
+        "Maintain relationships with existing clients, coordinate with internal teams "
+        "to support customers and solve problems, and prepare quotations, proposals and "
+        "sales reports.\n"
+        "Meet sales targets and follow company policy. Requires a bachelor's degree in "
+        "any field, good MS Office skills and basic sales and logistics or "
+        "freight-forwarding knowledge; fresh graduates are welcome, and good English "
+        "with Chinese is a plus.",
+        {
+            "skills": ["Sales", "MS Office", "Communication"],
+            "duty_keywords": ["Logistics Services", "Quotation", "Sales Reporting"],
+            "education": ["Bachelor's Degree"],
+            "languages": ["English", "Chinese"],
+        },
+        location="Khan Chamkarmon, Phnom Penh",
+        salary="USD 400 - 650",
+        source_file=f"{STARTS}/Sales Logistics.jpg",
+    ),
+    _listing(
+        "ds-2215def78d1c",
+        STARTS,
+        "Technical Intern Loan Collection",
+        "IT, CSE & Finance",
+        "Collect payments from Technical Intern Loan customers and follow up with "
+        "customers who have rescheduled their payments.\n"
+        "Improve overdue-loan collection performance and monitor collection progress.\n"
+        "Previous loan-collection experience and team-leader or supervisory experience "
+        "are preferred, along with good communication and negotiation, willingness to "
+        "work in the field, and preferably a driving licence.",
+        {
+            "skills": ["Negotiation", "Communication", "Reporting"],
+            "duty_keywords": ["Loan Collection", "Payment Follow-up", "Field Visits"],
+            "languages": ["Khmer", "English"],
+        },
+        location="Toul Tompong, Phnom Penh",
+        salary="USD 400 - 500",
+        source_file=f"{STARTS}/Technical Intern Loan Collection.jpg",
+    ),
+    _listing(
+        "ds-4702dcd838bb",
+        CAMBODIA_SECURITIES,
+        "Accounting Officer",
+        "IT, CSE & Finance",
+        "Handle daily accounting transactions and maintain records in QuickBooks, and "
+        "prepare and review daily, monthly and annual financial reports.\n"
+        "Assist with budgeting, financial planning and performance analysis, and "
+        "monitor cash flow, expenses and operational costs.\n"
+        "Support tax compliance, SERC reporting, ACAR and CSX requirements, assist with "
+        "external audits and annual financial statements, and monitor internal "
+        "financial controls. Requires a bachelor's degree in accounting, finance or a "
+        "related field, QuickBooks and MS Excel, and an understanding of tax "
+        "regulations and accounting principles; accounting and financial reporting "
+        "experience is an advantage.",
+        {
+            "skills": ["QuickBooks", "MS Excel", "Financial Reporting", "Tax Compliance"],
+            "duty_keywords": ["Bookkeeping", "Financial Statements", "Budgeting"],
+            "education": ["Bachelor's Degree"],
+            "education_fields": ["Accounting", "Finance"],
+            "languages": ["Khmer", "English"],
+        },
+        location="Khan Boeung Keng Kang, Phnom Penh",
+        source_file=f"{CAMBODIA_SECURITIES}/Accounting Officer",
+    ),
+    _listing(
+        "ds-f85e666bb243",
+        MONGKOL,
+        "Agricultural Worker (Overseas)",
+        "Other",
+        "Work in an overseas agricultural placement arranged by MONGKOL HR.\n"
+        "Open to applicants aged 18-35 with any education level who are healthy, "
+        "patient and hard-working.\n"
+        "Requires willingness to live and work abroad, to adapt to the workplace "
+        "culture and company rules, to work with a team, and to hold valid personal "
+        "documents and a passport.",
+        {
+            "skills": [],
+            "duty_keywords": ["Farm Work", "Manual Labor"],
+            "languages": ["Khmer"],
+        },
+        location="Overseas",
+        source_file=MONGKOL_SOURCE,
+    ),
+    _listing(
+        "ds-90ce3d53c302",
+        MONGKOL,
+        "Construction Worker (Overseas)",
+        "Engineering, Construction & Technical",
+        "Work in an overseas construction placement arranged by MONGKOL HR.\n"
+        "Open to applicants aged 18-35 with any education level who are healthy, "
+        "patient and hard-working.\n"
+        "Requires willingness to live and work abroad, to adapt to the workplace "
+        "culture and company rules, to work with a team, and to hold valid personal "
+        "documents and a passport.",
+        {
+            "skills": [],
+            "duty_keywords": ["Construction Work", "Manual Labor"],
+            "languages": ["Khmer"],
+        },
+        location="Overseas",
+        source_file=MONGKOL_SOURCE,
+    ),
+    _listing(
+        "ds-f78003c54976",
+        MONGKOL,
+        "Food Processing Worker (Overseas)",
+        "Other",
+        "Work in an overseas food-processing placement arranged by MONGKOL HR.\n"
+        "Open to applicants aged 18-35 with any education level who are healthy, "
+        "patient and hard-working.\n"
+        "Requires willingness to live and work abroad, to adapt to the workplace "
+        "culture and company rules, to work with a team, and to hold valid personal "
+        "documents and a passport.",
+        {
+            "skills": [],
+            "duty_keywords": ["Food Processing", "Production Line"],
+            "languages": ["Khmer"],
+        },
+        location="Overseas",
+        source_file=MONGKOL_SOURCE,
+    ),
+    _listing(
+        "ds-8921f659facb",
+        MONGKOL,
+        "Restaurant Worker (Overseas)",
+        "Hospitality, F&B & Services",
+        "Work in an overseas restaurant placement arranged by MONGKOL HR.\n"
+        "Open to applicants aged 18-35 with any education level who are healthy, "
+        "patient and hard-working.\n"
+        "Requires willingness to live and work abroad, to adapt to the workplace "
+        "culture and company rules, to work with a team, and to hold valid personal "
+        "documents and a passport.",
+        {
+            "skills": [],
+            "duty_keywords": ["Restaurant Service", "Kitchen Work"],
+            "languages": ["Khmer"],
+        },
+        location="Overseas",
+        source_file=MONGKOL_SOURCE,
+    ),
+    _listing(
+        "ds-078ca852fcae",
+        MONGKOL,
+        "Elderly Care Worker (Overseas)",
+        "Hospitality, F&B & Services",
+        "Work in an overseas elderly-care placement arranged by MONGKOL HR.\n"
+        "Open to applicants aged 18-35 with any education level who are healthy, "
+        "patient and hard-working.\n"
+        "Requires willingness to live and work abroad, to adapt to the workplace "
+        "culture and company rules, to work with a team, and to hold valid personal "
+        "documents and a passport.",
+        {
+            "skills": ["Caregiving"],
+            "duty_keywords": ["Elderly Care", "Personal Care"],
+            "languages": ["Khmer"],
+        },
+        location="Overseas",
+        source_file=MONGKOL_SOURCE,
+    ),
+    _listing(
+        "ds-79cf675f0517",
+        MONGKOL,
+        "Hotel Worker (Overseas)",
+        "Hospitality, F&B & Services",
+        "Work in an overseas hotel placement arranged by MONGKOL HR.\n"
+        "Open to applicants aged 18-35 with any education level who are healthy, "
+        "patient and hard-working.\n"
+        "Requires willingness to live and work abroad, to adapt to the workplace "
+        "culture and company rules, to work with a team, and to hold valid personal "
+        "documents and a passport.",
+        {
+            "skills": [],
+            "duty_keywords": ["Hotel Service", "Housekeeping"],
+            "languages": ["Khmer"],
+        },
+        location="Overseas",
+        source_file=MONGKOL_SOURCE,
+    ),
+    _listing(
+        "ds-672bfaec4347",
+        SOK_CHAMNOL,
+        "Housekeeping",
+        "Hospitality, F&B & Services",
+        "Clean and maintain guest rooms, bathrooms and assigned areas to the hotel's "
+        "standards.\n"
+        "Change bed linen, make beds, replace towels, replenish guest amenities, and "
+        "dust, vacuum, sweep, mop and sanitise furniture, floors and surfaces.\n"
+        "Check rooms for cleanliness, maintenance issues and missing items, report "
+        "damage and lost-and-found items, and follow hygiene, safety and "
+        "chemical-handling procedures. A high-school diploma is preferred; previous "
+        "hotel housekeeping experience is an advantage.",
+        {
+            "skills": ["Housekeeping", "Attention to Detail", "Customer Service"],
+            "duty_keywords": ["Room Cleaning", "Linen Change", "Guest Amenities"],
+            "languages": ["Khmer", "English"],
+        },
+        source_file=SOK_CHAMNOL_SOURCE,
+    ),
+    _listing(
+        "ds-dd39617424a3",
+        SOK_CHAMNOL,
+        "Public Area Attendant",
+        "Hospitality, F&B & Services",
+        "Clean and maintain public areas including the lobby, corridors, elevators, "
+        "staircases and restrooms.\n"
+        "Sweep, mop, vacuum, dust and polish floors, furniture and fixtures, sanitise "
+        "public restrooms and replenish supplies, and keep outdoor entrances and public "
+        "spaces presentable.\n"
+        "Collect and dispose of waste, report maintenance issues and safety hazards, "
+        "and follow safety and chemical-handling procedures. A high-school diploma is "
+        "preferred; cleaning or hospitality experience is an advantage, and the role "
+        "requires standing, walking and lifting.",
+        {
+            "skills": ["Cleaning", "Attention to Detail", "Customer Service"],
+            "duty_keywords": ["Public Area Cleaning", "Restroom Maintenance", "Waste Disposal"],
+            "languages": ["Khmer", "English"],
+        },
+        source_file=SOK_CHAMNOL_SOURCE,
+    ),
+    _listing(
+        "ds-1152ddd51da2",
+        SOK_CHAMNOL,
+        "Construction Worker",
+        "Engineering, Construction & Technical",
+        "Perform general construction work including site preparation, cleaning and "
+        "material handling.\n"
+        "Assist with masonry, concrete, plastering, painting and installation, and "
+        "assist skilled workers, carpenters, electricians and plumbers.\n"
+        "Load, unload and organise materials, follow drawings and work schedules, "
+        "operate basic tools safely, and follow workplace safety rules and PPE. Basic "
+        "education is preferred; construction-site experience and basic knowledge of "
+        "materials and tools are an advantage.",
+        {
+            "skills": ["Construction", "Material Handling", "Safety Compliance"],
+            "duty_keywords": ["Site Preparation", "Concrete Work", "Masonry"],
+            "languages": ["Khmer"],
+        },
+        source_file=SOK_CHAMNOL_SOURCE,
+    ),
+    _listing(
+        "ds-a0c6f619c47a",
+        KYUNGSHIN,
+        "Korean Translator",
+        "HR & Administration",
+        "Translate between Korean and Khmer for workers and Korean staff at a factory "
+        "in Kandal, and help them communicate on basic day-to-day matters. Two positions "
+        "are open.\n"
+        "Requires a high-school diploma or above, good Korean (a certificate is an "
+        "advantage), MS Office skills, and an age below 28.\n"
+        "More than one year of experience is preferred but not required, and factory "
+        "experience is an advantage.",
+        {
+            "skills": ["Korean", "Translation", "MS Office", "Communication"],
+            "duty_keywords": ["Interpretation", "Document Translation"],
+            "education": ["High School"],
+            "languages": ["Korean", "Khmer"],
+        },
+        location="Khsach Kandal, Kandal Province",
+        source_file=f"{KYUNGSHIN}/Recruit Korean translator.docx",
     ),
 )
 

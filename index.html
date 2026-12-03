@@ -5,17 +5,66 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title><!-- figma:title --></title>
+    <!-- One family, not five: every other name in --font-sans is a fallback that
+         only applies when this file fails, and the CSS used to request the same
+         list a second time through @import. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Inter:wght@400;500;600;700;800&family=Kantumruy+Pro:wght@300;400;500;600;700&family=Noto+Sans+Khmer:wght@400;500;600;700&family=Siemreap&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <!-- The app is a 270 kB bundle, so the first paint used to be an empty white
+         page. This shell paints immediately and React replaces it on mount. -->
+    <style>
+      .boot-shell {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background: #f5f7fb;
+        color: #102b50;
+        font-family: "Noto Sans Khmer", system-ui, -apple-system, sans-serif;
+      }
+      .boot-mark {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 3px solid #d7e2f0;
+        border-top-color: #2563eb;
+        animation: boot-spin 0.8s linear infinite;
+      }
+      .boot-text {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 500;
+        color: #65738b;
+        letter-spacing: 0.01em;
+      }
+      @keyframes boot-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-mark {
+          animation-duration: 2.4s;
+        }
+      }
+    </style>
     <!-- figma:head-end -->
   </head>
   <body>
     <!-- figma:body-start -->
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-shell" role="status" aria-live="polite">
+        <div class="boot-mark" aria-hidden="true"></div>
+        <p class="boot-text">Loading KhmerCV…</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
     <!-- figma:body-end -->
   </body>

@@ -184,6 +184,9 @@ class ImportResult(BaseModel):
     dropped_jobs: int = 0
     #: Image-only pages kept as certificate scans; the volunteer names them.
     scanned_certificates: int = 0
+    #: True when the document had no text layer and the page images were read
+    #: by the vision model. The dialog tells the volunteer to check the details.
+    ocr_used: bool = False
 
 
 class CVImportUploadStart(BaseModel):
@@ -288,16 +291,26 @@ class JobListingCreate(JobListingIn):
     # keep the default and can never publish one.
     source: Literal["volunteer", "company"] = "volunteer"
     source_file: str = Field(default="", max_length=400)
+    # Set by the company endpoints; a bare POST /jobs may omit it.
+    company_id: str | None = Field(default=None, max_length=40)
+
+
+JobStatus = Literal["live", "draft", "archived"]
+CompanyStatus = Literal["live", "draft", "archived"]
 
 
 class JobListingOut(JobListingIn):
     id: str
+    company_id: str | None = None
     source: Literal["demo", "volunteer", "company"] = "volunteer"
     is_demo: bool = False
     is_shared: bool = False
     source_file: str = ""
     active: bool = True
     requirements_reviewed_at: str | None = None
+    published_at: str | None = None
+    # Computed by job_to_out: archived wins, then an unpublished row is a draft.
+    status: JobStatus = "draft"
     created_at: str
     updated_at: str
     archived_at: str | None = None
@@ -305,6 +318,42 @@ class JobListingOut(JobListingIn):
 
 class JobRequirementsReviewIn(BaseModel):
     requirements: JobRequirements
+
+
+class CompanyIn(BaseModel):
+    name: str = Field(min_length=1, max_length=300)
+    introduction: str = Field(default="", max_length=20_000)
+    address: str = Field(default="", max_length=2_000)
+    contact: str = Field(default="", max_length=2_000)
+    working_conditions: str = Field(default="", max_length=5_000)
+
+
+class CompanyOut(CompanyIn):
+    id: str
+    canonical_key: str = ""
+    created_at: str
+    updated_at: str
+    archived_at: str | None = None
+    status: CompanyStatus = "draft"
+    total_listings: int = 0
+    live_count: int = 0
+    draft_count: int = 0
+    archived_count: int = 0
+
+
+class CompanyDetailOut(CompanyOut):
+    listings: list[JobListingOut] = Field(default_factory=list)
+
+
+class CompanyCreateIn(CompanyIn):
+    """Create a company together with the listings scanned for it."""
+
+    client_id: str | None = Field(default=None, min_length=1, max_length=40)
+    listings: list[JobListingCreate] = Field(default_factory=list)
+
+
+class CompanyListingsIn(BaseModel):
+    listings: list[JobListingCreate] = Field(default_factory=list)
 
 
 class RequirementScore(BaseModel):

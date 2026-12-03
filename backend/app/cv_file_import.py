@@ -16,8 +16,8 @@ from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pypdf import PdfReader
 from starlette.responses import JSONResponse
 
-from .job_pdf_vision import pdf_bytes_to_jpg_pages
-from .khmer_detector import detect_garbled_khmer, pdf_contains_khmer_hint
+from .job_pdf_vision import VisionExtractionError, pdf_bytes_to_jpg_pages
+from .khmer_detector import detect_garbled_khmer
 
 # Vercel Functions cap each request body at 4.5 MiB. Large browser uploads use
 # 2 MiB raw chunks; the direct multipart endpoints retain a 4 MiB file limit.
@@ -240,40 +240,46 @@ def _extract(
             reader = PdfReader(BytesIO(data), strict=False)
             if len(reader.pages) > 20:
                 raise CVFileRejected("CV files must have 20 pages or fewer.")
-            if pdf_contains_khmer_hint(pdf_bytes=data):
-                # Never trust PDF text-layer extraction for Khmer PDFs; render to JPG for Vision.
-                text = ""
-                if keep_scanned:
-                    for number, jpg_bytes in enumerate(pdf_bytes_to_jpg_pages(data, dpi=250, max_pages=20), start=1):
+            # A Khmer font is only a hint that the text layer may be unreliable.
+            # The layer is still read: discarding it outright made every Khmer
+            # CV unimportable, including ones with a perfect text layer. A layer
+            # that really is broken is caught by detect_garbled_khmer below and
+            # handed to the vision reader instead.
+            extracted_chars = 0
+            parts: list[str] = []
+            for number, page in enumerate(reader.pages, start=1):
+
+                def guard_text(text_chunk: str, *_args) -> None:
+                    nonlocal extracted_chars
+                    extracted_chars += len(text_chunk)
+                    if extracted_chars > MAX_CV_TEXT_CHARS:
+                        raise CVFileRejected(
+                            "This CV contains more than 12,000 characters. "
+                            "Shorten it before importing."
+                        )
+
+                page_text = page.extract_text(visitor_text=guard_text) or ""
+                normalized = _normalize_khmer_pdf_text(page_text)
+                if detect_garbled_khmer(normalized):
+                    parts = []
+                    break
+                parts.append(normalized)
+                if keep_scanned and not page_text.strip():
+                    image = _pdf_page_image(page)
+                    if image is not None:
+                        scanned.append(ScannedPage(number, image))
+            text = "\n".join(parts)
+            if keep_scanned and not text.strip() and not scanned:
+                # No text layer and no embedded photo either (a vector-only
+                # scan). Render the pages so the vision reader still has
+                # something to read instead of dead-ending on "no text".
+                try:
+                    for number, jpg_bytes in enumerate(
+                        pdf_bytes_to_jpg_pages(data, dpi=200, max_pages=20), start=1
+                    ):
                         scanned.append(ScannedPage(number, jpg_bytes))
-            else:
-                extracted_chars = 0
-                parts = []
-                for number, page in enumerate(reader.pages, start=1):
-
-                    def guard_text(text_chunk: str, *_args) -> None:
-                        nonlocal extracted_chars
-                        extracted_chars += len(text_chunk)
-                        if extracted_chars > MAX_CV_TEXT_CHARS:
-                            raise CVFileRejected(
-                                "This CV contains more than 12,000 characters. "
-                                "Shorten it before importing."
-                            )
-
-                    page_text = page.extract_text(visitor_text=guard_text) or ""
-                    normalized = _normalize_khmer_pdf_text(page_text)
-                    if detect_garbled_khmer(normalized):
-                        if keep_scanned:
-                            for jpg_bytes in pdf_bytes_to_jpg_pages(data, dpi=250, max_pages=20):
-                                scanned.append(ScannedPage(len(scanned) + 1, jpg_bytes))
-                        parts = []
-                        break
-                    parts.append(normalized)
-                    if keep_scanned and not page_text.strip():
-                        image = _pdf_page_image(page)
-                        if image is not None:
-                            scanned.append(ScannedPage(number, image))
-                text = "\n".join(parts)
+                except VisionExtractionError:
+                    pass
         elif suffix == ".docx":
             _validate_office_archive(data, "word/document.xml")
             document = Document(BytesIO(data))
@@ -311,10 +317,12 @@ def _extract(
         ) from error
 
     cleaned = "\n".join(line.strip() for line in text.splitlines() if line.strip())
-    if not cleaned:
+    if not cleaned and not (keep_scanned and scanned):
+        # ``extract_cv_document`` keeps the page images so the import can read a
+        # scan with the vision model; here there is nothing to read at all.
         raise CVFileRejected(
-            "No selectable text was found. Scanned or image-only CVs need OCR, "
-            "which is not supported yet."
+            "No selectable text was found in this document. Scanned or "
+            "image-only files need text recognition, which this step does not use."
         )
     if len(cleaned) > MAX_CV_TEXT_CHARS:
         raise CVFileRejected(

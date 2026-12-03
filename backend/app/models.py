@@ -19,6 +19,21 @@ def _id_column() -> Mapped[str]:
     return mapped_column(String(40), primary_key=True)
 
 
+class AppState(Base):
+    """Bookkeeping the app keeps between boots.
+
+    One row per key. The catalog fingerprint lives here so a cold start can
+    skip re-seeding 271 unchanged listings.
+    """
+
+    __tablename__ = "app_state"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    updated_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+
+
 class User(Base):
     """A volunteer or administrator account.
 
@@ -315,12 +330,51 @@ class TranslationReview(Base):
     cv: Mapped[CV] = relationship(back_populates="translations")
 
 
+class Company(Base):
+    """One employer, one row.
+
+    Job listings used to be grouped by spelling at read time, so a company could
+    not hold a profile or a draft/published state. The company row now owns the
+    profile and every listing points at it with ``company_id``.
+    """
+
+    __tablename__ = "companies"
+
+    id: Mapped[str] = _id_column()
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    # Normalised identity used to match spellings ("Co., Ltd" / "Co., Ltd.").
+    canonical_key: Mapped[str] = mapped_column(
+        String(300), default="", nullable=False, index=True
+    )
+    introduction: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    address: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    contact: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    working_conditions: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    updated_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    archived_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+
+    listings: Mapped[list["JobListing"]] = relationship(
+        back_populates="company_profile",
+        order_by="JobListing.created_at",
+    )
+
+
 class JobListing(Base):
     __tablename__ = "job_listings"
 
-    id: Mapped[str] = _id_column()
+    # 64, not the usual 40: a split role id is ``ds-<hash>-<role-slug>`` and the
+    # longest one in the catalog is 53 characters. Postgres enforces the length
+    # while SQLite does not, so a too-short column only failed on the hosted
+    # deploy — at boot, taking the whole API down.
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
     # Demo listings are shared reference data (owner is NULL) and read-only.
     owner_id: Mapped[Optional[str]] = mapped_column(String(40), nullable=True, index=True)
+    # The employer this listing belongs to. Nullable for legacy rows until the
+    # startup link pass adopts them.
+    company_id: Mapped[Optional[str]] = mapped_column(
+        String(40), ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     source: Mapped[str] = mapped_column(String(16), default="volunteer", nullable=False)
     is_demo: Mapped[bool] = mapped_column(default=False, nullable=False)
     # Company listings are shared reference data imported from employer job
@@ -344,11 +398,20 @@ class JobListing(Base):
     requirements_reviewed_at: Mapped[Optional[str]] = mapped_column(
         String(40), nullable=True
     )
+    # NULL means the listing is a draft. An explicit publish is what makes it
+    # visible to matching, so a freshly scanned JD can never go live by accident.
+    published_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     active: Mapped[bool] = mapped_column(default=True, nullable=False)
     created_at: Mapped[str] = mapped_column(String(40), nullable=False)
     updated_at: Mapped[str] = mapped_column(String(40), nullable=False)
     archived_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    # An archive an administrator asked for. The catalog seed re-asserts its own
+    # visibility on a curated row, so without this flag the next boot handed the
+    # row back and the admin's archive looked like it silently failed. Only a
+    # human clicking Restore clears it.
+    admin_archived: Mapped[bool] = mapped_column(default=False, nullable=False)
 
+    company_profile: Mapped[Optional[Company]] = relationship(back_populates="listings")
     requirements: Mapped[list["JobRequirement"]] = relationship(
         back_populates="listing",
         cascade="all, delete-orphan",
@@ -364,7 +427,7 @@ class JobRequirement(Base):
 
     id: Mapped[str] = _id_column()
     listing_id: Mapped[str] = mapped_column(
-        String(40), ForeignKey("job_listings.id", ondelete="CASCADE"), nullable=False, index=True
+        String(64), ForeignKey("job_listings.id", ondelete="CASCADE"), nullable=False, index=True
     )
     category: Mapped[str] = mapped_column(String(16), nullable=False)
     value: Mapped[str] = mapped_column(Text, nullable=False)
@@ -385,7 +448,7 @@ class JobSuggestion(Base):
         String(40), ForeignKey("cvs.id", ondelete="CASCADE"), nullable=False, index=True
     )
     listing_id: Mapped[str] = mapped_column(
-        String(40), ForeignKey("job_listings.id", ondelete="CASCADE"), nullable=False
+        String(64), ForeignKey("job_listings.id", ondelete="CASCADE"), nullable=False
     )
     created_at: Mapped[str] = mapped_column(String(40), nullable=False)
 

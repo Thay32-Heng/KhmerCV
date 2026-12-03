@@ -369,6 +369,7 @@ export function JobMatching({
   onOwnerScope,
   targetJobId,
   onClearTargetJob,
+  statusSummary,
 }: {
   candidates: Candidate[];
   listings: JobListing[];
@@ -384,6 +385,8 @@ export function JobMatching({
   onOwnerScope: (value: string) => void;
   targetJobId?: string | null;
   onClearTargetJob?: () => void;
+  /** Counts across every listing, so the strip can say what is not matchable. */
+  statusSummary?: { live: number; draft: number; archived: number };
 }) {
   // Only completed CVs can be reviewed by candidate. Records arrive after
   // mount in server mode, so the selected id is repaired below as they load.
@@ -946,6 +949,28 @@ export function JobMatching({
               );
             })()}
 
+          <Card className="matching-status-strip">
+            <span className="matching-status-label">Listing status</span>
+            <span className="status-tabs">
+              <span className="status-tab is-active status-tab-live">
+                LIVE
+                <span className="status-tab-count">{statusSummary?.live ?? listings.length}</span>
+              </span>
+              <span className="status-tab status-tab-draft" aria-disabled="true">
+                Drafted
+                <span className="status-tab-count">{statusSummary?.draft ?? 0}</span>
+              </span>
+              <span className="status-tab status-tab-archived" aria-disabled="true">
+                Not in the list
+                <span className="status-tab-count">{statusSummary?.archived ?? 0}</span>
+              </span>
+            </span>
+            <small>
+              Matching compares published positions only. Drafts and removed listings are managed on
+              Company and Jobs.
+            </small>
+          </Card>
+
           <Card className="matching-toolbar">
             <div className="search-field">
               <Search />
@@ -1010,7 +1035,17 @@ export function JobMatching({
               </Card>
             )}
 
-            {!calculating && listings.length > 0 && matches.length === 0 && (
+            {!calculating && !candidate && listings.length > 0 && (
+              <Card className="matching-empty">
+                <EmptyState
+                  icon={<Search />}
+                  title="No candidate to match yet"
+                  text="Create or import a CV first. Matching compares a candidate's CV with every live listing."
+                />
+              </Card>
+            )}
+
+            {!calculating && candidate && listings.length > 0 && matches.length === 0 && (
               <Card className="matching-empty">
                 <EmptyState
                   icon={<Search />}

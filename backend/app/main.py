@@ -23,8 +23,9 @@ from .models import CV, JobListing, User
 from .routers import ai as ai_routes
 from .routers import auth as auth_routes
 from .routers import canva as canva_routes
+from .routers import companies as company_routes
 from .routers import cvs, enrich, files, jobs, translate, translation
-from .seed import seed_datasheet_jobs
+from .seed import link_listings_to_companies, seed_datasheet_jobs
 from .util import utcnow_iso
 
 APP_VERSION = "1.0.0"
@@ -41,6 +42,8 @@ async def lifespan(_app: FastAPI):
     with SessionLocal() as session:
         admin = seed_admin(session) if settings.auth_enabled else None
         seed_datasheet_jobs(session)
+        # Adopt rows that predate the company table before anyone lists them.
+        link_listings_to_companies(session)
         if admin is not None:
             adopt_orphan_rows(session, admin)
             # The seeded fictional CV belongs to the administrator so volunteers
@@ -85,6 +88,7 @@ app.include_router(auth_routes.router)
 app.include_router(cvs.router)
 app.include_router(files.router)
 app.include_router(jobs.router)
+app.include_router(company_routes.router)
 app.include_router(translation.router)
 app.include_router(translate.router)
 app.include_router(enrich.router)
@@ -98,6 +102,9 @@ def health() -> dict:
     demo_jobs = 0
     drafts = 0
     completed = 0
+    listings_total = 0
+    listings_visible = 0
+    listings_archived = 0
     try:
         with SessionLocal() as session:
             session.execute(text("SELECT 1"))
@@ -107,6 +114,28 @@ def health() -> dict:
                     select(func.count())
                     .select_from(JobListing)
                     .where(JobListing.is_demo.is_(True))
+                )
+                or 0
+            )
+            listings_total = (
+                session.scalar(select(func.count()).select_from(JobListing)) or 0
+            )
+            listings_visible = (
+                session.scalar(
+                    select(func.count())
+                    .select_from(JobListing)
+                    .where(
+                        JobListing.archived_at.is_(None),
+                        JobListing.published_at.is_not(None),
+                    )
+                )
+                or 0
+            )
+            listings_archived = (
+                session.scalar(
+                    select(func.count())
+                    .select_from(JobListing)
+                    .where(JobListing.archived_at.is_not(None))
                 )
                 or 0
             )
@@ -137,6 +166,16 @@ def health() -> dict:
         if settings.file_storage == "db"
         else os.access(settings.upload_dir, os.W_OK),
         "demo_jobs": demo_jobs,
+        # The catalog is 247 listings; anything less means the boot seed could
+        # not find its file. Checkable without a login. "visible" is what a
+        # volunteer can see (published, not archived), so a deployment where
+        # everything is a draft reports zero instead of a healthy full count.
+        "job_listings": {
+            "total": listings_total,
+            "visible": listings_visible,
+            "archived": listings_archived,
+            "draft": max(0, listings_total - listings_visible - listings_archived),
+        },
         "cvs": {"draft": drafts, "completed": completed},
         "deployment": "local" if not settings.uses_postgres else "hosted",
         "allowed_origins": list(settings.allowed_origins),

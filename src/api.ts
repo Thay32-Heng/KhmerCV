@@ -12,6 +12,8 @@
 import type {
   Candidate,
   Certificate,
+  Company,
+  CompanyDetail,
   JobListing,
   JobRequirements,
   TemporaryMatchProfile,
@@ -402,6 +404,7 @@ export interface ApiCV {
 
 export interface ApiJob {
   id: string;
+  company_id: string | null;
   source: "demo" | "volunteer" | "company";
   is_demo: boolean;
   is_shared: boolean;
@@ -419,10 +422,34 @@ export interface ApiJob {
   responsibilities?: string;
   requirements: JobRequirements;
   requirements_reviewed_at: string | null;
+  published_at: string | null;
+  status: "live" | "draft" | "archived";
   active: boolean;
   created_at: string;
   updated_at: string;
   archived_at: string | null;
+}
+
+export interface ApiCompany {
+  id: string;
+  name: string;
+  canonical_key: string;
+  introduction: string;
+  address: string;
+  contact: string;
+  working_conditions: string;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+  status: "live" | "draft" | "archived";
+  total_listings: number;
+  live_count: number;
+  draft_count: number;
+  archived_count: number;
+}
+
+export interface ApiCompanyDetail extends ApiCompany {
+  listings: ApiJob[];
 }
 
 interface ApiTemporaryMatchProfile {
@@ -647,6 +674,7 @@ export function jobFromApi(job: ApiJob): JobListing {
     isDemo: job.is_demo,
     source: job.source,
     isShared: job.is_shared,
+    companyId: job.company_id ?? null,
     level: job.level,
     title: job.title,
     company: job.company,
@@ -673,8 +701,46 @@ export function jobFromApi(job: ApiJob): JobListing {
       priorities: [...(job.requirements.priorities ?? [])],
     },
     requirementsReviewedAt: job.requirements_reviewed_at,
+    publishedAt: job.published_at,
+    status: job.status,
+    archivedAt: job.archived_at,
     updatedAt: job.updated_at,
   };
+}
+
+export function companyFromApi(company: ApiCompany): Company {
+  return {
+    id: company.id,
+    name: company.name,
+    canonicalKey: company.canonical_key,
+    introduction: company.introduction,
+    address: company.address,
+    contact: company.contact,
+    workingConditions: company.working_conditions,
+    createdAt: company.created_at,
+    updatedAt: company.updated_at,
+    archivedAt: company.archived_at,
+    status: company.status,
+    totalListings: company.total_listings,
+    liveCount: company.live_count,
+    draftCount: company.draft_count,
+    archivedCount: company.archived_count,
+  };
+}
+
+export function companyDetailFromApi(company: ApiCompanyDetail): CompanyDetail {
+  return {
+    ...companyFromApi(company),
+    listings: company.listings.map(jobFromApi),
+  };
+}
+
+export interface CompanyProfileInput {
+  name: string;
+  introduction: string;
+  address: string;
+  contact: string;
+  workingConditions: string;
 }
 
 function jobPayload(listing: JobListing, includeClientId = false) {
@@ -787,6 +853,7 @@ export const api = {
         cv: ApiCV;
         dropped_jobs: number;
         scanned_certificates: number;
+        ocr_used: boolean;
       }>("POST", `${basePath}/complete`, { timeoutMs: 60_000 });
     } catch (error) {
       try {
@@ -1101,6 +1168,64 @@ export const api = {
 
   listJobs: (includeArchived = false) =>
     request<ApiJob[]>("GET", `/api/jobs?include_archived=${includeArchived ? "true" : "false"}`),
+
+  listJobsByStatus: (status: "all" | "live" | "draft" | "archived", includeArchived = false) =>
+    request<ApiJob[]>(
+      "GET",
+      `/api/jobs?status=${status}&include_archived=${includeArchived ? "true" : "false"}`,
+    ),
+
+  /* --------------------------------------------------------- companies */
+  listCompanies: (status: "all" | "live" | "draft" | "archived" = "all", includeArchived = false) =>
+    request<ApiCompany[]>(
+      "GET",
+      `/api/companies?status=${status}&include_archived=${includeArchived ? "true" : "false"}`,
+    ),
+
+  getCompany: (id: string) => request<ApiCompanyDetail>("GET", `/api/companies/${id}`),
+
+  createCompany: (input: CompanyProfileInput & { listings?: JobListing[] }) =>
+    request<ApiCompanyDetail>("POST", "/api/companies", {
+      json: {
+        client_id: `co-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+        name: input.name,
+        introduction: input.introduction,
+        address: input.address,
+        contact: input.contact,
+        working_conditions: input.workingConditions,
+        listings: (input.listings ?? []).map((listing) => jobPayload(listing, true)),
+      },
+      timeoutMs: 60_000,
+    }),
+
+  updateCompany: (id: string, input: CompanyProfileInput) =>
+    request<ApiCompanyDetail>("PUT", `/api/companies/${id}`, {
+      json: {
+        name: input.name,
+        introduction: input.introduction,
+        address: input.address,
+        contact: input.contact,
+        working_conditions: input.workingConditions,
+      },
+    }),
+
+  addCompanyListings: (id: string, listings: JobListing[]) =>
+    request<ApiCompanyDetail>("POST", `/api/companies/${id}/listings`, {
+      json: { listings: listings.map((listing) => jobPayload(listing, true)) },
+      timeoutMs: 60_000,
+    }),
+
+  publishCompany: (id: string) => request<ApiCompanyDetail>("POST", `/api/companies/${id}/publish`),
+
+  archiveCompany: (id: string) => request<ApiCompanyDetail>("POST", `/api/companies/${id}/archive`),
+
+  restoreCompany: (id: string) => request<ApiCompanyDetail>("POST", `/api/companies/${id}/restore`),
+
+  publishJob: (id: string) => request<ApiJob>("POST", `/api/jobs/${id}/publish`),
+
+  unpublishJob: (id: string) => request<ApiJob>("POST", `/api/jobs/${id}/unpublish`),
+
+  restoreJob: (id: string) => request<ApiJob>("POST", `/api/jobs/${id}/restore`),
 
   suggestJobRequirements: (input: {
     title: string;

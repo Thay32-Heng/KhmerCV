@@ -622,3 +622,57 @@ def test_a_detached_final_consonant_is_repaired_on_its_own(monkeypatch) -> None:
     assert "នាយកដ្ឋាន។" in text
     assert "នាយកដ្ឋាន, ភ្នំពេញ" in text
 
+
+
+def test_a_scanned_pdf_imports_through_the_vision_reader(
+    client: TestClient, monkeypatch
+) -> None:
+    """The whole point of the OCR path: a photographed CV becomes a draft.
+
+    The file is a real PDF whose only content is an image, so pypdf finds no text
+    at all — the exact shape that used to end as an unhandled 500.
+    """
+    import json
+
+    import pymupdf
+
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 320, 320))
+    pixmap.clear_with(230)
+    document = pymupdf.open()
+    page = document.new_page(width=595, height=842)
+    page.insert_image(pymupdf.Rect(20, 20, 575, 820), stream=pixmap.tobytes("jpeg"))
+    data = document.tobytes()
+    document.close()
+
+    class VisionReader:
+        name = "fake-vision"
+
+        def read_images(self, _system, _user, images, **_kwargs):
+            assert images and images[0].startswith(b"\xff\xd8")
+            return (
+                json.dumps(
+                    {
+                        "text": (
+                            "SOK DARA\nWelder\n012 345 678\nPhnom Penh\n"
+                            "WELDING EXPERIENCE\nR&S Steel, 2019-2024"
+                        ),
+                        "language": "en",
+                    }
+                ),
+                "",
+            )
+
+    monkeypatch.setattr("app.cv_ocr.build_translator", lambda _settings: VisionReader())
+    monkeypatch.setattr(
+        "app.import_cv._build_translator", lambda _settings: JsonProvider(PERSON)
+    )
+
+    response = client.post(
+        "/api/cvs/import-file",
+        data={"permission_confirmed": "true"},
+        files={"file": ("scan.pdf", data, "application/pdf")},
+    )
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["ocr_used"] is True

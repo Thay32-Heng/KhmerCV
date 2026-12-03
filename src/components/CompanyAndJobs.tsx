@@ -18,12 +18,14 @@ import {
   Package,
   Phone,
   Search,
+  Settings2,
   Sparkles,
   TrendingUp,
   Users,
   Wrench,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, companyFromApi } from "../api";
 import companyProfilesRaw from "../data/companyProfiles.json";
 import {
   collectJobHardSkills,
@@ -31,9 +33,12 @@ import {
   DATASHEET_BY_ID,
   toEnglishRequirement,
 } from "../jobKeywords";
-import { groupByCompany } from "../companies";
+import { companyKey, companyStatusCounts, groupByCompany, jobStatus } from "../companies";
 import { mergeDatasheetCatalog } from "../jobs";
-import type { JobListing, Language } from "../types";
+import type { Company, JobListing, Language } from "../types";
+import { AddCompanyWizard, CompanyAdminPanel } from "./CompanyEditor";
+import { CompanyDirectory } from "./CompanyDirectory";
+import { CompanyLogo, StatusPill } from "./CompanyUI";
 import { Badge, Button, Card, EmptyState, Input, Skeleton } from "./ui";
 
 interface CompanyProfile {
@@ -52,13 +57,18 @@ type ViewState =
   | { kind: "all-categories" }
   | { kind: "category-companies"; category: string }
   | { kind: "all-companies" }
+  | { kind: "directory" }
   | {
       kind: "company-detail";
       company: string;
       tab: "jobs" | "about";
       initialCategory?: string;
       selectedJobId?: string;
-      returnTo: "home" | "all-companies" | { kind: "category-companies"; category: string };
+      returnTo:
+        | "home"
+        | "all-companies"
+        | "directory"
+        | { kind: "category-companies"; category: string };
     };
 
 const FEATURED_CATEGORIES = [
@@ -91,59 +101,6 @@ const CATEGORY_ICONS: Record<string, typeof BriefcaseBusiness> = {
   "Hospitality, F&B & Services": Sparkles,
 };
 
-const LOGO_PALETTES = [
-  { bg: "#EFF6FF", fg: "#1D4ED8", border: "#BFDBFE" },
-  { bg: "#ECFDF5", fg: "#047857", border: "#A7F3D0" },
-  { bg: "#FFF7ED", fg: "#C2410C", border: "#FED7AA" },
-  { bg: "#F5F3FF", fg: "#6D28D9", border: "#DDD6FE" },
-  { bg: "#FEF2F2", fg: "#B91C1C", border: "#FECACA" },
-  { bg: "#ECFEFF", fg: "#0E7490", border: "#A5F3FC" },
-];
-
-function companyInitials(name: string): string {
-  const words = name
-    .replace(/\(.*?\)/g, "")
-    .split(/[\s.,&/-]+/)
-    .filter((w) => w.length > 0 && !/^(co|ltd|plc|inc|group)$/i.test(w));
-  if (words.length === 0) return name.slice(0, 2).toUpperCase() || "CO";
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return (words[0][0] + words[1][0]).toUpperCase();
-}
-
-function companyPalette(name: string) {
-  let hash = 0;
-  for (let i = 0; i < name.length; i += 1) {
-    hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-  }
-  return LOGO_PALETTES[hash % LOGO_PALETTES.length];
-}
-
-function CompanyLogo({ name, size = 48 }: { name: string; size?: number }) {
-  const palette = companyPalette(name);
-  return (
-    <div
-      style={{
-        width: size,
-        height: size,
-        borderRadius: 12,
-        backgroundColor: palette.bg,
-        color: palette.fg,
-        border: `1px solid ${palette.border}`,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontWeight: 700,
-        fontSize: Math.round(size * 0.36),
-        flexShrink: 0,
-        letterSpacing: "0.02em",
-      }}
-      aria-hidden="true"
-    >
-      {companyInitials(name)}
-    </div>
-  );
-}
-
 export function CompanyAndJobs({
   listings,
   language,
@@ -152,6 +109,7 @@ export function CompanyAndJobs({
   admin,
   onReviewJob,
   onMatchJob,
+  onRefresh,
 }: {
   listings: JobListing[];
   language: Language;
@@ -161,10 +119,17 @@ export function CompanyAndJobs({
   admin: boolean;
   onReviewJob: (job: JobListing) => void;
   onMatchJob: (job: JobListing) => void;
+  /** Reload the backend feed after a company or listing was changed. */
+  onRefresh?: () => void;
 }) {
   const [view, setView] = useState<ViewState>({ kind: "home" });
   const [search, setSearch] = useState("");
   const [companyCategoryFilter, setCompanyCategoryFilter] = useState("All");
+  const [companyRows, setCompanyRows] = useState<Company[] | null>(null);
+  const [companyRowsLoading, setCompanyRowsLoading] = useState(false);
+  const [addingCompany, setAddingCompany] = useState(false);
+  const [managingCompany, setManagingCompany] = useState<Company | null>(null);
+  const [notice, setNotice] = useState("");
   const isKm = language === "km";
   const catLabel = (name: string) => (isKm ? (CATEGORY_KM[name] ?? name) : name);
   const khmerFont = {
@@ -172,9 +137,17 @@ export function CompanyAndJobs({
       '"Noto Sans Khmer", "Kantumruy Pro", "Battambang", "Siemreap", Inter, system-ui, sans-serif',
   };
 
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = window.setTimeout(() => setNotice(""), 4000);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
+
   const catalogJobs = useMemo(() => {
-    const real = listings.filter((job) => !job.isDemo);
-    return mergeDatasheetCatalog(real.length > 0 ? real : listings);
+    // The bundled catalog is a fallback for an empty feed, never an addition to
+    // a real one, and a draft is not an open position yet.
+    const merged = mergeDatasheetCatalog(listings, listings.length === 0);
+    return merged.filter((job) => jobStatus(job) !== "draft");
   }, [listings]);
 
   const categories = useMemo(() => {
@@ -225,7 +198,11 @@ export function CompanyAndJobs({
 
   const openCompany = (
     companyName: string,
-    returnTo: "home" | "all-companies" | { kind: "category-companies"; category: string },
+    returnTo:
+      | "home"
+      | "all-companies"
+      | "directory"
+      | { kind: "category-companies"; category: string },
     initialCategory = "All",
     selectedJobId?: string,
   ) => {
@@ -239,6 +216,124 @@ export function CompanyAndJobs({
       returnTo,
     });
   };
+
+  const loadCompanyRows = useCallback(async () => {
+    if (!admin) {
+      setCompanyRows(null);
+      return;
+    }
+    setCompanyRowsLoading(true);
+    try {
+      const rows = await api.listCompanies("all", true);
+      setCompanyRows(rows.map(companyFromApi));
+    } catch {
+      // Offline or signed out: the derived rows below still list employers.
+      setCompanyRows(null);
+    } finally {
+      setCompanyRowsLoading(false);
+    }
+  }, [admin]);
+
+  useEffect(() => {
+    if (view.kind === "directory") void loadCompanyRows();
+  }, [view, loadCompanyRows]);
+
+  const refreshAll = useCallback(() => {
+    onRefresh?.();
+    void loadCompanyRows();
+  }, [onRefresh, loadCompanyRows]);
+
+  /**
+   * The directory's rows. The backend is the source of truth for profiles and
+   * draft state; the listing feed is the fallback so the page never goes blank.
+   */
+  const directoryRows = useMemo<Company[]>(() => {
+    if (companyRows) return companyRows;
+    return companies.map((group) => {
+      const counts = companyStatusCounts(group.jobs);
+      const profile = COMPANY_PROFILES[group.name];
+      const first = group.jobs.find((job) => job.companyId) ?? group.jobs[0];
+      return {
+        id: first?.companyId ?? `local:${companyKey(group.name)}`,
+        name: group.name,
+        canonicalKey: companyKey(group.name),
+        introduction: profile?.introduction ?? "",
+        address: profile?.address ?? first?.location ?? "",
+        contact: profile?.contact ?? "",
+        workingConditions: profile?.workingConditions ?? first?.workType ?? "",
+        createdAt: first?.updatedAt ?? "",
+        updatedAt: first?.updatedAt ?? "",
+        archivedAt: null,
+        status: counts.live > 0 ? "live" : counts.draft > 0 ? "draft" : "archived",
+        totalListings: counts.total,
+        liveCount: counts.live,
+        draftCount: counts.draft,
+        archivedCount: counts.archived,
+      };
+    });
+  }, [companyRows, companies]);
+
+  /** One employer row for a name, from the directory or built from listings. */
+  const companyForName = useCallback(
+    (name: string): Company => {
+      const key = companyKey(name);
+      const found = directoryRows.find((row) => companyKey(row.name) === key);
+      if (found) return found;
+      const jobs = listings.filter((job) => companyKey(job.company) === key);
+      const counts = companyStatusCounts(jobs);
+      const profile = COMPANY_PROFILES[name];
+      return {
+        id: jobs.find((job) => job.companyId)?.companyId ?? `local:${key}`,
+        name,
+        canonicalKey: key,
+        introduction: profile?.introduction ?? "",
+        address: profile?.address ?? jobs[0]?.location ?? "",
+        contact: profile?.contact ?? "",
+        workingConditions: profile?.workingConditions ?? jobs[0]?.workType ?? "",
+        createdAt: jobs[0]?.updatedAt ?? "",
+        updatedAt: jobs[0]?.updatedAt ?? "",
+        archivedAt: null,
+        status: counts.live > 0 ? "live" : counts.draft > 0 ? "draft" : "archived",
+        totalListings: counts.total,
+        liveCount: counts.live,
+        draftCount: counts.draft,
+        archivedCount: counts.archived,
+      };
+    },
+    [directoryRows, listings],
+  );
+
+  const overlays = (
+    <>
+      {managingCompany && (
+        <CompanyAdminPanel
+          key={managingCompany.id}
+          company={managingCompany}
+          language={language}
+          onClose={() => setManagingCompany(null)}
+          onChanged={(message) => {
+            setNotice(message);
+            refreshAll();
+          }}
+          onOpenProfile={(name) => {
+            setManagingCompany(null);
+            openCompany(name, "directory");
+          }}
+        />
+      )}
+      {addingCompany && (
+        <AddCompanyWizard
+          language={language}
+          onClose={() => setAddingCompany(false)}
+          onSaved={(message) => {
+            setAddingCompany(false);
+            setNotice(message);
+            refreshAll();
+          }}
+        />
+      )}
+    </>
+  );
 
   if (loading) {
     return (
@@ -562,6 +657,29 @@ export function CompanyAndJobs({
     );
   }
 
+  if (view.kind === "directory") {
+    return (
+      <>
+        <CompanyDirectory
+          companies={directoryRows}
+          loading={companyRowsLoading && companyRows === null}
+          language={language}
+          admin={admin}
+          onBack={() => setView({ kind: "home" })}
+          onOpenCompany={(name) => openCompany(name, "directory")}
+          onManageCompany={(company) => setManagingCompany(company)}
+          onAddCompany={() => setAddingCompany(true)}
+        />
+        {notice && (
+          <p className="company-notice" role="status">
+            {notice}
+          </p>
+        )}
+        {overlays}
+      </>
+    );
+  }
+
   if (view.kind === "all-companies") {
     const q = search.trim().toLowerCase();
     const visibleCompanies = q
@@ -644,7 +762,25 @@ export function CompanyAndJobs({
 
   // Company Detail Page with Jobs Tab & About Tab
   if (view.kind === "company-detail") {
-    const comp = companies.find((c) => c.name === view.company);
+    // The directory row is the backend's spelling of the employer; the listing
+    // group keeps the longest spelling seen, so match on the canonical key.
+    // A company whose only rows are drafts has no public group at all, so the
+    // admin still needs a fallback built from its own listings.
+    const key = companyKey(view.company);
+    const draftJobs = listings.filter((job) => companyKey(job.company) === key);
+    const fallbackComp =
+      draftJobs.length > 0
+        ? {
+            name: view.company,
+            jobs: draftJobs,
+            categories: new Set(draftJobs.map((job) => job.category?.trim() || "Other")),
+            locations: new Set(draftJobs.map((job) => job.location).filter(Boolean)),
+          }
+        : undefined;
+    const comp =
+      companies.find((c) => c.name === view.company) ??
+      companies.find((c) => companyKey(c.name) === key) ??
+      fallbackComp;
     if (!comp) {
       return (
         <EmptyState
@@ -673,8 +809,10 @@ export function CompanyAndJobs({
     const goBack = () => {
       if (view.returnTo === "home") setView({ kind: "home" });
       else if (view.returnTo === "all-companies") setView({ kind: "all-companies" });
+      else if (view.returnTo === "directory") setView({ kind: "directory" });
       else setView(view.returnTo);
     };
+    const row = companyForName(comp.name);
 
     return (
       <div style={{ display: "grid", gap: "1.25rem" }}>
@@ -682,7 +820,19 @@ export function CompanyAndJobs({
           <Button variant="ghost" onClick={goBack}>
             <ArrowLeft size={16} /> {isKm ? "ត្រឡប់ក្រោយ" : "Back"}
           </Button>
-          <Badge tone="blue">{comp.jobs.length} open positions</Badge>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <StatusPill status={row.status} />
+            <Badge tone="blue">{comp.jobs.length} open positions</Badge>
+            {admin && (
+              <Button
+                variant="secondary"
+                icon={<Settings2 size={15} />}
+                onClick={() => setManagingCompany(row)}
+              >
+                Manage listings
+              </Button>
+            )}
+          </div>
         </div>
 
         {/* Company Header + Jobs / About Tabs */}
@@ -1140,6 +1290,12 @@ export function CompanyAndJobs({
             </div>
           </div>
         )}
+        {notice && (
+          <p className="company-notice" role="status">
+            {notice}
+          </p>
+        )}
+        {overlays}
       </div>
     );
   }
@@ -1178,9 +1334,17 @@ export function CompanyAndJobs({
             <Button variant="ghost" onClick={() => setView({ kind: "all-categories" })}>
               {isKm ? "ការងារតាមប្រភេទ" : "Job by category"}
             </Button>
-            <Button variant="primary" onClick={() => setView({ kind: "all-companies" })}>
+            <Button variant="ghost" onClick={() => setView({ kind: "all-companies" })}>
               <Building2 size={16} /> {isKm ? "ការងារតាមក្រុមហ៊ុន" : "Job by company"}
             </Button>
+            <Button variant="primary" onClick={() => setView({ kind: "directory" })}>
+              <Settings2 size={16} /> {admin ? "Manage companies" : "List All Companies"}
+            </Button>
+            {admin && (
+              <Button variant="secondary" onClick={() => setAddingCompany(true)}>
+                Add New Company
+              </Button>
+            )}
           </div>
         </div>
 
@@ -1372,6 +1536,12 @@ export function CompanyAndJobs({
           ))}
         </div>
       </div>
+      {notice && (
+        <p className="company-notice" role="status">
+          {notice}
+        </p>
+      )}
+      {overlays}
     </div>
   );
 }

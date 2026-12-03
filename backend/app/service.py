@@ -745,6 +745,15 @@ def apply_update(
         session.info.setdefault("pending_asset_deletes", []).extend(orphaned_assets)
 
 
+def job_status(listing: JobListing) -> str:
+    """Archived wins, then an unpublished row is a draft, otherwise live."""
+    if listing.archived_at:
+        return "archived"
+    if listing.published_at is None:
+        return "draft"
+    return "live"
+
+
 def job_to_out(listing: JobListing, *, include_source_file: bool = False) -> JobListingOut:
     requirements = JobRequirements()
     for requirement in sorted(listing.requirements, key=lambda item: item.position):
@@ -760,6 +769,7 @@ def job_to_out(listing: JobListing, *, include_source_file: bool = False) -> Job
             )
     return JobListingOut(
         id=listing.id,
+        company_id=listing.company_id,
         source=listing.source,  # type: ignore[arg-type]
         is_demo=listing.is_demo,
         is_shared=listing.is_shared,
@@ -780,6 +790,8 @@ def job_to_out(listing: JobListing, *, include_source_file: bool = False) -> Job
         requirements=requirements,
         active=listing.active,
         requirements_reviewed_at=listing.requirements_reviewed_at,
+        published_at=listing.published_at,
+        status=job_status(listing),  # type: ignore[arg-type]
         created_at=listing.created_at,
         updated_at=listing.updated_at,
         archived_at=listing.archived_at,

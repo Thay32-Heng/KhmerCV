@@ -240,6 +240,8 @@ export interface JobListing {
   level?: "entry" | "mid" | "senior" | "unclassified";
   /** Company listings are shared reference data; volunteers can read but not edit. */
   isShared?: boolean;
+  /** Employer row this listing belongs to, when the backend linked one. */
+  companyId?: string | null;
   /** Source document an imported company listing came from. */
   sourceFile?: string;
   title: string;
@@ -256,5 +258,35 @@ export interface JobListing {
   requirements: JobRequirements;
   /** Null means a newly created or changed job still needs admin review. */
   requirementsReviewedAt?: string | null;
+  /** Null means the listing is a draft; publishing is what makes it live. */
+  publishedAt?: string | null;
+  /** Computed by the backend: archived wins, then unpublished is a draft. */
+  status?: JobStatus;
+  archivedAt?: string | null;
   updatedAt: string;
+}
+
+/** The three states the management UI filters by. */
+export type JobStatus = "live" | "draft" | "archived";
+
+export interface Company {
+  id: string;
+  name: string;
+  canonicalKey: string;
+  introduction: string;
+  address: string;
+  contact: string;
+  workingConditions: string;
+  createdAt: string;
+  updatedAt: string;
+  archivedAt?: string | null;
+  status: JobStatus;
+  totalListings: number;
+  liveCount: number;
+  draftCount: number;
+  archivedCount: number;
+}
+
+export interface CompanyDetail extends Company {
+  listings: JobListing[];
 }

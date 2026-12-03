@@ -7,3 +7,10 @@ psycopg[binary]>=3.2,<4.0
 python-pptx>=1.0,<2.0
 pypdf>=5.0,<7.0
 python-docx>=1.1,<2.0
+# Page rendering for scanned CVs and job-description PDFs. Without it every
+# vision path raises "PyMuPDF is required", which is what broke uploads.
+pymupdf>=1.24,<2.0
+# Explicit: the CV OCR path resizes page images before sending them to the
+# provider. It arrived transitively via python-pptx; a direct use deserves a
+# direct pin.
+Pillow>=10.0,<14.0

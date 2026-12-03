@@ -68,6 +68,7 @@ import {
 import { LOCKED_STORAGE_MODE, LOCAL_API } from "./env";
 import { PPTX_TEMPLATES, TEMPLATES, TEMPLATE_NAMES } from "./templates";
 import { formatSavedAt, relativeDate } from "./format";
+import { jobStatus } from "./companies";
 import { mergeDatasheetCatalog, readVolunteerJobs } from "./jobs";
 import { getCvMatchingStatus, getMatchingOverview } from "./matchingStats";
 import { ALL_OWNERS, matchesCandidateQuery, matchesOwnerScope } from "./candidateSearch";
@@ -630,24 +631,27 @@ export default function App() {
 
   /** One uploaded file → a saved draft in the account library. */
   const importOneDocument = async (file: File) => {
-    const { cv, scanned_certificates } = await api.importCvFile(file, settings.template);
+    const { cv, scanned_certificates, ocr_used } = await api.importCvFile(file, settings.template);
     const record = candidateFromApi(cv);
     setRecords((current) => upsertRecord(current, record));
-    return { record, scannedCertificates: scanned_certificates };
+    return { record, scannedCertificates: scanned_certificates, ocrUsed: ocr_used };
   };
 
   const importDocument = async (file: File, detailLevel: DetailLevel): Promise<string | null> => {
     const token = ++openToken.current;
     try {
-      const { record, scannedCertificates } = await importOneDocument(file);
+      const { record, scannedCertificates, ocrUsed } = await importOneDocument(file);
       const nameMissing = !record.nameEn.trim() && !record.nameKm.trim();
       const scannedNote =
         scannedCertificates > 0
           ? ` ${scannedCertificates} scanned certificate page${scannedCertificates === 1 ? "" : "s"} attached — open Certificates and type each name.`
           : "";
+      const ocrNote = ocrUsed
+        ? " This CV had no text layer, so its pages were read from the images — check every field, especially names and phone numbers."
+        : "";
       const successMessage = nameMissing
-        ? `CV imported as a draft, but AI could not identify the name. Enter it in the editor and review every extracted field.${scannedNote}`
-        : `CV imported as a draft · ${record.experiences.length} jobs, ${record.education.length} schools, ${record.certificates.length} courses. Review every AI-extracted field.${scannedNote}`;
+        ? `CV imported as a draft, but AI could not identify the name. Enter it in the editor and review every extracted field.${scannedNote}${ocrNote}`
+        : `CV imported as a draft · ${record.experiences.length} jobs, ${record.education.length} schools, ${record.certificates.length} courses. Review every AI-extracted field.${scannedNote}${ocrNote}`;
       if (openToken.current !== token) {
         return null;
       }
@@ -1147,14 +1151,26 @@ export default function App() {
       }
       return { ...current, ...updates };
     });
-  const allListings = useMemo(
-    () => mergeDatasheetCatalog(serverMode ? (serverListings ?? []) : volunteerJobs),
-    [serverMode, serverListings, volunteerJobs],
+  // The bundled datasheet is a fallback for an empty feed, not an addition to a
+  // real one: appended under other ids it would duplicate the same 271 jobs.
+  const allListings = useMemo(() => {
+    if (!serverMode) return mergeDatasheetCatalog(volunteerJobs);
+    const feed = serverListings ?? [];
+    return mergeDatasheetCatalog(feed, feed.length === 0);
+  }, [serverMode, serverListings, volunteerJobs]);
+  // Matching compares a CV with open positions only. A draft is not published
+  // yet, and an archived row was taken off the list; both are managed on the
+  // Company and Jobs page instead. The requirement review stays advice, never a
+  // gate: the reviewer decides, so an unreviewed live job is still matchable.
+  const matchableListings = useMemo(
+    () => allListings.filter((job) => jobStatus(job) === "live"),
+    [allListings],
   );
-  // Every listing is matchable. The requirement review and the match percentage
-  // are advice for the volunteer, not a gate: the reviewer decides, so a job
-  // without an approved profile must still be visible and markable.
-  const matchableListings = allListings;
+  const listingStatusSummary = useMemo(() => {
+    const summary = { live: 0, draft: 0, archived: 0 };
+    for (const job of allListings) summary[jobStatus(job)] += 1;
+    return summary;
+  }, [allListings]);
   const saveJobRequirementsReview = async (
     jobId: string,
     requirements: JobListing["requirements"],
@@ -1622,6 +1638,7 @@ export default function App() {
         onOwnerScope={setOwnerScope}
         targetJobId={matchingTargetJobId}
         onClearTargetJob={() => setMatchingTargetJobId(null)}
+        statusSummary={listingStatusSummary}
       />
     ) : page === "templates" ? (
       <Templates
@@ -1641,6 +1658,7 @@ export default function App() {
         reviewRequired={serverMode}
         admin={serverMode && (authEnabled === false || session?.user.role === "admin")}
         onReviewJob={setJobUnderReview}
+        onRefresh={() => setServerRetry((value) => value + 1)}
         onMatchJob={(job) => {
           setMatchingTargetJobId(job.id);
           setPage("matching");

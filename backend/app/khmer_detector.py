@@ -62,7 +62,9 @@ _KHMER_FONT_HINT = re.compile(
 def pdf_contains_khmer_hint(pdf_path: Path | None = None, pdf_bytes: bytes | None = None) -> bool:
     """Detect if a PDF uses Khmer fonts without calling page.get_text()."""
     try:
-        import pymupdf
+        # Optional: not in requirements.txt, and a missing install only means
+        # this hint is unavailable. The import is guarded on purpose.
+        import pymupdf  # pyright: ignore[reportMissingImports]
     except ImportError:
         return False
     try:
@@ -85,17 +87,6 @@ def pdf_contains_khmer_hint(pdf_path: Path | None = None, pdf_bytes: bytes | Non
         return False
 
 
-def source_names_khmer(source_file: str) -> bool:
-    """True when the document's own name is written in Khmer script.
-
-    The ASCII word "khmer" is not evidence: a company can be called "Khmer
-    Alldrim" and still publish an English job description. Treating that as a
-    Khmer document drops the listing entirely, because the guard then demands
-    Khmer characters the document never had.
-    """
-    return any("\u1780" <= character <= "\u17ff" for character in source_file)
-
-
 def check_job_record(
     *,
     company: str,
@@ -108,9 +99,9 @@ def check_job_record(
 ) -> list[str]:
     """Run garbled-Khmer checks across a job record's text fields."""
     combined = "\n".join(x for x in (title, responsibilities, summary, benefits) if x)
-    expect_khmer = "khmer" in source_file.lower() or "khmer" in title.lower()
+    # Never demand Khmer: reading a Khmer document to English is the normal path.
     pdf_khmer = pdf_contains_khmer_hint(pdf_path=pdf_path) if pdf_path else False
-    return detect_garbled_khmer(combined, expect_khmer=expect_khmer, pdf_has_khmer=pdf_khmer)
+    return detect_garbled_khmer(combined, pdf_has_khmer=pdf_khmer)
 
 
 def collect_text_fields(parts: Iterable[str]) -> str:

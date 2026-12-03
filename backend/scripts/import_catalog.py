@@ -135,6 +135,10 @@ def main() -> int:
                     setattr(listing, key, value)
                 listing.updated_at = now
                 listing.archived_at = None
+                # The row is visible again, so the marker goes with archived_at:
+                # the flag only means "a human hid this", and the script is the
+                # catalog re-asserting itself, not a human's per-row decision.
+                listing.admin_archived = False
                 updated += 1
             replace_requirements(listing, requirements)
 

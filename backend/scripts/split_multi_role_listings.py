@@ -31,6 +31,10 @@ from app.job_role_splits import (  # noqa: E402
 )
 
 CATALOG_PATH = REPO_ROOT / "src" / "data" / "datasheetJobs.json"
+# The API is deployed as a single Python package, so the catalog has to travel
+# with it: the boot seed reads this mirror, and a deploy without it silently
+# seeds nothing at all.
+MIRROR_PATH = BACKEND_ROOT / "app" / "datasheet_catalog.json"
 
 
 def main() -> int:
@@ -81,7 +85,7 @@ def main() -> int:
     print(f"Retitled          : {len(retitled)} ({', '.join(retitled) or 'none'})")
     print(f"Rows leaving file : {len(dropped)}")
     for listing_id in dropped:
-        print(f"  {listing_id:<52} archived in the database on boot")
+        print(f"  {listing_id:<52} leaves the catalog")
     print(f"Stale rows to hide: {len(retired)}")
     for listing_id in retired:
         print(f"  {listing_id:<52} hidden on boot")
@@ -106,12 +110,18 @@ def main() -> int:
         return 0
 
     rendered = json.dumps(split, ensure_ascii=False, indent=2) + "\n"
-    if rendered == CATALOG_PATH.read_text(encoding="utf-8"):
+    mirror_current = (
+        MIRROR_PATH.read_text(encoding="utf-8") if MIRROR_PATH.exists() else ""
+    )
+    if rendered == CATALOG_PATH.read_text(encoding="utf-8") and rendered == mirror_current:
         print("\nNothing to change: the catalog is already curated.")
         return 0
 
     CATALOG_PATH.write_text(rendered, encoding="utf-8")
+    MIRROR_PATH.parent.mkdir(parents=True, exist_ok=True)
+    MIRROR_PATH.write_text(rendered, encoding="utf-8")
     print(f"\nWrote {CATALOG_PATH.relative_to(REPO_ROOT)}")
+    print(f"Wrote {MIRROR_PATH.relative_to(REPO_ROOT)}")
     return 0
 
 
