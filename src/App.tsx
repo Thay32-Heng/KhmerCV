@@ -628,16 +628,22 @@ export default function App() {
     }
   };
 
+  /** One uploaded file → a saved draft in the account library. */
+  const importOneDocument = async (file: File) => {
+    const { cv, scanned_certificates } = await api.importCvFile(file, settings.template);
+    const record = candidateFromApi(cv);
+    setRecords((current) => upsertRecord(current, record));
+    return { record, scannedCertificates: scanned_certificates };
+  };
+
   const importDocument = async (file: File, detailLevel: DetailLevel): Promise<string | null> => {
     const token = ++openToken.current;
     try {
-      const { cv, scanned_certificates } = await api.importCvFile(file, settings.template);
-      const record = candidateFromApi(cv);
-      setRecords((current) => upsertRecord(current, record));
+      const { record, scannedCertificates } = await importOneDocument(file);
       const nameMissing = !record.nameEn.trim() && !record.nameKm.trim();
       const scannedNote =
-        scanned_certificates > 0
-          ? ` ${scanned_certificates} scanned certificate page${scanned_certificates === 1 ? "" : "s"} attached — open Certificates and type each name.`
+        scannedCertificates > 0
+          ? ` ${scannedCertificates} scanned certificate page${scannedCertificates === 1 ? "" : "s"} attached — open Certificates and type each name.`
           : "";
       const successMessage = nameMissing
         ? `CV imported as a draft, but AI could not identify the name. Enter it in the editor and review every extracted field.${scannedNote}`
@@ -695,6 +701,63 @@ export default function App() {
         ? error.message
         : "The CV could not be imported. Nothing was saved.";
     }
+  };
+
+  /**
+   * Several files in one go. Uploaded one at a time on purpose: the server runs an
+   * AI scan per document, so parallel requests would only queue at the provider.
+   */
+  const importDocuments = async (
+    files: File[],
+    detailLevel: DetailLevel,
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<{ imported: number; failures: string[] }> => {
+    const failures: string[] = [];
+    let imported = 0;
+    let last: Candidate | null = null;
+
+    for (const [index, file] of files.entries()) {
+      onProgress?.(index, files.length);
+      try {
+        const { record } = await importOneDocument(file);
+        last = record;
+        imported += 1;
+      } catch (error) {
+        failures.push(
+          `${file.name} — ${error instanceof ApiError ? error.message : "could not be imported"}`,
+        );
+      }
+    }
+    onProgress?.(files.length, files.length);
+
+    if (last) {
+      const opened = last;
+      setEditing(null);
+      setSourcePreview(opened);
+      setPage("create");
+      if (detailLevel !== "low") {
+        void api
+          .enrichCv(opened.id, detailLevel)
+          .then((result) => {
+            if (!result.available || !result.cv) return;
+            const enriched = candidateFromApi(result.cv);
+            setRecords((current) =>
+              current.map((item) =>
+                item.id === enriched.id ? mergeGeneratedEnrichment(item, enriched) : item,
+              ),
+            );
+            setSourcePreview((current) =>
+              current?.id === enriched.id ? mergeGeneratedEnrichment(current, enriched) : current,
+            );
+            setEditing((current) =>
+              current?.id === enriched.id ? mergeGeneratedEnrichment(current, enriched) : current,
+            );
+          })
+          .catch(() => undefined);
+      }
+    }
+
+    return { imported, failures };
   };
 
   const enrichCandidate = async (
@@ -1460,6 +1523,7 @@ export default function App() {
           serverMode={serverMode}
           importRow={importRow}
           importDocument={importDocument}
+          importDocuments={importDocuments}
           hasDemo={
             !serverMode ||
             records.some((record) => record.isDemo) ||
@@ -1553,7 +1617,6 @@ export default function App() {
         loading={dataLoading}
         onToggleSuggested={toggleSuggestedJob}
         onOpenCv={openRecord}
-        allCandidates={matchingCandidates}
         ownerRecords={[...records, ...archivedRecords]}
         ownerScope={ownerScope}
         onOwnerScope={setOwnerScope}
@@ -2411,6 +2474,9 @@ function SourceCVPreview({
   );
 }
 
+/** A batch upload is one AI scan per file, so keep it to a size a person can watch. */
+const MAX_BATCH_FILES = 20;
+
 function CreateLanding({
   startNew,
   loadDemo,
@@ -2418,6 +2484,7 @@ function CreateLanding({
   serverMode,
   importRow,
   importDocument,
+  importDocuments,
 }: {
   startNew: () => void;
   loadDemo: () => void;
@@ -2427,41 +2494,78 @@ function CreateLanding({
   importRow: (row: string, detail: DetailLevel) => Promise<string | null>;
   /** Uploads an existing CV and creates an editable draft in the account library. */
   importDocument: (file: File, detail: DetailLevel) => Promise<string | null>;
+  /** Uploads several CVs one after another and reports each failure by name. */
+  importDocuments: (
+    files: File[],
+    detail: DetailLevel,
+    onProgress?: (done: number, total: number) => void,
+  ) => Promise<{ imported: number; failures: string[] }>;
 }) {
   const [row, setRow] = useState("");
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
   const [detail, setDetail] = useState<DetailLevel>("low");
-  const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [documentFiles, setDocumentFiles] = useState<File[]>([]);
   const [documentConsent, setDocumentConsent] = useState(false);
   const [documentError, setDocumentError] = useState("");
   const [documentBusy, setDocumentBusy] = useState(false);
+  const [documentProgress, setDocumentProgress] = useState({ done: 0, total: 0 });
   const [documentDetail, setDocumentDetail] = useState<DetailLevel>("medium");
 
-  const chooseDocument = (file?: File) => {
-    if (!file) return;
+  const chooseDocuments = (files?: FileList | null) => {
+    if (!files?.length) return;
     setDocumentConsent(false);
-    setDocumentFile(null);
+    setDocumentFiles([]);
     setDocumentError("");
-    const extension = file.name.split(".").pop()?.toLowerCase();
-    if (!["pdf", "docx", "pptx"].includes(extension ?? "")) {
-      setDocumentError("Choose a PDF, Word (.docx), or PowerPoint (.pptx) CV.");
-      return;
+    const accepted: File[] = [];
+    const rejected: string[] = [];
+    for (const file of Array.from(files)) {
+      const extension = file.name.split(".").pop()?.toLowerCase();
+      if (!["pdf", "docx", "pptx"].includes(extension ?? "")) {
+        rejected.push(`${file.name}: not a PDF, Word (.docx), or PowerPoint (.pptx) file`);
+        continue;
+      }
+      if (file.size > MAX_CV_IMPORT_BYTES) {
+        rejected.push(`${file.name}: larger than 10 MB`);
+        continue;
+      }
+      accepted.push(file);
     }
-    if (file.size > MAX_CV_IMPORT_BYTES) {
-      setDocumentError("CV files must be 10 MB or smaller.");
-      return;
+    const kept = accepted.slice(0, MAX_BATCH_FILES);
+    if (accepted.length > kept.length) {
+      rejected.push(
+        `${accepted.length - kept.length} more file${accepted.length - kept.length === 1 ? "" : "s"}: only ${MAX_BATCH_FILES} CVs at a time`,
+      );
     }
-    setDocumentFile(file);
+    setDocumentFiles(kept);
+    if (rejected.length) setDocumentError(rejected.join(" · "));
   };
 
   const uploadDocument = async () => {
-    if (!documentFile || !documentConsent || documentBusy || !serverMode) return;
+    if (!documentFiles.length || !documentConsent || documentBusy || !serverMode) return;
     setDocumentBusy(true);
     setDocumentError("");
-    const message = await importDocument(documentFile, documentDetail);
+    if (documentFiles.length === 1) {
+      // One file keeps the original path: open it immediately with the richer toast.
+      const message = await importDocument(documentFiles[0], documentDetail);
+      setDocumentBusy(false);
+      setDocumentFiles([]);
+      if (message) setDocumentError(message);
+      return;
+    }
+    setDocumentProgress({ done: 0, total: documentFiles.length });
+    const { imported, failures } = await importDocuments(
+      documentFiles,
+      documentDetail,
+      (done, total) => setDocumentProgress({ done, total }),
+    );
     setDocumentBusy(false);
-    if (message) setDocumentError(message);
+    setDocumentFiles([]);
+    if (failures.length) {
+      setDocumentError(
+        `${imported} of ${imported + failures.length} imported · ${failures.join(" · ")}`,
+      );
+    }
   };
 
   const scan = async () => {
@@ -2586,17 +2690,33 @@ function CreateLanding({
             to open the extracted details in the CV editor.
           </p>
           <label className="document-import-picker">
-            <span>{documentFile ? documentFile.name : "Choose a PDF, DOCX, or PPTX CV"}</span>
+            <span>
+              {documentFiles.length
+                ? `${documentFiles.length} CV${documentFiles.length === 1 ? "" : "s"} chosen`
+                : "Choose PDF, DOCX, or PPTX CVs — you can pick several"}
+            </span>
             <input
               type="file"
+              multiple
               accept=".pdf,.docx,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation"
               disabled={!serverMode || documentBusy}
-              onChange={(event) => chooseDocument(event.currentTarget.files?.[0])}
+              onClick={(event) => {
+                event.currentTarget.value = "";
+              }}
+              onChange={(event) => chooseDocuments(event.currentTarget.files)}
             />
           </label>
-          {documentFile && (
+          {documentFiles.length > 0 && (
             <small className="import-hint">
-              {(documentFile.size / 1024 / 1024).toFixed(2)} MB · max 10 MB
+              {(documentFiles.reduce((total, file) => total + file.size, 0) / 1024 / 1024).toFixed(
+                2,
+              )}{" "}
+              MB · max 10 MB per file ·{" "}
+              {documentFiles
+                .slice(0, 3)
+                .map((file) => file.name)
+                .join(", ")}
+              {documentFiles.length > 3 ? ` and ${documentFiles.length - 3} more` : ""}
             </small>
           )}
           <div className="detail-level document-detail-level">
@@ -2643,10 +2763,14 @@ function CreateLanding({
           <Button
             icon={<FileUp size={18} />}
             loading={documentBusy}
-            disabled={!serverMode || !documentFile || !documentConsent || documentBusy}
+            disabled={!serverMode || !documentFiles.length || !documentConsent || documentBusy}
             onClick={() => void uploadDocument()}
           >
-            {documentBusy ? "Scanning CV…" : "Upload, scan, and preview"}
+            {documentBusy
+              ? `Importing ${Math.min(documentProgress.done + 1, Math.max(documentProgress.total, 1))} of ${Math.max(documentProgress.total, 1)}…`
+              : documentFiles.length > 1
+                ? `Upload ${documentFiles.length} CVs, scan, and preview`
+                : "Upload, scan, and preview"}
           </Button>
           {!serverMode && (
             <small className="import-hint">
