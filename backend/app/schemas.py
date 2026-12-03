@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from .cv_file_import import MAX_CV_FILE_BYTES
+
 Status = Literal["Draft", "Completed"]
 Template = Literal[
     "modern",
@@ -191,9 +193,12 @@ class ImportResult(BaseModel):
 
 class CVImportUploadStart(BaseModel):
     filename: str = Field(min_length=1, max_length=255)
-    size_bytes: int = Field(gt=0, le=10 * 1024 * 1024)
+    # The ceiling lives in cv_file_import so the two can never disagree.
+    size_bytes: int = Field(gt=0, le=MAX_CV_FILE_BYTES)
     permission_confirmed: bool = False
     template_name: Template = "modern"
+    #: Stable per file attempt, re-sent by the browser on a retry.
+    client_token: str = Field(default="", max_length=64)
 
 
 class CVImportUploadCreated(BaseModel):

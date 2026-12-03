@@ -163,7 +163,7 @@ def parse_args() -> argparse.Namespace:
         "--max-mb",
         type=float,
         default=20.0,
-        help="Largest PDF accepted for this run (the API cap is 10 MB).",
+        help="Largest PDF accepted for this run (the API cap is 50 MB).",
     )
     parser.add_argument(
         "--no-pdftotext",

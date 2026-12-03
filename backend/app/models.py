@@ -73,6 +73,9 @@ class CV(Base):
     updated_at: Mapped[str] = mapped_column(String(40), nullable=False)
     completed_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     archived_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    # Set when the owning account is deleted. The row is the volunteer's work and
+    # stays, but this stops the boot adoption pass from making it an admin's own.
+    released_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
 
     # Candidate block
     name_km: Mapped[str] = mapped_column(Text, default="", nullable=False)
@@ -291,6 +294,15 @@ class CVImportUpload(Base):
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     template: Mapped[str] = mapped_column(String(16), default="modern", nullable=False)
     created_at: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    # Idempotency: the browser sends this once per file and re-sends it on a
+    # retry, so a timed-out /complete can return the CV instead of importing
+    # the same document a second time.
+    client_token: Mapped[Optional[str]] = mapped_column(
+        String(64), nullable=True, index=True
+    )
+    #: The finished import, kept for the upload TTL so a retried /complete
+    #: returns this instead of importing the document a second time.
+    result_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
 
 class CVImportChunk(Base):
@@ -380,6 +392,8 @@ class JobListing(Base):
     # Company listings are shared reference data imported from employer job
     # descriptions: every volunteer can read them, only an admin can edit.
     is_shared: Mapped[bool] = mapped_column(default=False, nullable=False)
+    # Set when the owning account is deleted; the row stays and stays unowned.
+    released_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     # Original filename is retained for admin provenance, not public display.
     source_file: Mapped[str] = mapped_column(Text, default="", nullable=False)
     level: Mapped[str] = mapped_column(

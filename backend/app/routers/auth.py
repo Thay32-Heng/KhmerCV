@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from ..auth import (
@@ -19,7 +21,7 @@ from ..auth import (
 from ..config import settings
 from ..db import get_session
 from ..errors import ApiError
-from ..models import User
+from ..models import CV, CVImportChunk, CVImportUpload, JobListing, User
 from ..util import utcnow_iso
 
 router = APIRouter(prefix="/api", tags=["auth"])
@@ -43,6 +45,32 @@ class PasswordPayload(BaseModel):
 
 class ActivePayload(BaseModel):
     is_active: bool
+
+
+class RolePayload(BaseModel):
+    role: str = Field(pattern="^(admin|user)$")
+
+
+def _other_active_admins(session: Session, user: User) -> Sequence[User]:
+    """The other administrators, with the whole admin set locked for this
+    transaction.
+
+    The lock must cover **every** active admin row, including the caller's own,
+    and be taken in one fixed order. Locking only the *other* rows let two
+    admins demote each other while holding disjoint locks — both saw a survivor,
+    both committed, and the deployment was left with nobody who could
+    administer it. Including the row being changed also turns a demote/demote
+    pair into a queue instead of a Postgres deadlock.
+
+    SQLite ignores ``FOR UPDATE`` and has no concurrent writers to guard against.
+    """
+    everyone = session.scalars(
+        select(User)
+        .where(User.role == "admin", User.is_active.is_(True))
+        .order_by(User.id)
+        .with_for_update()
+    ).all()
+    return [item for item in everyone if item.id != user.id]
 
 
 def _user_out(user: User) -> dict:
@@ -164,10 +192,7 @@ def set_active(
     if user.id == admin.id and not payload.is_active:
         raise ApiError(409, "cannot_disable_self", "You cannot disable your own account.")
     if not payload.is_active and user.role == "admin":
-        others = session.scalars(
-            select(User).where(User.role == "admin", User.is_active.is_(True), User.id != user.id)
-        ).all()
-        if not others:
+        if not _other_active_admins(session, user):
             raise ApiError(
                 409,
                 "last_admin",
@@ -178,6 +203,80 @@ def set_active(
         user.token_version = int(user.token_version or 0) + 1
     session.commit()
     return {"user": _user_out(user)}
+
+
+@router.post("/users/{user_id}/role")
+def set_role(
+    user_id: str,
+    payload: RolePayload,
+    admin: AdminUser,
+    session: Session = Depends(get_session),
+) -> dict:
+    """Promote or demote an account.
+
+    The role is read from the user row on every request, so the change applies
+    to that account's next request without forcing it to sign in again.
+    """
+    user = session.get(User, user_id)
+    if user is None:
+        raise ApiError(404, "user_not_found", "That account does not exist.")
+    if user.role == payload.role:
+        return {"user": _user_out(user)}
+    if user.role == "admin" and payload.role != "admin" and user.is_active:
+        if not _other_active_admins(session, user):
+            raise ApiError(
+                409,
+                "last_admin",
+                "This is the only administrator. Promote another account first.",
+            )
+    user.role = payload.role
+    session.commit()
+    return {"user": _user_out(user)}
+
+
+@router.delete("/users/{user_id}")
+def delete_user(
+    user_id: str,
+    admin: AdminUser,
+    session: Session = Depends(get_session),
+) -> dict:
+    """Remove a sign-in, keeping the records it created.
+
+    The CVs are the volunteer's work, not the login's, so they stay: they are
+    released (``owner_id`` NULL) and remain visible to administrators. Only the
+    password, the Canva connection and any unfinished uploads go away.
+    """
+    user = session.get(User, user_id)
+    if user is None:
+        raise ApiError(404, "user_not_found", "That account does not exist.")
+    if user.id == admin.id:
+        raise ApiError(409, "cannot_delete_self", "You cannot delete your own account.")
+    if user.role == "admin" and user.is_active and not _other_active_admins(session, user):
+        raise ApiError(
+            409,
+            "last_admin",
+            "This is the only administrator. Promote another account first.",
+        )
+
+    for model in (CV, JobListing):
+        # Marked, not just unowned: ``adopt_orphan_rows`` runs on every boot and
+        # would otherwise hand these to the administrator within minutes.
+        session.execute(
+            update(model)
+            .where(model.owner_id == user.id)
+            .values(owner_id=None, released_at=utcnow_iso())
+        )
+    # A half-finished import is not a record: its chunks would sit in the
+    # database for ever with no owner able to assemble or cancel them.
+    stale_uploads = session.scalars(
+        select(CVImportUpload.id).where(CVImportUpload.owner_id == user.id)
+    ).all()
+    if stale_uploads:
+        session.execute(delete(CVImportChunk).where(CVImportChunk.upload_id.in_(stale_uploads)))
+        session.execute(delete(CVImportUpload).where(CVImportUpload.id.in_(stale_uploads)))
+    session.delete(user)
+    session.commit()
+    return {"ok": True}
 
 
 @router.get("/auth/verify")

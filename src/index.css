@@ -905,6 +905,18 @@
   display: flex;
   gap: 7px;
 }
+/* Role badge plus the control that changes it, stacked in one table cell. */
+.role-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.role-cell select {
+  min-height: 32px;
+  padding: 4px 24px 4px 9px;
+  font-size: 11px;
+}
 .row-actions .btn {
   min-height: 34px;
   padding: 7px 11px;
@@ -5049,6 +5061,54 @@ input[type="range"] {
   color: #6b7a8c;
   font-size: 9.5px;
   line-height: 1.5;
+}
+/* Result of a multi-file import: what landed, what did not, and a retry per file. */
+.import-outcome {
+  width: 100%;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f8fafc;
+  text-align: left;
+  font-size: 11px;
+}
+.import-outcome > b {
+  display: block;
+  color: #102b50;
+  font-size: 11.5px;
+}
+.import-outcome ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.import-outcome li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.import-outcome li span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.import-outcome li b {
+  color: #102b50;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.import-outcome li small {
+  color: #8a3b3b;
+  font-size: 10px;
+  line-height: 1.45;
 }
 .document-import-card {
   display: flex;

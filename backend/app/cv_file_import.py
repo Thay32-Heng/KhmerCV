@@ -21,7 +21,11 @@ from .khmer_detector import detect_garbled_khmer
 
 # Vercel Functions cap each request body at 4.5 MiB. Large browser uploads use
 # 2 MiB raw chunks; the direct multipart endpoints retain a 4 MiB file limit.
-MAX_CV_FILE_BYTES = 10 * 1024 * 1024
+# 50 MB is a safety ceiling, not a product rule: it exists because uploaded
+# bytes are stored inside Postgres, and one runaway upload must not exhaust the
+# deployment's database. No real CV comes close.
+MAX_CV_FILE_BYTES = 50 * 1024 * 1024
+MAX_CV_FILE_MB = MAX_CV_FILE_BYTES // (1024 * 1024)
 MAX_CV_DIRECT_FILE_BYTES = 4 * 1024 * 1024
 CV_UPLOAD_CHUNK_BYTES = 2 * 1024 * 1024
 MAX_CV_REQUEST_BYTES = MAX_CV_DIRECT_FILE_BYTES + 128 * 1024
@@ -230,7 +234,7 @@ def _extract(
     if not data:
         raise CVFileRejected("The selected file is empty.")
     if len(data) > MAX_CV_FILE_BYTES:
-        raise CVFileRejected("CV files must be 10 MB or smaller.")
+        raise CVFileRejected(f"CV files must be {MAX_CV_FILE_MB} MB or smaller.")
 
     scanned: list[ScannedPage] = []
     try:

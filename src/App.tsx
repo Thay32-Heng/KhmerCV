@@ -58,6 +58,8 @@ import {
   clearSession,
   jobFromApi,
   MAX_CV_IMPORT_BYTES,
+  MAX_CV_IMPORT_MB,
+  newImportToken,
   readSession,
   setAuthExpiredHandler,
   setAuthToken,
@@ -630,17 +632,44 @@ export default function App() {
   };
 
   /** One uploaded file → a saved draft in the account library. */
-  const importOneDocument = async (file: File) => {
-    const { cv, scanned_certificates, ocr_used } = await api.importCvFile(file, settings.template);
+  const importOneDocument = async (file: File, token: string) => {
+    const { cv, scanned_certificates, ocr_used } = await api.importCvFile(
+      file,
+      settings.template,
+      token,
+    );
     const record = candidateFromApi(cv);
     setRecords((current) => upsertRecord(current, record));
     return { record, scannedCertificates: scanned_certificates, ocrUsed: ocr_used };
   };
 
+  /**
+   * One file, with a single retry when the failure was a timeout, a busy
+   * provider, or an import still running server-side. The same token is
+   * re-sent, so a request that actually finished returns the CV it built
+   * instead of importing the file twice.
+   */
+  const importWithRetry = async (file: File, token: string) => {
+    try {
+      return await importOneDocument(file, token);
+    } catch (error) {
+      const delay = retryDelay(error);
+      if (delay === null) throw error;
+      await new Promise((resolve) => window.setTimeout(resolve, delay));
+      return importOneDocument(file, token);
+    }
+  };
+
   const importDocument = async (file: File, detailLevel: DetailLevel): Promise<string | null> => {
     const token = ++openToken.current;
     try {
-      const { record, scannedCertificates, ocrUsed } = await importOneDocument(file);
+      // Single files get the same retry and the same idempotency token as a
+      // batch; without it, a timed-out /complete left the volunteer with a
+      // second copy of the CV when they clicked import again.
+      const { record, scannedCertificates, ocrUsed } = await importWithRetry(
+        file,
+        newImportToken(),
+      );
       const nameMissing = !record.nameEn.trim() && !record.nameKm.trim();
       const scannedNote =
         scannedCertificates > 0
@@ -710,31 +739,46 @@ export default function App() {
   /**
    * Several files in one go. Uploaded one at a time on purpose: the server runs an
    * AI scan per document, so parallel requests would only queue at the provider.
+   *
+   * A file that fails is kept, with its reason, so the page can offer a retry.
+   * A timeout is retried once here: the functions have a 60 s ceiling and a
+   * cold start can eat part of it, which used to lose a file for no reason.
    */
   const importDocuments = async (
     files: File[],
     detailLevel: DetailLevel,
     onProgress?: (done: number, total: number) => void,
-  ): Promise<{ imported: number; failures: string[] }> => {
-    const failures: string[] = [];
+    /** Tokens already used for these files, so a retry keeps its identity. */
+    knownTokens?: Map<File, string>,
+    /** Jump into the last CV when everything worked. Off for a retry. */
+    openLast = true,
+  ): Promise<{ imported: number; failures: ImportFailure[] }> => {
+    const failures: ImportFailure[] = [];
     let imported = 0;
     let last: Candidate | null = null;
 
     for (const [index, file] of files.entries()) {
       onProgress?.(index, files.length);
+      const token = knownTokens?.get(file) ?? newImportToken();
       try {
-        const { record } = await importOneDocument(file);
+        const { record } = await importWithRetry(file, token);
         last = record;
         imported += 1;
       } catch (error) {
-        failures.push(
-          `${file.name} — ${error instanceof ApiError ? error.message : "could not be imported"}`,
-        );
+        failures.push({
+          file,
+          name: file.name,
+          token,
+          message: error instanceof ApiError ? error.message : "could not be imported",
+        });
       }
     }
     onProgress?.(files.length, files.length);
 
-    if (last) {
+    // Only jump into the editor when the whole batch worked. A partial import
+    // must stay on this page, because that is where the failed files and their
+    // Retry buttons are; navigating away hid the only clue about what failed.
+    if (openLast && last && failures.length === 0) {
       const opened = last;
       setEditing(null);
       setSourcePreview(opened);
@@ -2495,6 +2539,22 @@ function SourceCVPreview({
 /** A batch upload is one AI scan per file, so keep it to a size a person can watch. */
 const MAX_BATCH_FILES = 20;
 
+/** One file that did not import, kept whole so the page can retry just that one. */
+type ImportFailure = { file: File; name: string; token: string; message: string };
+
+/** How long to wait before retrying, or null when a retry would be pointless. */
+function retryDelay(error: unknown): number | null {
+  if (!(error instanceof ApiError)) return null;
+  if (
+    error.status === 503 ||
+    error.code === "request_timeout" ||
+    error.code === "connection_failed"
+  ) {
+    return 1500;
+  }
+  return null;
+}
+
 function CreateLanding({
   startNew,
   loadDemo,
@@ -2517,7 +2577,9 @@ function CreateLanding({
     files: File[],
     detail: DetailLevel,
     onProgress?: (done: number, total: number) => void,
-  ) => Promise<{ imported: number; failures: string[] }>;
+    knownTokens?: Map<File, string>,
+    openLast?: boolean,
+  ) => Promise<{ imported: number; failures: ImportFailure[] }>;
 }) {
   const [row, setRow] = useState("");
   const [importing, setImporting] = useState(false);
@@ -2529,6 +2591,13 @@ function CreateLanding({
   const [documentBusy, setDocumentBusy] = useState(false);
   const [documentProgress, setDocumentProgress] = useState({ done: 0, total: 0 });
   const [documentDetail, setDocumentDetail] = useState<DetailLevel>("medium");
+  // A batch keeps every failed file, so the page can retry one without asking
+  // the volunteer to pick the whole selection again.
+  const [documentOutcome, setDocumentOutcome] = useState<{
+    total: number;
+    imported: number;
+    failures: ImportFailure[];
+  } | null>(null);
 
   const chooseDocuments = (files?: FileList | null) => {
     if (!files?.length) return;
@@ -2544,7 +2613,7 @@ function CreateLanding({
         continue;
       }
       if (file.size > MAX_CV_IMPORT_BYTES) {
-        rejected.push(`${file.name}: larger than 10 MB`);
+        rejected.push(`${file.name}: larger than ${MAX_CV_IMPORT_MB} MB`);
         continue;
       }
       accepted.push(file);
@@ -2563,6 +2632,7 @@ function CreateLanding({
     if (!documentFiles.length || !documentConsent || documentBusy || !serverMode) return;
     setDocumentBusy(true);
     setDocumentError("");
+    setDocumentOutcome(null);
     if (documentFiles.length === 1) {
       // One file keeps the original path: open it immediately with the richer toast.
       const message = await importDocument(documentFiles[0], documentDetail);
@@ -2579,11 +2649,32 @@ function CreateLanding({
     );
     setDocumentBusy(false);
     setDocumentFiles([]);
-    if (failures.length) {
-      setDocumentError(
-        `${imported} of ${imported + failures.length} imported · ${failures.join(" · ")}`,
-      );
-    }
+    setDocumentOutcome({ total: documentFiles.length, imported, failures });
+  };
+
+  /** Try one file from a finished batch again, leaving the others alone. */
+  const retryFailedDocument = async (failure: ImportFailure) => {
+    if (documentBusy || !serverMode || !documentOutcome) return;
+    setDocumentBusy(true);
+    setDocumentProgress({ done: 0, total: 1 });
+    // Re-send the file's own token and stay on this page: navigating into the
+    // CV would unmount the list, losing the failures that still need a retry.
+    const { imported, failures } = await importDocuments(
+      [failure.file],
+      documentDetail,
+      (done, total) => setDocumentProgress({ done, total }),
+      new Map([[failure.file, failure.token]]),
+      false,
+    );
+    setDocumentBusy(false);
+    setDocumentOutcome((current) => {
+      if (!current) return current;
+      const stillFailing =
+        failures.length > 0
+          ? [...current.failures.filter((item) => item.file !== failure.file), ...failures]
+          : current.failures.filter((item) => item.file !== failure.file);
+      return { ...current, imported: current.imported + imported, failures: stillFailing };
+    });
   };
 
   const scan = async () => {
@@ -2729,7 +2820,7 @@ function CreateLanding({
               {(documentFiles.reduce((total, file) => total + file.size, 0) / 1024 / 1024).toFixed(
                 2,
               )}{" "}
-              MB · max 10 MB per file ·{" "}
+              MB · any size up to {MAX_CV_IMPORT_MB} MB per file ·{" "}
               {documentFiles
                 .slice(0, 3)
                 .map((file) => file.name)
@@ -2799,6 +2890,34 @@ function CreateLanding({
             <small className="export-download-note is-error" role="alert">
               {documentError}
             </small>
+          )}
+          {documentOutcome && (
+            <div className="import-outcome" role="status">
+              <b>
+                {documentOutcome.imported} of {documentOutcome.total} imported
+              </b>
+              {documentOutcome.failures.length > 0 && (
+                <ul>
+                  {documentOutcome.failures.map((failure, index) => (
+                    // Index-keyed: two selected files can share a name and size
+                    // and are still different documents.
+                    <li key={`${index}-${failure.token}`}>
+                      <span>
+                        <b>{failure.name}</b>
+                        <small>{failure.message}</small>
+                      </span>
+                      <Button
+                        variant="secondary"
+                        disabled={documentBusy}
+                        onClick={() => void retryFailedDocument(failure)}
+                      >
+                        Retry
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
         </Card>
       </div>

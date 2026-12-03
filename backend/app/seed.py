@@ -10,9 +10,14 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+from contextlib import contextmanager
+from functools import wraps
 from pathlib import Path
+from typing import Callable, Iterator
 
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.engine import Connection
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .company_keys import company_identity
@@ -50,9 +55,68 @@ DEMO_EXPERIENCE_TWO = (
 
 CATALOG_STATE_KEY = "datasheet_catalog_fingerprint"
 
+# Advisory-lock key for the catalog seed. Arbitrary but stable: two instances
+# must agree on it, and it must not collide with another lock in this app.
+SEED_LOCK_KEY = 4215991713
+
 
 def _catalog_fingerprint(catalog_path: Path) -> str:
     return hashlib.sha256(catalog_path.read_bytes()).hexdigest()
+
+
+@contextmanager
+def _seed_lock(session: Session) -> Iterator[bool]:
+    """Serialise the seed across serverless instances.
+
+    Two cold starts that boot together used to both see "no fingerprint" and
+    both insert the catalog. The loser died on ``job_listings_pkey`` inside
+    ``lifespan``, and that instance answered every request with a failed
+    startup until it was recycled — a volunteer uploading four CVs got one
+    import and three dead requests, at random.
+
+    A dedicated connection holds the lock: ``Session.commit()`` returns its
+    connection to the pool, and an unlock issued on a different connection
+    would leak the lock. On SQLite there is no second instance to race with.
+    """
+    bind = session.get_bind()
+    if bind is None or bind.dialect.name != "postgresql":
+        yield True
+        return
+    owns_connection = not isinstance(bind, Connection)
+    connection = bind.connect() if owns_connection else bind
+    acquired = False
+    try:
+        acquired = bool(
+            connection.execute(
+                text("SELECT pg_try_advisory_lock(:key)"), {"key": SEED_LOCK_KEY}
+            ).scalar()
+        )
+        yield acquired
+    finally:
+        if acquired:
+            try:
+                connection.execute(
+                    text("SELECT pg_advisory_unlock(:key)"), {"key": SEED_LOCK_KEY}
+                )
+            except Exception:  # pragma: no cover - a closing connection releases it
+                logger.warning("Could not release the catalog seed lock", exc_info=True)
+        if owns_connection:
+            connection.close()
+
+
+def _serialized_seed(function: Callable[..., int]) -> Callable[..., int]:
+    @wraps(function)
+    def wrapper(session: Session, *args: object, **kwargs: object) -> int:
+        with _seed_lock(session) as acquired:
+            if not acquired:
+                # Someone else is seeding the same catalog right now. Their pass
+                # makes this one unnecessary, and waiting would block a 60 s
+                # function that has nothing useful to do.
+                logger.info("Catalog seed already running in another instance; skipping.")
+                return 0
+            return function(session, *args, **kwargs)
+
+    return wrapper
 
 
 def _remember_catalog_fingerprint(session: Session, fingerprint: str) -> None:
@@ -71,6 +135,7 @@ def _remember_catalog_fingerprint(session: Session, fingerprint: str) -> None:
     session.commit()
 
 
+@_serialized_seed
 def seed_datasheet_jobs(session: Session, *, force: bool = False) -> int:
     """Upsert clean company job listings from src/data/datasheetJobs.json.
 
@@ -79,6 +144,8 @@ def seed_datasheet_jobs(session: Session, *, force: bool = False) -> int:
     dominated the serverless cold start. A fingerprint of the catalog bytes is
     stored in ``app_state``; an unchanged catalog skips the replay. ``force``
     re-runs it, which is what tests and a manual re-import need.
+
+    Serialised with ``_serialized_seed``: concurrent boots must not both seed.
     """
     # The deployed function only contains this package, so the catalog is
     # mirrored to app/datasheet_catalog.json by
@@ -168,9 +235,42 @@ def seed_datasheet_jobs(session: Session, *, force: bool = False) -> int:
                 created_at=now,
                 updated_at=now,
             )
-            session.add(listing)
-            session.flush()
-            replace_requirements(listing, JobRequirements.model_validate(rec.get("requirements") or {}))
+            try:
+                # A savepoint, not ``session.rollback()``: a full rollback would
+                # discard every listing this pass already flushed, and the
+                # fingerprint written at the end would then tell the next boot
+                # the catalog is complete when it is not. The insert happens
+                # inside the savepoint so the failure can be undone without
+                # poisoning the rest of the transaction.
+                with session.begin_nested():
+                    session.add(listing)
+                    session.flush()
+                    # Requirements share the savepoint: their own key can collide
+                    # too, and an exception escaping here would poison the rest
+                    # of the pass and leave the fingerprint unwritten.
+                    replace_requirements(
+                        listing, JobRequirements.model_validate(rec.get("requirements") or {})
+                    )
+            except IntegrityError:
+                # The advisory lock above makes this unreachable in practice;
+                # it stays because a failed boot in a lambda is not a slow
+                # feature, it is an outage. The row is only "kept" when it is
+                # actually there: a failure in the requirements (restored by the
+                # savepoint) leaves this listing absent, and counting it would
+                # let the fingerprint claim a catalog that is short.
+                session.expire_all()
+                if session.get(JobListing, job_id) is not None:
+                    logger.warning(
+                        "Catalog row %s was inserted by another instance; keeping it.",
+                        job_id,
+                    )
+                    upserted += 1
+                else:
+                    logger.warning(
+                        "Catalog row %s could not be written; leaving it for the next boot.",
+                        job_id,
+                    )
+                continue
             # `replace_requirements` stamps the review only when the requirement
             # signature is unchanged, and a brand-new row has no stored one. The
             # catalog is curated, so it is reviewed; without this the whole

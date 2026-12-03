@@ -28,6 +28,11 @@ export function UsersPage({
   const [saving, setSaving] = useState(false);
   const [passwordFor, setPasswordFor] = useState<string | null>(null);
   const [newPassword, setNewPassword] = useState("");
+  /** Account waiting for the type-the-email confirmation. */
+  const [deleteFor, setDeleteFor] = useState<ApiUser | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  /** One role change at a time; two fast ones resolved out of order before. */
+  const [roleBusy, setRoleBusy] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -96,6 +101,43 @@ export function UsersPage({
       }
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "The password was not changed.");
+    }
+  };
+
+  const changeRole = async (user: ApiUser, role: "admin" | "user") => {
+    if (roleBusy || user.id === currentUserId) return;
+    setRoleBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api.setUserRole(user.id, role);
+      setUsers((current) => current.map((item) => (item.id === user.id ? result.user : item)));
+      setNotice(`${user.email} is now ${role === "admin" ? "an administrator" : "a volunteer"}.`);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : "That role change was not saved.");
+    } finally {
+      setRoleBusy(false);
+    }
+  };
+
+  const removeAccount = async () => {
+    if (!deleteFor) return;
+    if (deleteConfirm.trim().toLowerCase() !== deleteFor.email.trim().toLowerCase()) {
+      setError("Type the account's email exactly to confirm the removal.");
+      return;
+    }
+    setError("");
+    setNotice("");
+    try {
+      await api.deleteUser(deleteFor.id);
+      setUsers((current) => current.filter((item) => item.id !== deleteFor.id));
+      setNotice(
+        `${deleteFor.email} was removed. Their CVs are kept as unowned records, visible to administrators.`,
+      );
+      setDeleteFor(null);
+      setDeleteConfirm("");
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : "That account was not removed.");
     }
   };
 
@@ -239,9 +281,30 @@ export function UsersPage({
                       </div>
                     </td>
                     <td>
-                      <Badge tone={user.role === "admin" ? "success" : "blue"}>
-                        {user.role === "admin" ? "ADMIN" : "VOLUNTEER"}
-                      </Badge>
+                      <div className="role-cell">
+                        <Badge tone={user.role === "admin" ? "success" : "blue"}>
+                          {user.role === "admin" ? "ADMIN" : "VOLUNTEER"}
+                        </Badge>
+                        <Select
+                          aria-label={`Role for ${user.email}`}
+                          value={user.role}
+                          // Your own row is read-only: demoting yourself would
+                          // leave this page open with a role the server has
+                          // already taken away, until a reload.
+                          disabled={roleBusy || user.id === currentUserId}
+                          title={
+                            user.id === currentUserId
+                              ? "Another administrator has to change your own role."
+                              : undefined
+                          }
+                          onChange={(event) =>
+                            void changeRole(user, event.target.value === "admin" ? "admin" : "user")
+                          }
+                        >
+                          <option value="user">Volunteer</option>
+                          <option value="admin">Administrator</option>
+                        </Select>
+                      </div>
                     </td>
                     <td>
                       <Badge tone={user.is_active ? "success" : "warning"}>
@@ -264,6 +327,22 @@ export function UsersPage({
                         >
                           New password
                         </Button>
+                        <Button
+                          variant="danger"
+                          disabled={user.id === currentUserId}
+                          title={
+                            user.id === currentUserId
+                              ? "You cannot remove your own account."
+                              : "Remove this sign-in; their CVs stay."
+                          }
+                          onClick={() => {
+                            setDeleteFor(user);
+                            setDeleteConfirm("");
+                            setError("");
+                          }}
+                        >
+                          Delete
+                        </Button>
                       </div>
                       {passwordFor === user.id && (
                         <div className="password-row">
@@ -285,6 +364,34 @@ export function UsersPage({
                           </Button>
                         </div>
                       )}
+                      {deleteFor?.id === user.id && (
+                        <div className="password-row">
+                          <Input
+                            value={deleteConfirm}
+                            onChange={(event) => setDeleteConfirm(event.target.value)}
+                            placeholder={`Type ${user.email} to confirm`}
+                            aria-label={`Confirm removing ${user.email}`}
+                          />
+                          <Button
+                            variant="secondary"
+                            onClick={() => void removeAccount()}
+                            disabled={
+                              deleteConfirm.trim().toLowerCase() !== user.email.trim().toLowerCase()
+                            }
+                          >
+                            Remove account
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            onClick={() => {
+                              setDeleteFor(null);
+                              setDeleteConfirm("");
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -299,7 +406,7 @@ export function UsersPage({
         {currentUserId && (
           <p className="users-foot">
             You are signed in as <b>{users.find((user) => user.id === currentUserId)?.email}</b>.
-            Disabling your own account is blocked.
+            Disabling or deleting your own account is blocked.
           </p>
         )}
       </Card>

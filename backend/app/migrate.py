@@ -40,6 +40,14 @@ _ADDITIONS = (
     ("users", "token_version", "INTEGER DEFAULT 0 NOT NULL"),
     ("file_assets", "data", "BYTEA"),
     ("canva_auth", "is_shared", "BOOLEAN DEFAULT FALSE NOT NULL"),
+    # Set when an account is deleted: the row stays, and this stops the boot-time
+    # adoption pass from handing it to an administrator.
+    ("cvs", "released_at", "VARCHAR(40)"),
+    ("job_listings", "released_at", "VARCHAR(40)"),
+    # Idempotency for the chunked import: a retried /complete must return the CV
+    # it already built instead of importing the same file twice.
+    ("cv_import_uploads", "client_token", "VARCHAR(64)"),
+    ("cv_import_uploads", "result_json", "TEXT"),
 )
 
 
@@ -102,6 +110,22 @@ def ensure_schema(engine: Engine) -> None:
             # SQLite has no BYTEA; a BLOB column behaves the same for us.
             resolved = "BLOB"
         _apply(engine, f"ALTER TABLE {table} ADD COLUMN {column} {resolved}", table, column)
+
+    # The token lookup is on every retry; a fresh database gets the index from
+    # the model, an existing one only from here.
+    if "cv_import_uploads" in tables and "client_token" in _columns(
+        engine, "cv_import_uploads"
+    ):
+        try:
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "CREATE INDEX IF NOT EXISTS ix_cv_import_uploads_client_token "
+                        "ON cv_import_uploads (client_token)"
+                    )
+                )
+        except Exception:  # noqa: BLE001 - a missing index is slow, not broken
+            logger.warning("Could not ensure the CV import token index.", exc_info=True)
 
     if is_new_review_column and "job_listings" in inspect(engine).get_table_names():
         # Existing listings keep working as legacy-reviewed data. New listings
@@ -168,21 +192,36 @@ def ensure_schema(engine: Engine) -> None:
         except Exception:  # noqa: BLE001 - inspection must never block boot
             logger.warning("Could not verify file_assets.stored_name nullability.")
 
-    # Adopt pre-account records into the first administrator.
+    # Adopt pre-account records into the first administrator. Released rows are
+    # skipped: they belong to a deleted account and are kept as unowned records,
+    # so handing them to the administrator would undo the deletion on this boot.
     if "users" in inspect(engine).get_table_names():
         with engine.begin() as connection:
             admin_id = connection.execute(
                 text("SELECT id FROM users WHERE role = 'admin' ORDER BY created_at LIMIT 1")
             ).scalar()
             if admin_id:
+                released_cvs = (
+                    " AND released_at IS NULL"
+                    if "released_at" in _columns(engine, "cvs")
+                    else ""
+                )
                 connection.execute(
-                    text("UPDATE cvs SET owner_id = :owner WHERE owner_id IS NULL"),
+                    text(
+                        f"UPDATE cvs SET owner_id = :owner "
+                        f"WHERE owner_id IS NULL{released_cvs}"
+                    ),
                     {"owner": admin_id},
+                )
+                released_listings = (
+                    " AND released_at IS NULL"
+                    if "released_at" in _columns(engine, "job_listings")
+                    else ""
                 )
                 connection.execute(
                     text(
                         "UPDATE job_listings SET owner_id = :owner "
-                        "WHERE owner_id IS NULL AND is_demo = :is_demo"
+                        f"WHERE owner_id IS NULL AND is_demo = :is_demo{released_listings}"
                     ),
                     {"owner": admin_id, "is_demo": False},
                 )

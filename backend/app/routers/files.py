@@ -105,11 +105,15 @@ def read_photo(cv_id: str, session: Session = Depends(get_session)) -> Response:
     if principal is None and settings.auth_enabled:
         raise ApiError(401, "not_signed_in", "Sign in to continue.")
     row = session.execute(
-        select(CV.photo_file_id).where(CV.id == cv_id)
+        select(CV.photo_file_id, CV.released_at).where(CV.id == cv_id)
     ).first()
     if row is None:
         raise ApiError(404, "cv_not_found", "That CV does not exist in this library.")
-    photo_file_id = row[0]
+    photo_file_id, released_at = row
+    if released_at is not None and (principal is None or not principal.is_admin):
+        # Same rule as the CV itself: a released record is admin-only, photo
+        # included.
+        raise ApiError(404, "cv_not_found", "That CV does not exist in this library.")
     if not photo_file_id:
         raise ApiError(404, "photo_missing", "This CV has no confirmed photo.")
     asset = session.get(FileAsset, photo_file_id)

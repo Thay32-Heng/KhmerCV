@@ -51,7 +51,7 @@ def test_scan_without_a_provider_says_so_instead_of_crashing(monkeypatch) -> Non
     assert code == "ocr_not_configured"
 
 
-def test_provider_text_is_used_and_bounded_to_six_pages(monkeypatch) -> None:
+def test_provider_text_is_used_and_bounded_to_the_page_cap(monkeypatch) -> None:
     from app import cv_ocr
     from app.config import settings
 
@@ -89,6 +89,81 @@ def test_an_empty_ocr_answer_is_a_failure_not_a_blank_cv(monkeypatch) -> None:
     assert code == "ocr_empty"
 
 
+def test_a_plain_text_answer_is_a_read_not_a_malformed_reply(monkeypatch) -> None:
+    """The model occasionally ignores the JSON envelope and returns the
+    transcript. That is a successful read — treating it as ``ocr_malformed``
+    lost a CV the app had already read, and told the volunteer nothing."""
+    from app import cv_ocr
+    from app.config import settings
+
+    fake = _FakeTranslator(
+        "MEAS SOKHA\nSite Engineer\n012 998 877\nPhnom Penh, Cambodia"
+    )
+    monkeypatch.setattr(cv_ocr, "build_translator", lambda _settings: fake)
+
+    text, code = read_cv_text(
+        "scan.pdf", b"not really a pdf", [ScannedPage(1, jpeg_bytes())], settings=settings
+    )
+
+    assert code == ""
+    assert "MEAS SOKHA" in text
+
+
+def test_a_truncated_json_answer_is_logged_and_reported(monkeypatch, caplog) -> None:
+    from app import cv_ocr
+    from app.config import settings
+
+    fake = _FakeTranslator('{"text": "SOK DARA\\nWelder", "language": "en"')
+    monkeypatch.setattr(cv_ocr, "build_translator", lambda _settings: fake)
+
+    with caplog.at_level("WARNING", logger="khmercv.cv_ocr"):
+        text, code = read_cv_text(
+            "scan.pdf", b"not really a pdf", [ScannedPage(1, jpeg_bytes())], settings=settings
+        )
+
+    assert code == "ocr_malformed"
+    assert text == ""
+    assert "not valid JSON" in caplog.text
+
+
+def test_a_chatty_json_answer_is_unwrapped_not_taken_literally(monkeypatch) -> None:
+    """Some models prefix the envelope with a sentence. The transcript is in
+    there, and returning the whole string would feed JSON to the field reader."""
+    from app import cv_ocr
+    from app.config import settings
+
+    fake = _FakeTranslator(
+        'Here is the OCR result: {"text": "SOK DARA\\nWelder\\nPhnom Penh", "language": "en"}'
+    )
+    monkeypatch.setattr(cv_ocr, "build_translator", lambda _settings: fake)
+
+    text, code = read_cv_text(
+        "scan.pdf", b"not really a pdf", [ScannedPage(1, jpeg_bytes())], settings=settings
+    )
+
+    assert code == ""
+    assert text == "SOK DARA\nWelder\nPhnom Penh"
+
+
+def test_a_refusal_is_not_a_transcript(monkeypatch) -> None:
+    """A refusal is longer than the useful-text minimum, so without an explicit
+    check it produced a junk draft instead of the clean failure it really is."""
+    from app import cv_ocr
+    from app.config import settings
+
+    fake = _FakeTranslator(
+        "I'm sorry, but I cannot read this image. Please upload a clearer scan."
+    )
+    monkeypatch.setattr(cv_ocr, "build_translator", lambda _settings: fake)
+
+    text, code = read_cv_text(
+        "scan.pdf", b"not really a pdf", [ScannedPage(1, jpeg_bytes())], settings=settings
+    )
+
+    assert code == "ocr_malformed"
+    assert text == ""
+
+
 def test_page_images_are_shrunk_to_a_sendable_size() -> None:
     huge = io.BytesIO()
     Image.new("RGB", (2600, 3400), (250, 250, 250)).save(huge, format="PNG")
@@ -98,8 +173,8 @@ def test_page_images_are_shrunk_to_a_sendable_size() -> None:
     assert shrunk is not None
     assert shrunk.startswith(b"\xff\xd8")  # JPEG
     with Image.open(io.BytesIO(shrunk)) as opened:
-        assert max(opened.size) <= 1600
-    assert len(shrunk) < 400_000
+        assert max(opened.size) <= 1280
+    assert len(shrunk) < 300_000
 
 
 def test_a_scan_keeps_its_page_images_for_the_import(monkeypatch) -> None:

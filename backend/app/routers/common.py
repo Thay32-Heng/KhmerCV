@@ -38,6 +38,11 @@ def _visible(cv: CV, principal: Principal | None) -> bool:
         if settings.auth_enabled:
             raise ApiError(401, "not_signed_in", "Sign in to continue.")
         return True  # auth disabled (local experiments only)
+    # A released CV belongs to a deleted account. It is kept as a record for the
+    # administrators (`delete_user` promises exactly that), not handed to every
+    # volunteer who guesses its id.
+    if cv.released_at is not None:
+        return principal.is_admin
     # Signed-in users may read every CV. The separate write check below keeps
     # changes restricted to the owner and administrators.
     return True

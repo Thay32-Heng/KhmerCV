@@ -6,6 +6,7 @@ local Vite development origin(s) configured in ``app/config.py``.
 
 from __future__ import annotations
 
+import logging
 import os
 from contextlib import asynccontextmanager
 
@@ -30,6 +31,8 @@ from .util import utcnow_iso
 
 APP_VERSION = "1.0.0"
 
+logger = logging.getLogger("khmercv.main")
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -41,15 +44,24 @@ async def lifespan(_app: FastAPI):
     init_db()
     with SessionLocal() as session:
         admin = seed_admin(session) if settings.auth_enabled else None
-        seed_datasheet_jobs(session)
+        try:
+            seed_datasheet_jobs(session)
+        except Exception:
+            # A broken seed must not take the API down. It did once: a
+            # duplicate key raised inside lifespan, and every request to that
+            # instance failed until Vercel recycled it. The catalog is
+            # replaceable; sign-in and existing CVs are not.
+            logger.exception("Catalog seed failed; starting without re-seeding it.")
+            session.rollback()
         # Adopt rows that predate the company table before anyone lists them.
         link_listings_to_companies(session)
         if admin is not None:
             adopt_orphan_rows(session, admin)
             # The seeded fictional CV belongs to the administrator so volunteers
-            # never inherit another account's records.
+            # never inherit another account's records. A released row belongs to
+            # a deleted account and must stay unowned, like every other release.
             demo = session.scalar(select(CV).where(CV.id == "demo-sokha-chan"))
-            if demo is not None and demo.owner_id is None:
+            if demo is not None and demo.owner_id is None and demo.released_at is None:
                 demo.owner_id = admin.id
                 session.commit()
     yield

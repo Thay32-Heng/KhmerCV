@@ -27,15 +27,20 @@ from .job_pdf_vision import VisionExtractionError, pdf_bytes_to_jpg_pages
 
 logger = logging.getLogger("khmercv.cv_ocr")
 
-# Six pages is a CV. Anything longer is a portfolio, and every extra page is
-# latency inside a 60-second serverless request.
-MAX_OCR_PAGES = 6
-MAX_EDGE_PIXELS = 1600
-JPEG_QUALITY = 72
+# Three pages is a CV. Six was tried and spent most of a 60-second serverless
+# request on images the model did not need; the extra pages were also the
+# largest ones in the payload.
+MAX_OCR_PAGES = 3
+MAX_EDGE_PIXELS = 1280
+JPEG_QUALITY = 70
 # The function has 60 s. Reading the pages is the first of two provider calls in
 # a scan import (the second turns the text into CV fields), so this one gets a
 # fixed 25 s rather than the 45 s the general provider default allows.
 OCR_TIMEOUT_SECONDS = 25.0
+# Enough for a three-page CV in Khmer plus the JSON envelope. 4000 cut the
+# reply off mid-object, which is what surfaced as "ocr_malformed": the file was
+# fine, the JSON just never closed.
+OCR_MAX_TOKENS = 8000
 # Below this the "text" is a title or a stray label, not a CV.
 MIN_USEFUL_CHARS = 20
 
@@ -110,6 +115,42 @@ def _render_pdf_pages(data: bytes) -> list[bytes]:
         return []
 
 
+#: Replies that are the model refusing, not reading. They are long enough to
+#: clear MIN_USEFUL_CHARS, so without this they became a junk draft.
+_REFUSAL_MARKERS = (
+    "i'm sorry",
+    "i am sorry",
+    "i can't",
+    "i cannot",
+    "i can not",
+    "unable to read",
+    "as an ai",
+    "no readable text",
+    "there is no text",
+)
+
+
+def _looks_like_refusal(text: str) -> bool:
+    lowered = text[:200].lower()
+    return any(marker in lowered for marker in _REFUSAL_MARKERS)
+
+
+def _embedded_json_text(text: str) -> str | None:
+    """The ``text`` field of a JSON object a chatty model wrapped in prose."""
+    start = text.find("{")
+    end = text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        payload = json.loads(text[start : end + 1])
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    value = payload.get("text")
+    return value if isinstance(value, str) else None
+
+
 def _parse_text(content: str) -> str | None:
     text = content.strip()
     if text.startswith("```"):
@@ -117,14 +158,51 @@ def _parse_text(content: str) -> str | None:
         if text.lower().startswith("json"):
             text = text[4:]
         text = text.strip()
+    if text.startswith("{"):
+        try:
+            payload = json.loads(text)
+        except json.JSONDecodeError:
+            # Never silent: the next report of "could not be read" needs to say
+            # what the model actually answered.
+            logger.warning("CV OCR reply was not valid JSON: %r", text[:300])
+            return None
+        if not isinstance(payload, dict):
+            return None
+        value = payload.get("text")
+        if not isinstance(value, str):
+            return None
+        # The refusal check applies here too: a model that answers with the
+        # envelope but no transcript ("I cannot read this image") is a failure,
+        # not a CV.
+        if _looks_like_refusal(value):
+            logger.warning("CV OCR reply was a refusal, not a transcript: %r", value[:300])
+            return None
+        return value
+    if not text:
+        return None
+    # A model that ignored the JSON instruction and returned the transcript
+    # itself has still read the CV. Rejecting it turned a readable scan into
+    # "ocr_malformed", which told the volunteer nothing and lost the import.
+    embedded = _embedded_json_text(text)
+    if embedded is not None:
+        if _looks_like_refusal(embedded):
+            logger.warning("CV OCR reply was a refusal, not a transcript: %r", embedded[:300])
+            return None
+        return embedded
+    if _looks_like_refusal(text):
+        logger.warning("CV OCR reply was a refusal, not a transcript: %r", text[:300])
+        return None
+    return text
+
+
+def _pdf_page_count(data: bytes) -> int:
+    """Total pages in the document, so a skipped page can at least be logged."""
     try:
-        payload = json.loads(text)
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(payload, dict):
-        return None
-    value = payload.get("text")
-    return value if isinstance(value, str) else None
+        from pypdf import PdfReader
+
+        return len(PdfReader(io.BytesIO(data), strict=False).pages)
+    except Exception:
+        return 0
 
 
 def read_cv_text(
@@ -146,6 +224,18 @@ def read_cv_text(
         # second rasterising pages it can never send anywhere.
         return "", "ocr_not_configured"
     pages: list[bytes] = _render_pdf_pages(data) if suffix == ".pdf" else []
+    if suffix == ".pdf":
+        total_pages = _pdf_page_count(data)
+        if total_pages > MAX_OCR_PAGES:
+            # The first pages are read; the rest are not. Logged because the
+            # reply carries no page count, and a silently shortened CV is the
+            # kind of thing only a support report finds.
+            logger.warning(
+                "CV OCR read the first %d of %d pages: %s",
+                MAX_OCR_PAGES,
+                total_pages,
+                filename,
+            )
     if not pages:
         pages = [page.data for page in scanned]
     prepared = [
@@ -159,7 +249,7 @@ def read_cv_text(
         CV_OCR_PROMPT,
         prepared,
         # A CV is at most a few thousand words; a reasoning budget is wasted here.
-        max_tokens=4000,
+        max_tokens=OCR_MAX_TOKENS,
         timeout=OCR_TIMEOUT_SECONDS,
     )
     if code:

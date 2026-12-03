@@ -22,8 +22,52 @@ import type {
 } from "./types";
 
 const RAW_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
+
+/**
+ * Ask the server to finish an upload that is already assembled.
+ *
+ * `/complete` is idempotent per token, so calling it again is free when the
+ * first attempt finished and correct when it did not. Waiting and asking again
+ * is better than re-uploading: a 409 `upload_in_progress` means the bytes are
+ * already there and another request is reading them.
+ */
+async function completeCvImport(basePath: string, token: string) {
+  const url = `${basePath}/complete?client_token=${encodeURIComponent(token)}`;
+  // The server function is capped at 60 s and claims for 120 s. These waits add
+  // up to more than that, so the last attempt finds either the finished CV or a
+  // claim old enough to be treated as a killed function.
+  const waits = [10_000, 25_000, 50_000, 45_000];
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await request<{
+        cv: ApiCV;
+        dropped_jobs: number;
+        scanned_certificates: number;
+        ocr_used: boolean;
+      }>("POST", url, { timeoutMs: 60_000 });
+    } catch (error) {
+      const busy = error instanceof ApiError && error.code === "upload_in_progress";
+      if (!busy || attempt >= waits.length) throw error;
+      await new Promise((resolve) => window.setTimeout(resolve, waits[attempt]));
+    }
+  }
+}
+
 export const API_BASE = (RAW_BASE || "http://127.0.0.1:8000").replace(/\/+$/, "");
-export const MAX_CV_IMPORT_BYTES = 10 * 1024 * 1024;
+// A CV is not a video: 50 MB is a safety ceiling, not a rule the UI enforces
+// beyond this, and it exists because the bytes are stored in the database.
+export const MAX_CV_IMPORT_BYTES = 50 * 1024 * 1024;
+export const MAX_CV_IMPORT_MB = MAX_CV_IMPORT_BYTES / (1024 * 1024);
+
+/**
+ * One identifier per file attempt. Random, not derived from the file: two files
+ * with the same name and size are still different documents.
+ */
+export function newImportToken(): string {
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi?.randomUUID) return cryptoApi.randomUUID();
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
 
 /** True when the API runs on this machine, so copy can say where data lives. */
 export const LOCAL_API = /^(https?:\/\/)?(127\.0\.0\.1|localhost)([:/]|$)/i.test(API_BASE);
@@ -226,10 +270,16 @@ async function request<T>(
 
       if (!response.ok) {
         if (response.status === 502 || response.status === 503 || response.status === 504) {
+          // The platform's own HTML error page carries no message, but our API
+          // does: a 503 from the scan reader says the AI is busy, which is more
+          // useful than "the server did not answer". Only fall back to the
+          // generic copy when the body was not our error shape.
+          const serverError = readError(payload);
           throw new ApiError(
-            connectionMessage("timeout", write),
-            "request_timeout",
+            serverError.message ?? connectionMessage("timeout", write),
+            serverError.code ?? "request_timeout",
             response.status,
+            serverError.details,
           );
         }
         const error = readError(payload);
@@ -794,6 +844,11 @@ export const api = {
       json: { password },
     }),
 
+  setUserRole: (id: string, role: "admin" | "user") =>
+    request<{ user: ApiUser }>("POST", `/api/users/${id}/role`, { json: { role } }),
+
+  deleteUser: (id: string) => request<{ ok: boolean }>("DELETE", `/api/users/${id}`),
+
   listCvs: (includeArchived = false) =>
     request<ApiCV[]>("GET", `/api/cvs?include_archived=${includeArchived ? "true" : "false"}`),
 
@@ -814,8 +869,14 @@ export const api = {
       timeoutMs: 60_000,
     }),
 
-  /** Chunked upload bypasses Vercel's 4.5 MiB per-request cap. */
-  importCvFile: async (file: File, template: TemplateId = "modern") => {
+  /** Chunked upload bypasses Vercel's 4.5 MiB per-request cap.
+   *
+   * `clientToken` makes a retry safe: /complete is idempotent per token, so a
+   * browser that timed out and cannot know whether the server finished gets the
+   * existing CV back instead of importing the same file a second time.
+   */
+  importCvFile: async (file: File, template: TemplateId = "modern", clientToken = "") => {
+    const token = clientToken || newImportToken();
     const upload = await request<{ upload_id: string; chunk_size: number }>(
       "POST",
       "/api/cvs/import-file/uploads",
@@ -825,6 +886,7 @@ export const api = {
           size_bytes: file.size,
           permission_confirmed: true,
           template_name: template,
+          client_token: token,
         },
       },
     );
@@ -849,17 +911,22 @@ export const api = {
           },
         );
       }
-      return await request<{
-        cv: ApiCV;
-        dropped_jobs: number;
-        scanned_certificates: number;
-        ocr_used: boolean;
-      }>("POST", `${basePath}/complete`, { timeoutMs: 60_000 });
+      return await completeCvImport(basePath, token);
     } catch (error) {
-      try {
-        await request("DELETE", basePath);
-      } catch {
-        // Expired or already-cleaned sessions are removed by the backend.
+      // Deleting while the server may still be importing would pull the chunks
+      // (or, worse, the idempotency row) out from under it. Only a definite
+      // rejection of this upload is cleaned up here.
+      const keepUpload =
+        error instanceof ApiError &&
+        (error.code === "connection_failed" ||
+          error.code === "request_timeout" ||
+          error.code === "upload_in_progress");
+      if (!keepUpload) {
+        try {
+          await request("DELETE", basePath);
+        } catch {
+          // Expired or already-cleaned sessions are removed by the backend.
+        }
       }
       throw error;
     }

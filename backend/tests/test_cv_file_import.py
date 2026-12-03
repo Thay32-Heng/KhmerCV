@@ -11,7 +11,7 @@ from docx import Document
 from fastapi.testclient import TestClient
 from pptx import Presentation
 from pptx.util import Inches
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.ai.provider import ProviderResult
 from app.cv_file_import import (
@@ -181,11 +181,183 @@ def test_chunked_cv_import_accepts_files_above_vercel_request_limit(
     assert body["cv"]["template"] == "mono"
     assert client.get(f"/api/cvs/{body['cv']['id']}/source").content == data
     with SessionLocal() as session:
-        assert session.scalar(select(func.count()).select_from(CVImportUpload)) == 0
+        # The upload row is kept for its TTL with the finished result, so a
+        # retried /complete can answer from it instead of importing twice. Its
+        # chunks are gone: the bytes now live on the CV.
+        kept = session.scalars(select(CVImportUpload)).all()
+        assert len(kept) == 1
+        assert kept[0].result_json
         assert session.scalar(select(func.count()).select_from(CVImportChunk)) == 0
 
 
-def test_chunked_cv_import_enforces_10_mb_file_limit(client: TestClient) -> None:
+def test_completing_the_same_upload_twice_returns_one_cv(
+    client: TestClient, monkeypatch
+) -> None:
+    """A timed-out browser retries /complete; that must not create a second CV."""
+    monkeypatch.setattr("app.import_cv._build_translator", lambda _settings: JsonProvider())
+    data = docx_bytes()
+    started = client.post(
+        "/api/cvs/import-file/uploads",
+        json={
+            "filename": "retry-me.docx",
+            "size_bytes": len(data),
+            "permission_confirmed": True,
+            "client_token": "token-retry-once",
+        },
+    )
+    assert started.status_code == 201, started.text
+    upload_id = started.json()["upload_id"]
+    assert (
+        client.put(
+            f"/api/cvs/import-file/uploads/{upload_id}/chunks/0",
+            content=data,
+            headers={"Content-Type": "application/octet-stream"},
+        ).status_code
+        == 200
+    )
+
+    first = client.post(
+        f"/api/cvs/import-file/uploads/{upload_id}/complete?client_token=token-retry-once"
+    )
+    assert first.status_code == 201, first.text
+
+    # The browser lost the response and retried the whole upload from scratch:
+    # a new start with the same token reuses the row, so /complete is idempotent.
+    second_start = client.post(
+        "/api/cvs/import-file/uploads",
+        json={
+            "filename": "retry-me.docx",
+            "size_bytes": len(data),
+            "permission_confirmed": True,
+            "client_token": "token-retry-once",
+        },
+    )
+    assert second_start.status_code == 201, second_start.text
+    assert second_start.json()["upload_id"] == upload_id
+
+    second = client.post(
+        f"/api/cvs/import-file/uploads/{upload_id}/complete?client_token=token-retry-once"
+    )
+    assert second.status_code == 201, second.text
+    assert second.json()["cv"]["id"] == first.json()["cv"]["id"]
+
+
+def test_an_abandoned_upload_does_not_lock_the_volunteer_out(client: TestClient) -> None:
+    """An import cut off by the network leaves its row behind for the TTL. It used
+    to hold one of the three open slots and answer 429 to everything after."""
+    for index in range(3):
+        started = client.post(
+            "/api/cvs/import-file/uploads",
+            json={
+                "filename": f"abandoned-{index}.docx",
+                "size_bytes": 1024,
+                "permission_confirmed": True,
+                "client_token": f"abandoned-{index}",
+            },
+        )
+        assert started.status_code == 201, started.text
+
+    # Age the first attempt, as an abandoned import would be after a few minutes.
+    from datetime import datetime, timedelta, timezone
+
+    from app.models import CVImportUpload as Upload
+
+    with SessionLocal() as session:
+        oldest = session.scalars(
+            select(Upload).where(Upload.client_token == "abandoned-0")
+        ).first()
+        assert oldest is not None
+        oldest.created_at = (
+            datetime.now(timezone.utc) - timedelta(minutes=10)
+        ).isoformat()
+        session.commit()
+
+    fresh = client.post(
+        "/api/cvs/import-file/uploads",
+        json={
+            "filename": "new-attempt.docx",
+            "size_bytes": 1024,
+            "permission_confirmed": True,
+            "client_token": "brand-new-attempt",
+        },
+    )
+    assert fresh.status_code == 201, fresh.text
+
+    with SessionLocal() as session:
+        names = {
+            upload.original_name
+            for upload in session.scalars(select(CVImportUpload)).all()
+        }
+    # The oldest abandoned attempt was evicted, not the newcomer.
+    assert "abandoned-0.docx" not in names
+    assert "new-attempt.docx" in names
+
+    # Leave no open uploads behind: they count against the per-account cap and
+    # would make every later test in this shared database answer 429.
+    with SessionLocal() as session:
+        leftovers = list(
+            session.scalars(
+                select(Upload).where(Upload.client_token.like("abandoned-%"))
+            ).all()
+        ) + list(
+            session.scalars(
+                select(Upload).where(Upload.client_token == "brand-new-attempt")
+            ).all()
+        )
+        for upload in leftovers:
+            session.execute(
+                delete(CVImportChunk).where(CVImportChunk.upload_id == upload.id)
+            )
+            session.delete(upload)
+        session.commit()
+
+
+def test_a_retry_while_the_import_is_running_is_refused_not_duplicated(
+    client: TestClient, monkeypatch
+) -> None:
+    """The retry cannot tell "finished" from "still running". A live claim must
+    answer 409 rather than import the same document a second time."""
+    from app.models import CVImportUpload as Upload
+
+    monkeypatch.setattr("app.import_cv._build_translator", lambda _settings: JsonProvider())
+    data = docx_bytes()
+    started = client.post(
+        "/api/cvs/import-file/uploads",
+        json={
+            "filename": "running.docx",
+            "size_bytes": len(data),
+            "permission_confirmed": True,
+            "client_token": "token-still-running",
+        },
+    )
+    upload_id = started.json()["upload_id"]
+    client.put(
+        f"/api/cvs/import-file/uploads/{upload_id}/chunks/0",
+        content=data,
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    done = client.post(
+        f"/api/cvs/import-file/uploads/{upload_id}/complete?client_token=token-still-running"
+    )
+    assert done.status_code == 201, done.text
+
+    # Pretend the first attempt is still inside the function.
+    from app.util import utcnow_iso
+
+    with SessionLocal() as session:
+        upload = session.get(Upload, upload_id)
+        assert upload is not None
+        upload.result_json = f"claimed:{utcnow_iso()}"
+        session.commit()
+
+    retried = client.post(
+        f"/api/cvs/import-file/uploads/{upload_id}/complete?client_token=token-still-running"
+    )
+    assert retried.status_code == 409
+    assert retried.json()["error"]["code"] == "upload_in_progress"
+
+
+def test_chunked_cv_import_enforces_the_file_ceiling(client: TestClient) -> None:
     accepted = client.post(
         "/api/cvs/import-file/uploads",
         json={

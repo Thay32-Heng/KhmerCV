@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import base64
+import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import PurePosixPath
 from typing import cast
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -22,12 +23,15 @@ from ..cv_file_import import (
     MAX_OPEN_CV_UPLOADS_PER_ACCOUNT,
     MAX_CV_DIRECT_FILE_BYTES,
     MAX_CV_FILE_BYTES,
+    MAX_CV_FILE_MB,
     SUPPORTED_SUFFIXES,
     ExtractedDocument,
     read_cv_upload,
 )
 from ..cv_file_import import extract_cv_document as extract_cv_file_document
 from ..cv_ocr import read_cv_text
+
+logger = logging.getLogger("khmercv.cvs")
 from ..db import get_session
 from ..errors import ApiError
 from ..import_cv import (
@@ -102,6 +106,11 @@ def list_cvs(
     statement = select(CV).options(*CV_LOAD_OPTIONS).order_by(CV.updated_at.desc())
     if not include_archived:
         statement = statement.where(CV.archived_at.is_(None))
+    # A released CV belongs to a deleted account: administrators keep it as a
+    # record, everyone else must not see a row that 404s the moment they open it.
+    principal = current_principal() if settings.auth_enabled else None
+    if principal is not None and not principal.is_admin:
+        statement = statement.where(CV.released_at.is_(None))
     return [cv_out(cv) for cv in session.scalars(statement)]
 
 
@@ -240,6 +249,29 @@ def _delete_import_upload(session: Session, upload: CVImportUpload) -> None:
     session.commit()
 
 
+#: Stored in ``cv_import_uploads.result_json`` while the import is running.
+#: It is replaced by the real result JSON on success.
+_CLAIM_PREFIX = "claimed:"
+#: A claim older than this belongs to a function the platform killed, not to a
+#: running import, so a retry is allowed through instead of being refused for
+#: the whole upload TTL.
+_CLAIM_TTL_SECONDS = 120
+
+
+def _claim_is_live(value: str) -> bool:
+    if not value.startswith(_CLAIM_PREFIX):
+        return False
+    try:
+        claimed = datetime.fromisoformat(
+            value[len(_CLAIM_PREFIX) :].replace("Z", "+00:00")
+        )
+    except ValueError:
+        return False
+    if claimed.tzinfo is None:
+        claimed = claimed.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - claimed < timedelta(seconds=_CLAIM_TTL_SECONDS)
+
+
 def _purge_expired_import_uploads(session: Session) -> None:
     cutoff = (
         datetime.now(timezone.utc) - timedelta(seconds=CV_UPLOAD_TTL_SECONDS)
@@ -288,17 +320,70 @@ def start_cv_import_upload(
         if owner_id is None
         else CVImportUpload.owner_id == owner_id
     )
-    active_count = session.scalar(
-        select(func.count())
-        .select_from(CVImportUpload)
-        .where(owner_filter, CVImportUpload.created_at >= cutoff)
-    )
-    if (active_count or 0) >= MAX_OPEN_CV_UPLOADS_PER_ACCOUNT:
-        raise ApiError(
-            429,
-            "too_many_uploads",
-            "Finish or retry one of your current CV uploads before starting another.",
+
+    token = payload.client_token.strip()
+    if token:
+        # A retry of the same file reuses one upload row. That is what makes the
+        # retry safe: both attempts share an id, so a /complete that already
+        # built a CV is answered from ``result_json`` instead of importing the
+        # document a second time.
+        previous = session.scalars(
+            select(CVImportUpload)
+            .where(CVImportUpload.client_token == token, owner_filter)
+            .order_by(CVImportUpload.created_at.desc())
+        ).first()
+        if previous is not None:
+            session.execute(
+                delete(CVImportChunk).where(CVImportChunk.upload_id == previous.id)
+            )
+            previous.size_bytes = payload.size_bytes
+            previous.original_name = payload.filename
+            previous.template = payload.template_name
+            # A retry restarts the clock: keeping the original timestamp made a
+            # slow upload expire mid-retry and answer 410 instead of importing.
+            previous.created_at = utcnow_iso()
+            session.commit()
+            return CVImportUploadCreated(
+                upload_id=previous.id, chunk_size=CV_UPLOAD_CHUNK_BYTES
+            )
+
+    active = session.scalars(
+        select(CVImportUpload)
+        .where(
+            owner_filter,
+            CVImportUpload.created_at >= cutoff,
+            # A completed upload is kept only so a retry can return its result.
+            # Counting it would lock the volunteer out after three imports.
+            CVImportUpload.result_json.is_(None),
         )
+        .order_by(CVImportUpload.created_at)
+    ).all()
+    if len(active) >= MAX_OPEN_CV_UPLOADS_PER_ACCOUNT:
+        # Evict the oldest *stale* attempt instead of refusing the import. The
+        # browser no longer deletes an upload whose request was cut off — it
+        # cannot know whether the server is still reading it — so an abandoned
+        # import used to hold a slot for the full 30-minute TTL. A row started
+        # moments ago may be another tab's upload in progress, so it is left
+        # alone and the caller is told to wait instead.
+        stale_cutoff = (
+            datetime.now(timezone.utc)
+            - timedelta(seconds=MAX_OPEN_CV_UPLOADS_PER_ACCOUNT * 60)
+        ).isoformat()
+        abandoned = next(
+            (upload for upload in active if upload.created_at < stale_cutoff), None
+        )
+        if abandoned is None:
+            raise ApiError(
+                429,
+                "too_many_uploads",
+                "Finish or retry one of your current CV uploads before starting another.",
+            )
+        logger.info("Evicting abandoned CV import upload %s for %s", abandoned.id, owner_id)
+        session.execute(
+            delete(CVImportChunk).where(CVImportChunk.upload_id == abandoned.id)
+        )
+        session.delete(abandoned)
+        session.commit()
 
     upload = CVImportUpload(
         id=new_id(),
@@ -307,6 +392,7 @@ def start_cv_import_upload(
         size_bytes=payload.size_bytes,
         template=payload.template_name,
         created_at=utcnow_iso(),
+        client_token=payload.client_token or None,
     )
     session.add(upload)
     session.commit()
@@ -379,16 +465,18 @@ async def _read_scanned_cv(
         "provider_unreachable",
         "malformed_response",
     }:
+        logger.warning("CV scan import failed at the provider: %s", code)
         raise ApiError(
             503,
             "ocr_failed",
-            f"The scan could not be read right now ({code}). Try again in a moment.",
+            "The AI reader is busy right now. Try that file again in a moment.",
         )
+    logger.warning("CV scan import could not be read: %s", code)
     raise ApiError(
         422,
         "ocr_failed",
-        "This CV is a scan or a photo and could not be read automatically "
-        f"({code}). Upload a PDF with selectable text, or retry with a clearer scan.",
+        "That CV is a scan, and the AI could not read it clearly enough to "
+        "build a draft. Try a clearer scan, or upload a PDF with selectable text.",
     )
 
 
@@ -546,18 +634,24 @@ async def _create_imported_cv(
                     CVImportChunk.upload_id == upload_session.id
                 )
             )
-            session.delete(upload_session)
-        session.commit()
+        # The finished payload is written in the *same* commit as the CV. Two
+        # commits left a window where the CV existed but its idempotency record
+        # did not, and a retry in that window re-imported the document.
+        session.flush()
         session.refresh(cv)
+        result = ImportResult(
+            cv=cv_out(cv), scanned_certificates=scanned_count, ocr_used=ocr_used
+        )
+        if upload_session is not None:
+            upload_session.result_json = result.model_dump_json()
+        session.commit()
     except Exception:
         session.rollback()
         discard_asset(source_asset)
         for asset in scanned_assets:
             discard_asset(asset)
         raise
-    return ImportResult(
-        cv=cv_out(cv), scanned_certificates=scanned_count, ocr_used=ocr_used
-    )
+    return result
 
 
 @router.post("/import-file", response_model=ImportResult, status_code=201)
@@ -588,10 +682,43 @@ async def import_cv_file(
 )
 async def complete_cv_import_upload(
     upload_id: str,
+    client_token: str = Query(default="", max_length=64),
     session: Session = Depends(get_session),
 ) -> ImportResult:
-    """Validate and import the fully assembled, account-owned source document."""
-    upload = _get_owned_import_upload(session, upload_id, _upload_owner_id())
+    """Validate and import the fully assembled, account-owned source document.
+
+    Idempotent per ``client_token``: a browser that timed out has no way to know
+    whether the server finished, so its retry must return the CV that already
+    exists rather than import the same document twice.
+    """
+    owner_id = _upload_owner_id()
+    token = client_token.strip()
+    if token:
+        recent = session.scalars(
+            select(CVImportUpload)
+            .where(
+                CVImportUpload.client_token == token,
+                CVImportUpload.result_json.is_not(None),
+                CVImportUpload.owner_id.is_(None)
+                if owner_id is None
+                else CVImportUpload.owner_id == owner_id,
+            )
+            .order_by(CVImportUpload.created_at.desc())
+        ).first()
+        if recent is not None and recent.result_json:
+            if _claim_is_live(recent.result_json):
+                # The first attempt is still inside this function. Answering
+                # "wait" keeps the retry from importing the same file twice
+                # while the original is still running.
+                raise ApiError(
+                    409,
+                    "upload_in_progress",
+                    "That CV is still being imported. Wait a moment, then check My CVs.",
+                )
+            if not recent.result_json.startswith(_CLAIM_PREFIX):
+                return ImportResult.model_validate_json(recent.result_json)
+
+    upload = _get_owned_import_upload(session, upload_id, owner_id)
     chunks = session.scalars(
         select(CVImportChunk)
         .where(CVImportChunk.upload_id == upload.id)
@@ -611,7 +738,17 @@ async def complete_cv_import_upload(
     data = b"".join(chunk.data for chunk in chunks)
     if len(data) != upload.size_bytes or len(data) > MAX_CV_FILE_BYTES:
         _delete_import_upload(session, upload)
-        raise ApiError(413, "cv_file_too_large", "CV files must be 10 MB or smaller.")
+        raise ApiError(
+            413,
+            "cv_file_too_large",
+            f"CV files must be {MAX_CV_FILE_MB} MB or smaller.",
+        )
+
+    # Claim it before the slow part: OCR plus field extraction can run for most
+    # of a minute, and without this marker a retried /complete could import the
+    # same document again during that window.
+    upload.result_json = f"{_CLAIM_PREFIX}{utcnow_iso()}"
+    session.commit()
 
     try:
         return await _create_imported_cv(

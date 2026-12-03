@@ -318,13 +318,24 @@ def seed_admin(session: Session) -> Optional[User]:
 
 
 def adopt_orphan_rows(session: Session, admin: User) -> None:
-    """Attach pre-account CVs and listings to the administrator."""
+    """Attach pre-account CVs and listings to the administrator.
+
+    Rows released by a deleted account are skipped: deletion keeps the volunteer's
+    work, and adopting it would quietly make it the administrator's own record on
+    the next cold start.
+    """
     from .models import CV, JobListing
 
-    for cv in session.scalars(select(CV).where(CV.owner_id.is_(None))):
+    for cv in session.scalars(
+        select(CV).where(CV.owner_id.is_(None), CV.released_at.is_(None))
+    ):
         cv.owner_id = admin.id
     for listing in session.scalars(
-        select(JobListing).where(JobListing.owner_id.is_(None), JobListing.is_demo.is_(False))
+        select(JobListing).where(
+            JobListing.owner_id.is_(None),
+            JobListing.is_demo.is_(False),
+            JobListing.released_at.is_(None),
+        )
     ):
         listing.owner_id = admin.id
     session.commit()

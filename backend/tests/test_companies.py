@@ -253,6 +253,95 @@ def test_seeded_listings_are_published_and_reviewed(client) -> None:
     assert all(item["requirements_reviewed_at"] for item in jobs)
 
 
+def test_a_boot_that_loses_the_seed_race_skips_instead_of_crashing(client, monkeypatch) -> None:
+    """Two cold starts used to seed at once; the loser raised IntegrityError
+    inside lifespan and served nothing until Vercel recycled it. Holding the
+    lock elsewhere must make this pass a no-op, never an exception."""
+    from contextlib import contextmanager
+
+    from app import seed as seed_module
+    from app.db import SessionLocal
+
+    @contextmanager
+    def busy_elsewhere(_session):
+        yield False
+
+    monkeypatch.setattr(seed_module, "_seed_lock", busy_elsewhere)
+
+    with SessionLocal() as session:
+        assert seed_module.seed_datasheet_jobs(session, force=True) == 0
+
+
+def test_a_mid_list_collision_does_not_discard_the_rows_before_it(monkeypatch) -> None:
+    """The seed used to call ``session.rollback()`` on a duplicate key, which threw
+    away every listing the same pass had already flushed — and still stamped the
+    fingerprint, so the next boot skipped the seed and the catalog stayed short.
+
+    Runs on its own database: wiping the catalog here would leave the shared test
+    database without the company links the other tests rely on.
+    """
+    import json
+    import tempfile
+    from pathlib import Path
+
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import sessionmaker
+
+    from app.models import Base, JobListing
+    from app.seed import seed_datasheet_jobs
+    from app.util import utcnow_iso
+
+    catalog = json.loads(
+        (Path(__file__).resolve().parents[2] / "src/data/datasheetJobs.json").read_text()
+    )
+    records = catalog if isinstance(catalog, list) else catalog.get("jobs") or []
+    ids = [record.get("id") or record.get("job_id") for record in records]
+    assert len(ids) > 10
+    target = ids[len(ids) // 2]
+
+    with tempfile.TemporaryDirectory() as folder:
+        engine = create_engine(f"sqlite:///{folder}/seed-race.sqlite3")
+        Base.metadata.create_all(engine)
+        Session = sessionmaker(bind=engine)
+        with Session() as session:
+            # Leave the target row behind, as another instance would have
+            # committed it a moment earlier, then hide it from the existence
+            # check so this pass tries to insert it again.
+            now = utcnow_iso()
+            session.add(
+                JobListing(
+                    id=target,
+                    company="Race Co",
+                    title="Race in progress",
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            session.commit()
+
+            from sqlalchemy.orm import Session as OrmSession
+
+            real_get = OrmSession.get
+
+            def fake_get(self, entity, ident, *args, **kwargs):
+                if entity is JobListing and ident == target:
+                    return None
+                return real_get(self, entity, ident, *args, **kwargs)
+
+            monkeypatch.setattr(OrmSession, "get", fake_get)
+            seeded = seed_datasheet_jobs(session, force=True)
+            monkeypatch.undo()
+
+            remaining = session.scalars(
+                select(JobListing.id).where(JobListing.id.in_(ids))
+            ).all()
+            assert seeded > 0
+            # Every catalog row is present, including the ones before the
+            # collision that a full rollback used to discard.
+            assert len(remaining) == len(ids)
+        engine.dispose()
+
+
 def test_an_unchanged_catalog_is_not_replayed_on_the_next_boot(client) -> None:
     """The boot pass used to replay 271 upserts on every cold start, which is
     most of a 5 s serverless start. The stored fingerprint must make it a no-op
